@@ -1,0 +1,72 @@
+import "next-auth"
+import { DefaultSession, DefaultUser } from "next-auth"
+import { JWT } from "next-auth/jwt"
+import type { SessionSocialAccount } from "@/lib/types/social-account"
+
+declare module "next-auth" {
+  interface Session {
+    user: {
+      id: string
+      has_onboarded: boolean
+      hqx_newsletter: boolean
+      oep_accepted: boolean
+      research_accepted : boolean
+      have_seen_newsletter: boolean
+      automatic_reconnect: boolean
+      twitter_id?: string | null
+      twitter_username?: string | null
+      twitter_image?: string | null
+      mastodon_id?: string | null
+      mastodon_username?: string | null
+      mastodon_image?: string | null
+      mastodon_instance?: string | null
+      bluesky_id?: string | null
+      bluesky_username?: string | null
+      bluesky_image?: string | null
+      social_accounts?: SessionSocialAccount[]
+    } & DefaultSession["user"]
+  }
+
+  interface User extends DefaultUser {
+    id: string
+    has_onboarded: boolean
+    hqx_newsletter: boolean
+    oep_accepted: boolean
+    research_accepted : boolean
+    have_seen_newsletter: boolean
+    automatic_reconnect: boolean
+    twitter_id?: string | null
+    twitter_username?: string | null
+    twitter_image?: string | null
+    mastodon_id?: string | null
+    mastodon_username?: string | null
+    mastodon_image?: string | null
+    mastodon_instance?: string | null
+    bluesky_id?: string | null
+    bluesky_username?: string | null
+    bluesky_image?: string | null
+    social_accounts?: SessionSocialAccount[]
+  }
+}
+
+declare module "next-auth/jwt" {
+  interface JWT {
+    id: string
+    has_onboarded: boolean
+    hqx_newsletter: boolean
+    oep_accepted: boolean
+    research_accepted : boolean
+    have_seen_newsletter: boolean
+    automatic_reconnect: boolean
+    twitter_id?: string
+    twitter_username?: string
+    twitter_image?: string
+    mastodon_id?: string
+    mastodon_username?: string
+    mastodon_image?: string
+    mastodon_instance?: string | null
+    bluesky_id?: string
+    bluesky_username?: string
+    bluesky_image?: string
+  }
+}

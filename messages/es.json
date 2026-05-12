@@ -1,0 +1,947 @@
+{
+  "header": {
+    "logout": "Cerrar sesión",
+    "profile": {
+      "username": "@{username}"
+    },
+    "returnToDashboard": "Panel de control",
+    "reconnect": "Mapa social",
+    "settings": "Configuración y notificaciones"
+  },
+  "connectedAccounts": {
+    "connectedWith": "Estás conectado con {services}",
+    "and": "y",
+    "connected": "Conectado",
+    "connect": "Conectar",
+    "services": {
+      "twitter": "X/Twitter",
+      "bluesky": "BlueSky",
+      "mastodon": "Mastodon"
+    },
+    "yourAccounts": "Tus cuentas conectadas",
+    "unlinkButton": "Desconectar {provider}",
+    "errors": {
+      "lastAccount": "Debes mantener al menos una cuenta conectada"
+    }
+  },
+  "blueskyLogin": {
+    "title": "Inicia sesión en BlueSky",
+    "form": {
+      "identifier": {
+        "label": "Identificador BlueSky",
+        "placeholder": "nombredeusuario.bsky.social"
+      },
+      "submit": "Iniciar sesión",
+      "errors": {
+        "missingFields": "Por favor completa todos los campos",
+        "default": "Ha ocurrido un error"
+      },
+      "password": {
+        "help": "Crea una contraseña de aplicación en",
+        "placeholder": "••••••••",
+        "label": "Contraseña de aplicación"
+      }
+    },
+    "tooltip": {
+      "info": "Nunca tenemos acceso a tu contraseña. Solo utilizamos tokens de autenticación segura proporcionados por BlueSky.",
+      "createAccount": "Crea uno aquí",
+      "noAccount": "¿Aún no tienes cuenta BlueSky?"
+    },
+    "description": "Conecta tu cuenta BlueSky para sincronizar tus datos y disfrutar de una experiencia completa."
+  },
+  "consentModal": {
+    "title": "Confirmación de carga",
+    "description": "Tus datos de seguidos/seguidores en X/Twitter ya son públicos en X. Al cargarlos en OpenPortability, confirmas que:",
+    "conditions": {
+      "ownership": "Eres el propietario legítimo de estos datos.",
+      "cnrsUsage": "Aceptas que los datos proporcionados sean utilizados por el Centro Nacional de Investigación Científica (CNRS) para proporcionar el servicio OpenPortability.",
+      "profileCreation": "Entiendes que estos datos se utilizarán para crear tu perfil en OpenPortability."
+    },
+    "buttons": {
+      "cancel": "Cancelar",
+      "accept": "Aceptar y continuar"
+    }
+  },
+  "dashboardLoginButtons": {
+    "importTwitter": "Importar mi archivo",
+    "addSocialNetwork": "Añade otra red social",
+    "services": {
+      "twitter": "X/Twitter",
+      "mastodon": {
+        "title": "Mastodon",
+        "instance": "¿Dónde está alojada tu cuenta? (ej. piaille.fr)",
+        "connect": "Conectar",
+        "error": {
+          "required": "El nombre de tu servidor es obligatorio.",
+          "unreachable": "La instancia es inaccesible. Por favor verifica la URL e intenta de nuevo.",
+          "fetch_instances": "Error al recuperar instancias.",
+          "invalid_format": "Formato de instancia inválido. Ejemplo: piaille.fr",
+          "special_chars": "La instancia no puede contener caracteres especiales",
+          "too_long": "El nombre de la instancia es demasiado largo",
+          "unreachable_instance": "La instancia \"{instance}\" es inaccesible. Por favor verifica la URL e intenta de nuevo.",
+          "invalid_instance": "La instancia \"{instance}\" no existe o no es un servidor Mastodon válido.",
+          "oauth_failed": "Error al conectar con \"{instance}\". El servidor podría estar temporalmente no disponible.",
+          "unknown": "Ha ocurrido un error inesperado al conectar con \"{instance}\". Por favor intenta de nuevo."
+        }
+      },
+      "bluesky": "BlueSky",
+      "connect": "Inicia sesión para comenzar",
+      "connect_bluesky_before": "Vinculando mi cuenta Bluesky: ",
+      "connect_bluesky_after": " cuentas para reconectar.",
+      "connect_mastodon_before": "Vinculando mi cuenta Mastodon",
+      "connect_mastodon_after": " cuentas para reconectar.",
+      "refresh": "Reconéctate",
+      "reconnect": {
+        "bluesky": "(!) Tu sesión BlueSky ha expirado. Los tokens de acceso proporcionados por BlueSky tienen una duración de 120 minutos y deben renovarse regularmente para continuar ganando seguidores y usar el servicio.",
+        "mastodon": "(!) Necesitamos permisos adicionales para permitir la reconexión con tus seguidores. Por favor reconéctate para autorizar estas nuevas funcionalidades."
+      }
+    },
+    "connectedDashboard": {
+      "twitter": "Vinculando mi cuenta X/Twitter",
+      "bluesky": "Vinculando mi cuenta Bluesky",
+      "mastodon": "Vinculando mi cuenta Mastodon"
+    }
+  },
+  "footer": {
+    "hosted": {
+      "text": "Esta plataforma es abierta y utilizable por todos. Es parte del proyecto de investigación {openPortability} del ISC-PIF (CNRS). Está alojada por {cnrs}",
+      "cnrs": "CNRS/ISC-PIF",
+      "openPortability": "OpenPortability"
+    },
+    "copyright": "{year} OpenPortability. Todos los derechos reservados.",
+    "privacy": "Política de privacidad"
+  },
+  "loginButtons": {
+    "twitter": {
+      "continue": "Continuar con X/Twitter",
+      "notDeleted": "Tengo una cuenta X/Twitter"
+    },
+    "bluesky": {
+      "connect": "Conectar con BlueSky"
+    },
+    "mastodon": {
+      "connect": "Conectar con Mastodon"
+    },
+    "deleteAccount": "Ya he eliminado mi cuenta X/Twitter"
+  },
+  "partageButton": {
+    "share": "Compartir",
+    "shareOn": "Comparto en {platform}"
+  },
+  "uploadButton": {
+    "dropHere": "Suelta tu archivo aquí",
+    "uploadInProgress": "Extrayendo de tu archivo las listas de seguidos/seguidores, por favor espera...",
+    "clickOrDrop": "Haz clic o arrastra tu archivo aquí",
+    "error": {
+      "uploadFailed": "La carga falló después de varios intentos. Por favor intenta de nuevo."
+    }
+  },
+  "signin": {
+    "title": "¿Listo para explorar nuevos horizontes?",
+    "subtitle": "Comienza iniciando sesión con X/Twitter para registrarte en el GPS social",
+    "embark": "Carga tu archivo para embarcar tu comunidad",
+    "embarkOrLogin": "Carga tu archivo o inicia sesión con X/Twitter para registrar tu comunidad",
+    "loading": "Cargando información…",
+    "welcome": "Bienvenido",
+    "logo": {
+      "alt": "Logo de OpenPortability"
+    },
+    "logoCNRS": {
+      "alt": "CNRS, Centro Nacional de Investigación Científica"
+    },
+    "discoverLink": {
+      "prefix": "¿Solo curiosidad?",
+      "link": "Explora el panorama social",
+      "suffix": "sin iniciar sesión"
+    }
+  },
+  "dashboard": {
+    "loading": "Cargando tus datos...",
+    "addSocialNetwork": "Añadir red social",
+    "addSocialNetworkDescription": "Vincula tus otras cuentas de redes sociales para enriquecer tu experiencia",
+    "migrationStep": {
+      "completed1": "¡Felicidades! Has completado el primer paso de los dos de la migración.",
+      "completed2": "No olvides invitar a tus seguidores a registrarse en OpenPortability. En 1 minuto podrán reconectarse a tu cuenta, incluso sin su archivo.\nLa fase 2 de reconexión ocurrirá en algunos días. Según tus preferencias, recibirás una notificación por correo electrónico o podrás seguir el lanzamiento en nuestras cuentas de X, BlueSky y Mastodon.\n¡Mantente atento, te esperan sorpresas!",
+      "nextSteps": "¡Completa los siguientes pasos para navegar hacia nuevos horizontes!"
+    },
+    "importButton": "Importar mi archivo X/Twitter",
+    "no_archive_yet": "Aún no tengo mi archivo",
+    "no_archive_description": "Encuentra algunos de tus seguidos entre las cuentas que seguías en X/Twitter",
+    "import_description": "Importa tu archivo para aprovechar plenamente la experiencia OpenPortability",
+    "continue_to_reconnect": "Continuar hacia la reconexión",
+    "continue_to_reconnect_description": "Accede a la página de reconexión para encontrar tus contactos en BlueSky y Mastodon",
+    "shareModal": {
+      "title": "Comparte tu experiencia",
+      "shareOn": "Compartir en {platform}",
+      "shareText": "¡Acabo de registrarme en el GPS social que me reconectó en un clic! Haz lo mismo y podrás: ✅ mapear tus seguidores ✅ potenciar la visibilidad de tu cuenta ✅ encontrar aquí tus seguidores de X ⏱️ ¡Todo esto en menos de un minuto! ➡️ https://OpenPortability.org"
+    },
+    "newsletter": {
+      "title": "Mantente informado.",
+      "description": "Mantente informado de las actualizaciones de OpenPortability.",
+      "subscribe": "Mantente informado de las actualizaciones de OpenPortability",
+      "subscribed": "¡Estás suscrito al boletín!",
+      "emailLabel": "Tu dirección de correo electrónico",
+      "emailPlaceholder": "ejemplo@email.com",
+      "acceptHQX": "Quiero mantenerme informado de las actualizaciones de OpenPortability",
+      "acceptOEP": "Deseo contribuir a la movilización en torno a OpenPortability con {link_oep} y mantenerme informado de sus futuras acciones",
+      "subscribing": "Suscripción en curso...",
+      "confirmSubscribe": "Confirmar suscripción",
+      "cancel": "Cancelar",
+      "save": "Suscribirse al boletín",
+      "errors": {
+        "invalidEmail": "Correo electrónico inválido"
+      }
+    },
+    "tutorial": {
+      "title": "Explicación de los pasos en nuestro tutorial",
+      "description": "Descubre cómo expandir tu audiencia de X/Twitter hacia Mastodon y Bluesky",
+      "watchVideo": "Ver el video",
+      "videoTitle": "Comprende el proceso de duplicación de audiencia en menos de 4 minutos.",
+      "videoSubtitle": "Tutorial grabado por el equipo — incluye trampas a evitar, consejos verificados y scripts.",
+      "videoDuration": "03:42",
+      "videoFeatures": "Capítulos • Subtítulos automáticos"
+    },
+    "followersPanel": {
+      "title": "Seguidores",
+      "foundInGraph": "{count} seguidores encontrados en el gráfico",
+      "openPortabilityMembers": "{count} miembros de OpenPortability"
+    },
+    "bluesky": {
+      "testDM": "Probar mensajes directos de Bluesky"
+    }
+  },
+  "upload": {
+    "title": "Importa tu archivo X/Twitter para continuar tu viaje",
+    "action": "Suelta o selecciona tu archivo X/Twitter aquí",
+    "description": "Se aceptan tres formatos de datos:\n- tu archivo X original si <1GB (en formato Zip)\n- los archivos following.js y follower.js JUNTOS y no comprimidos,\n- las versiones divididas de estos archivos para archivos grandes (following-part*.js + follower-part*.js).\nEn todos los casos, solo se transmiten las listas de seguidos/seguidores",
+    "loading": {
+      "default": "Cargando...",
+      "uploading": "No abandones la página, la importación está en curso"
+    },
+    "helpButton": "Ayuda para obtener tu archivo X/Twitter",
+    "loading-indic": "Cargando tus datos...",
+    "loading-uploading": "Permanece en la página, importación en curso",
+    "logo": {
+      "alt": "Logo de OpenPortability"
+    },
+    "logoCNRS": {
+      "alt": "CNRS, Centro Nacional de Investigación Científica"
+    },
+    "helpModal": {
+      "title": "¿Cómo obtener tu archivo X/Twitter?",
+      "description": "Para obtener tu archivo X/Twitter, sigue estos pasos:",
+      "steps": [
+        "Inicia sesión en tu cuenta X/Twitter",
+        "Ve a \"Más\" en el menú izquierdo",
+        "Haz clic en \"Configuración y soporte\" luego \"Configuración y privacidad\"",
+        "En \"Tu cuenta\", selecciona \"Descargar un archivo de tus datos\"",
+        "Confirma tu contraseña si se te solicita",
+        "Haz clic en \"Solicitar archivo\"",
+        "X/Twitter te enviará un correo electrónico cuando tu archivo esté listo para descargar",
+        "Una vez descargado, podrás importar el archivo .zip aquí"
+      ],
+      "note": "Nota: X/Twitter puede tardar hasta 24 horas en preparar tu archivo."
+    },
+    "errors": {
+      "fileSize": "El tamaño del archivo excede el límite de 1 GB",
+      "fileType": "Tipo de archivo inválido. Por favor carga un archivo ZIP o los archivos following.js y follower.js",
+      "noFiles": "Ningún archivo seleccionado",
+      "invalidCombination": "Por favor carga un archivo ZIP, los archivos following.js + follower.js JUNTOS, o sus versiones divididas (following-part*.js/follower-part*.js)",
+      "fetchStats": "No se pueden recuperar las estadísticas totales"
+    }
+  },
+  "largeFiles": {
+    "logo": {
+      "alt": "Logo de OpenPortability"
+    },
+    "logoCNRS": {
+      "alt": "CNRS, Centro Nacional de Investigación Científica"
+    },
+    "downloadingContacts": "Tus contactos se están importando. Luego tendrás que validar la reconexión para que tus cuentas Bluesky o Mastodon ganen seguidores.",
+    "phase": {
+      "pending": "Preparación",
+      "nodes": "Recreando tu red",
+      "edges": "Recreando tus conexiones",
+      "completed": "Completado",
+      "failed": "Falló"
+    },
+    "status": {
+      "title": "Estado",
+      "pending": "Pendiente",
+      "processing": "En progreso",
+      "completed": "Completado",
+      "failed": "Falló"
+    },
+    "button": {
+      "dashboard": "Ir a la reconexión",
+      "retryUpload": "Volver a importar"
+    },
+    "redirecting": "Redirigiendo automáticamente en"
+  },
+  "profile": {
+    "unlinkConfirmation": "¿Estás seguro de que deseas desvincularte de tu cuenta {provider}?",
+    "unlinkSuccess": "Tu cuenta {provider} se ha desvinculado correctamente",
+    "unlinkError": "Ha ocurrido un error al desvincular tu cuenta {provider}",
+    "unlinkButton": "Desvincular cuenta {provider}",
+    "connected": "Conectado",
+    "providers": {
+      "twitter": "X/Twitter",
+      "bluesky": "Bluesky",
+      "mastodon": "Mastodon"
+    },
+    "errors": {
+      "lastAccount": "No se puede desvincular tu última cuenta conectada",
+      "notLinked": "Ninguna cuenta {provider} está vinculada"
+    }
+  },
+  "settings": {
+    "title": "Configuración",
+    "active": "Activo",
+    "disabled": "Desactivado",
+    "loadingSettings": "Cargando configuración...",
+    "logout": "Cerrar sesión",
+    "invalidEmail": "Correo electrónico inválido",
+    "updateSuccess": "Preferencias actualizadas",
+    "importArchive": "Importar tu archivo",
+    "importArchiveDescription": "Descarga tu archivo Twitter/X para encontrar tus conexiones en otras plataformas.",
+    "importArchiveButton": "Importar archivo",
+    "deleteAccount": "Eliminar mi cuenta",
+    "deleteConfirm": {
+      "title": "Eliminar cuenta",
+      "message1": "Esta acción es irreversible y resultará en la eliminación de:",
+      "message2": "• Todos tus datos importados",
+      "message3": "• Todas tus cuentas vinculadas (X/Twitter, BlueSky, Mastodon)",
+      "message4": "• Tu perfil de OpenPortability",
+      "cancel": "Cancelar",
+      "message": "¿Estás seguro de que deseas eliminar tu cuenta OpenPortability?",
+      "confirm": "Sí, eliminar mi cuenta",
+      "gdprNotice": "De acuerdo con el RGPD (Reglamento General de Protección de Datos), todos tus datos personales serán eliminados permanente e integralmente de nuestros servidores. No conservamos ninguna copia de seguridad ni copia de tus datos después de la eliminación. Esta eliminación es definitiva e irreversible."
+    },
+    "newsletter": {
+      "title": "Boletín de OpenPortability",
+      "description": "Recibir actualizaciones de OpenPortability"
+    },
+    "research": {
+      "title": "Programa de investigación del CNRS",
+      "description": "Acepto que mis datos se utilicen para fines de investigación"
+    },
+    "oepNewsletter": {
+      "title": "Boletín On Est Prêts",
+      "description": "Ser informado de las iniciativas de On est prêt"
+    },
+    "dmConsent": "Autorizar mensajes directos en Bluesky",
+    "mastodonConsent": "Autorizar mensajes directos en Mastodon",
+    "emailConsent": "Recibir por correo electrónico",
+    "dmDescription": "Recibir información y notificaciones por mensaje directo",
+    "emailDescription": "Recibir información y notificaciones por correo electrónico",
+    "preferencesUpdated": "Preferencias actualizadas",
+    "hqxNewsletter": {
+      "title": "Boletín de OpenPortability",
+      "description": "Recibir novedades de OpenPortability"
+    },
+    "notificationOptions": "Opciones de notificación",
+    "notificationOptionsDescription": "Gestiona cómo recibes actualizaciones y notificaciones",
+    "loading": "cargando",
+    "accountSettings": "Configuración de cuenta",
+    "testDmSection": "Probar mensajes directos (DM)",
+    "testDmDescription": "Puedes probar la recepción de mensajes directos en Bluesky para verificar que todo funciona correctamente.",
+    "notifications": {
+      "title": "Notificaciones",
+      "columnTitles": {
+        "notifications": "Notificaciones",
+        "automations": "Recomendaciones automáticas",
+        "consents": "Consentimientos"
+      },
+      "hqxNewsletter": {
+        "title": "Boletín de OpenPortability",
+        "description": "Ser informado de las últimas actualizaciones y nuevas características de la plataforma OpenPortability"
+      },
+      "personalizedSupport": {
+        "title": "Apoyo personalizado",
+        "description": "Deseo que OpenPortability me notifique por mensaje privado en redes sociales cuando hay un gran número de suscripciones pendientes de reconexión a mi cuenta"
+      },
+      "blueskyDm": {
+        "title": "Mensajes Privados Bluesky",
+        "description": "Recibir recomendaciones personalizadas a través de DM en Bluesky.",
+        "connectRequired": "Cuenta Bluesky no conectada",
+        "connectRequiredDescription": "Primero debes conectar tu cuenta Bluesky para habilitar esta función. Ve al panel de control para conectarte.",
+        "goToDashboard": "Ir al panel de control"
+      },
+      "mastodonDm": {
+        "title": "Mensajes Privados Mastodon",
+        "description": "Recibir recomendaciones personalizadas a través de DM en Mastodon.",
+        "connectRequired": "Cuenta Mastodon no conectada",
+        "connectRequiredDescription": "Primero debes conectar tu cuenta Mastodon para habilitar esta función. Ve al panel de control para conectarte.",
+        "goToDashboard": "Ir al panel de control"
+      },
+      "oepNewsletter": {
+        "title": "Boletín On Est Prêts",
+        "description": "Ser informado de las iniciativas de On est prêt"
+      },
+      "research": {
+        "title": "Programa de investigación del CNRS",
+        "description": "Deseo compartir mi gráfico de conexiones con el CNRS para fines de investigación. Se procesará de manera agregada. Ningún dato personal se hará público."
+      },
+      "graphLabel": {
+        "title": "Mostrar mi nombre en el gráfico",
+        "description": "Aparece con tu nombre en el mapa público de la web social (modo Descubrimiento)."
+      }
+    },
+    "emailLabel": "Ingresa tu dirección de correo electrónico (obligatoria)",
+    "emailPlaceholder": "Tu dirección de correo electrónico",
+    "cancel": "Cerrar",
+    "save": "Guardar",
+    "consentUpdate": {
+      "title": "Actualización de tus preferencias",
+      "description": "Tu aplicación OpenPortability evoluciona y ahora te ofrece soporte personalizado: por favor acepta o rechaza y considera tus consentimientos anteriores.",
+      "currentConsents": "Tus consentimientos actuales",
+      "newConsents": "Nuevos consentimientos",
+      "dmLinkWarning": "Para recibir mensajes directos, tendrás que vincular tu cuenta Bluesky o Mastodon después de validar tus preferencias.",
+      "validateAnyway": "De todas formas debes validar tus preferencias actuales.",
+      "confirmButton": "Confirmar mis preferencias",
+      "blueskyDmWarning": "Para recibir nuestros mensajes, verifica que hayas autorizado los DMs en tu configuración de Bluesky y/o que sigas la cuenta",
+      "mastodonDmWarning": "Para recibir nuestros mensajes, verifica que hayas autorizado los DMs en tu configuración de Mastodon y/o que sigas la cuenta",
+      "success": "Tus preferencias se han actualizado correctamente",
+      "error": "Ha ocurrido un error al actualizar tus preferencias"
+    }
+  },
+  "NewsletterConsent": {
+    "title": "Boletín de OpenPortability",
+    "description": "Para recibir nuestras notificaciones, podemos enviarte mensajes directos en BlueSky para informarte sobre nuevas funcionalidades y actualizaciones.",
+    "testDM": "Probar mensajería directa",
+    "testing": "Probando...",
+    "followPlatform": "Seguir OpenPortability",
+    "followMessageError": "Para recibir nuestros mensajes, primero debes seguir nuestra cuenta OpenPortability en BlueSky.",
+    "messagesDisabledError": "Has deshabilitado los mensajes entrantes en BlueSky. Puedes suscribirte por correo electrónico a continuación.",
+    "subscribeByEmail": "Suscribirse por correo electrónico",
+    "subscribeByEmailDescription": "Recibe nuestras actualizaciones directamente en tu bandeja de entrada.",
+    "emailLabel": "Dirección de correo electrónico",
+    "emailPlaceholder": "tu@email.com",
+    "emailInvalid": "Por favor ingresa una dirección de correo electrónico válida",
+    "newsLetterSwitch": "Deseo recibir el boletín de OpenPortability",
+    "oepConsent": "Acepto recibir información sobre OpenPortability",
+    "researchConsent": "Acepto que mis datos se utilicen para fines de investigación",
+    "subscribe": "Suscribirse",
+    "submitting": "Procesando...",
+    "subscriptionSuccess": "¡Gracias! Tu suscripción al boletín ha sido confirmada.",
+    "dmSuccess": "¡Excelente! Ahora podemos comunicarnos contigo en BlueSky a través de DM. ¡Seremos discretos!",
+    "close": "Cerrar"
+  },
+  "support": {
+    "modal": {
+      "title": "¿Tienes un problema?",
+      "description": "Envíanos un mensaje y te responderemos lo antes posible.",
+      "form": {
+        "email": {
+          "label": "Tu correo electrónico",
+          "placeholder": "ejemplo@email.com"
+        },
+        "message": {
+          "label": "Tu mensaje",
+          "placeholder": "Describe tu problema..."
+        },
+        "submit": "Enviar mensaje",
+        "cancel": "Cancelar"
+      },
+      "success": "¡Mensaje enviado correctamente!",
+      "success2": "Te responderemos pronto para ayudarte en tu viaje.",
+      "error": "Ha ocurrido un error al enviar tu mensaje."
+    }
+  },
+  "errorModal": {
+    "title": "Error",
+    "close": "Cerrar",
+    "extractArchive": {
+      "title": "Cómo extraer tu archivo X/Twitter",
+      "windows": "Windows",
+      "steps": {
+        "windows": {
+          "step1": "Haz clic derecho en el archivo .zip",
+          "step2": "Selecciona \"Extraer todo...\"",
+          "step3": "Elige una carpeta de destino",
+          "step4": "Haz clic en \"Extraer\""
+        },
+        "mac": {
+          "step1": "Haz doble clic en el archivo .zip",
+          "step2": "El archivo se extraerá automáticamente"
+        },
+        "linux": {
+          "step1": "Abre una terminal",
+          "step2": "Navega a la carpeta que contiene el .zip",
+          "step3": "Escribe: unzip nombre-del-archivo.zip"
+        }
+      },
+      "mac": "Mac",
+      "linux": "Linux"
+    }
+  },
+  "firstSeen": {
+    "title": "¡Bienvenido!",
+    "description": "Estás a punto de registrarte en el GPS de la web social y ejercer tu derecho a la portabilidad de datos desde X hacia BlueSky y/o Mastodon mientras participas en un proyecto de investigación sobre redes sociales. Te tomará 5 minutos.\n\nOpenPortability registrará tus identidades digitales y te permitirá recrear gradualmente tu comunidad en BlueSky y/o Mastodon, sin impacto en tu cuenta X.\n\nA medida que otros usuarios se registren en OpenPortability, los vínculos registrados en X se recrearán en BlueSky o Mastodon con su consentimiento. ¡No dudes en animar a tus seguidores a hacer lo mismo!\n\nEsta \"copia\" de tu red social puede tomar varios días.\nSi eliges aparecer en el GPS de la web social (cf. preferencias), nuestros usuarios podrán descubrir tu cuenta y seguirte.\n\nAl usar OpenPortability, aceptas que tus datos se procesen de conformidad con {lien} y consientes a la posible transferencia de tus datos fuera de la Unión Europea (ej. servidores BlueSky).",
+    "privacyPolicyLink": "la nota informativa sobre protección de datos",
+    "newsletter": {
+      "subtitle": "Deseo ser acompañado e informado por OpenPortability por correo electrónico.",
+      "emailLabel": "Ingresa tu correo para mantenerte informado (obligatorio):",
+      "emailPlaceholder": "seudónimo@nombrededominio.com",
+      "consent": "Deseo contribuir a la movilización en torno a OpenPortability con {link_oep} y mantenerme informado de sus futuras acciones",
+      "researchConsent": "Deseo compartir mi gráfico de conexiones con el CNRS para fines de investigación. Se procesará de manera agregada. Ningún dato personal se hará público.",
+      "errors": {
+        "missingEmail": "Correo electrónico faltante"
+      },
+      "blueskyDM": "Deseo recibir mis nuevas conexiones por mensaje privado en Bluesky",
+      "mastodonDM": "Deseo recibir mis nuevas conexiones por mensaje privado en Mastodon",
+      "personalizedSupport": "Deseo recibir apoyo personalizado a través de redes sociales por parte de OpenPortability"
+    },
+    "cta": "ENVIAR",
+    "dismiss": "Al hacer clic en 'enviar', certifico que he leído las condiciones anteriores y acepto. Debes aceptar los términos de uso para continuar en la plataforma OpenPortability"
+  },
+  "loginModal": {
+    "title": "Autenticación requerida",
+    "noAccountsTitle": "Conecta una cuenta social",
+    "noAccountsMessage": "Para ver tu red personal y tus seguidores, por favor conecta al menos una cuenta Bluesky o Mastodon.",
+    "expiredTitle": "Sesión expirada",
+    "expiredMessage": "Tu sesión {providers} ha expirado. Por favor reconéctate para acceder a tu red personal y tus seguidores.",
+    "message": "Por favor autentícate para continuar.",
+    "skipButton": "Continuar con la vista global solo",
+    "addPlatformTitle": "Añadir otra plataforma",
+    "addPlatformMessage": "Conecta cuentas adicionales para continuar tu reconexión y encontrar más de tus contactos en otras plataformas.",
+    "rateLimitMessage": "El servidor Mastodon está limitando temporalmente las solicitudes. Por favor espera algunos minutos antes de intentar de nuevo.",
+    "rateLimitTitle": "Límite de Mastodon alcanzado"
+  },
+  "floatingStatsPanel": {
+    "header": {
+      "exploration": {
+        "title": "Exploración",
+        "description": "Cuentas más populares en OpenPortability",
+        "status": "Anónimo"
+      },
+      "discovery": {
+        "title": "Descubrimiento",
+        "description": "Cuentas más populares en OpenPortability",
+        "status": "Explorar"
+      },
+      "yourNetwork": {
+        "title": "Tu Red",
+        "description": "Tus seguidores superpuestos con cuentas populares",
+        "statusReady": "Listo",
+        "statusLoading": "Cargando",
+        "statusPending": "Pendiente"
+      },
+      "modes": {
+        "followers": {
+          "description": "Ve quién te sigue y dónde se encuentran en la red"
+        },
+        "following": {
+          "description": "Ve a quién sigues y reconéctate con ellos"
+        },
+        "discover": {
+          "description": "Explora la red y descubre nuevas cuentas"
+        }
+      }
+    },
+    "globalStats": {
+      "title": "OPENPORTABILITY",
+      "totalUsers": "Usuarios totales",
+      "totalConnections": "Conexiones totales",
+      "totalReconnections": "Reconexiones totales"
+    },
+    "reconnectionStats": {
+      "reconnected": "Reconectado",
+      "found": "Encontrado",
+      "effectiveFollowers": "Seguidores efectivos"
+    },
+    "stats": {
+      "toConnect": "A conectar",
+      "connected": "Conectado",
+      "importedFollowers": "Seguidores importados",
+      "importedFollowing": "Seguidos importados",
+      "effectiveFollowers": "Seguidores efectivos",
+      "retrievedFollowing": "Seguidos recuperados",
+      "retrievedFollowers": "Seguidores recuperados"
+    },
+    "network": {
+      "title": "Tu red",
+      "importArchive": "Importar tu archivo de Twitter",
+      "findConnections": "Encontrar tus conexiones"
+    },
+    "platforms": {
+      "title": "Tus plataformas",
+      "twitter": "Twitter/X",
+      "bluesky": "Bluesky",
+      "mastodon": "Mastodon",
+      "connected": "Conectado",
+      "connect": "+ Conectar"
+    },
+    "graph": {
+      "title": "Gráfico",
+      "statusReady": "Listo",
+      "statusLoading": "Cargando",
+      "totalNodes": "Nodos totales",
+      "communities": "Comunidades"
+    },
+    "tooltips": {
+      "importArchive": {
+        "title": "Importa tu archivo de Twitter",
+        "description": "Para proporcionarte la mejor experiencia de OpenPortability, necesitamos que importes tu archivo de Twitter. Esto nos permite mapear tus conexiones y ayudarte a encontrar tus contactos en Bluesky y Mastodon."
+      },
+      "connectPlatform": {
+        "title": "Conecta una plataforma",
+        "description": "Vincula tus cuentas de redes sociales para habilitar la reconexión automática con tus contactos. Cuantas más plataformas conectes, más conexiones podrás restaurar."
+      },
+      "graph": {
+        "title": "Metodología de Visualización del Gráfico",
+        "sections": {
+          "challenge": {
+            "title": "El Desafío",
+            "content": "¿Cómo posicionar 658,000 cuentas en un plano 2D de modo que las cuentas similares estén cerca?"
+          },
+          "node2vec": {
+            "title": "Paso 1: Node2Vec (Gráfico → 64D)",
+            "content": "Node2Vec es un algoritmo de representación de gráficos inspirado en Word2Vec. La idea: tratar los 'paseos aleatorios' en el gráfico como oraciones, y los nodos como palabras. Cada nodo se representa mediante un vector de 64 dimensiones que captura su posición estructural en el gráfico."
+          },
+          "umap": {
+            "title": "Paso 2: UMAP (64D → 2D)",
+            "subtitle": "Aproximación y Proyección de Múltiples Uniformes",
+            "content": "UMAP preserva tanto la estructura de gráfico global como local. Más rápido que t-SNE (esencial para 658k puntos), resultados determinísticos (reproducibilidad científica), mejor preservación de distancias (los clústeres permanecen coherentes).",
+            "howItWorks": "UMAP construye un gráfico topológico en espacio 64D, luego lo optimiza en 2D mediante: preservación de vecindarios cercanos (estructura local), respeto de topología global (aprendizaje de variedades), minimización de entropía cruzada entre las dos representaciones."
+          },
+          "result": {
+            "title": "Resultado Final",
+            "content": "Las cuentas que interactúan frecuentemente terminan naturalmente cerca en el espacio visual 2D, mientras se preserva la estructura global de la comunidad."
+          },
+          "summary": {
+            "title": "Resumen",
+            "points": [
+              "Node2Vec captura 'quién está conectado con quién'",
+              "UMAP proyecta esta información en 2D para que tu ojo pueda interpretarlo",
+              "Las 64 dimensiones intermedias capturan matices que 2D solo no podría"
+            ]
+          },
+          "communities": {
+            "title": "Métodos de Detección de Comunidades",
+            "subtitle": "Identificación de estructuras temáticas usando un algoritmo híbrido + enfoque semántico",
+            "step1": {
+              "title": "Paso 1 - Detección Estructural",
+              "content": "Usamos K-Means con k=50 aplicado directamente a los vectores de incrustación de 64 dimensiones producidos por node2vec.",
+              "why": "Las incrustaciones ya capturan la estructura del gráfico (proximidad = similitud). K-Means identifica clústeres en el espacio euclidiano de incrustaciones. k=50 clústeres iniciales permiten granularidad fina, luego agregados en 10 meta-comunidades para interpretabilidad.",
+              "advantages": "Coherencia espacial: los clústeres son contigüos visualmente. Flexibilidad: ajuste fácil del número de clústeres."
+            },
+            "step2": {
+              "title": "Paso 2 - Anotación Semántica",
+              "content": "Extracción de un diccionario de cuentas verificadas con twitter_id + descripciones. Para cada comunidad detectada: recuperación de descripciones de cuentas verificadas, limpieza (eliminación de palabras vacías), extracción TF-IDF de palabras clave dominantes, agregación de 50 clústeres en 10 meta-comunidades temáticas, etiquetado manual basado en términos recurrentes."
+            }
+          }
+        }
+      }
+    },
+    "buttons": {
+      "showAllFollowers": "Mostrar todos mis seguidores",
+      "showAllFollowersTooltip": "Muestra todos tus seguidores resaltados en el gráfico",
+      "showMyNetwork": "Mostrar mi red",
+      "showMyNetworkTooltip": "Resalta tus seguidores y seguidos en el gráfico",
+      "showMyNode": "Mostrar mi nodo",
+      "showMyNodeTooltip": "Centra la vista en tu posición en el gráfico",
+      "showDiscovered": "Mostrar descubrimientos",
+      "showDiscoveredTooltip": "Conexiones creadas a partir de la selección de lazo en el gráfico",
+      "showEffectiveFollowers": "Mostrar seguidores efectivos",
+      "showEffectiveFollowersTooltip": "Seguidores que realmente te han seguido en Bluesky o Mastodon a través de OpenPortability",
+      "resetView": "Reiniciar vista",
+      "resetting": "Reiniciando..."
+    },
+    "visibility": {
+      "visible": "Tu nombre es visible para otros",
+      "title": "Visible en el gráfico",
+      "hidden": "Tu nombre está oculto para otros"
+    }
+  },
+  "refreshToken": {
+    "title": "Reconexión necesaria",
+    "description": "Autoriza a OpenPortability para iniciar la reconexión a través de una autenticación."
+  },
+  "SuccessAutomaticReconnexion": {
+    "congratulations": "Felicidades",
+    "secondObjective": "Te has reconectado con {count} cuentas. ¡Invita a tus contactos a hacer lo mismo!",
+    "notification": "Continuaremos informándote si se pueden reconectar nuevas cuentas, por correo electrónico o por la red de tu elección, según tus preferencias.",
+    "reconnectWithoutOnboarding": "\nTe has reconectado con {count} cuentas.\nPara una reconexión más completa, importa tu archivo:",
+    "uploadArchiveButton": "Importar mi archivo",
+    "stats": {
+      "blueskyFollowing": "Reconexiones",
+      "mastodonFollowing": "Reconexiones"
+    },
+    "firstObjective": "1er objetivo logrado, ¡te has registrado para la reconexión!",
+    "goToDashboard": "Volver a la reconexión",
+    "shareMessage": "¡Acabo de registrarme en el GPS social que me reconectó en un clic! Haz lo mismo y podrás: ✅ mapear tus seguidores ✅ potenciar la visibilidad de tu cuenta ✅ encontrar aquí tus seguidores de X ⏱️ ¡Todo esto en menos de un minuto! ➡️ https://OpenPortability.org"
+  },
+  "privacy_policy": {
+    "title": "Nota Informativa sobre Protección de Datos",
+    "subtitle": "Instituto de Sistemas Complejos París Isla de Francia | Enero de 2025",
+    "content": "<h2>CNRS ISC PIF</h2><p>Nota informativa sobre protección de datos en el contexto de investigación científica Proyecto Open Portability</p><p>Las redes sociales y en particular Twitter (ahora X) han constituido desde el principio objetos de investigación privilegiados, notablemente en el campo de las ciencias sociales computacionales.</p><p>Una transición histórica está en curso en el panorama de redes sociales. El modelo centralizado, encarnado por X (anteriormente Twitter), está sufriendo una fuga masiva de usuarios hacia plataformas alternativas como BlueSky y Mastodon. Varios millones de cuentas han migrado en pocas semanas, marcando un cambio importante hacia redes descentralizadas y abiertas.</p><p>Esta transición es un fenómeno social, económico y tecnológico mayor que, quizás, modificará el espacio digital mundial y particularmente europeo y podría permitir a Europa recuperar cierta soberanía digital.</p><h2>I. Descripción del proyecto y del tratamiento</h2><p>Los objetivos de la investigación son los siguientes: analizar la diferencia entre entornos digitales abiertos y cerrados de tipo microblogging desde el punto de vista de las dinámicas sociales y los debates en línea. Estudiar como caso de estudio la migración en curso entre X y espacios basados en los protocolos abiertos AT Protocol y Activity Pub y estudiar la apropiación de espacios digitales descentralizados en el tiempo (horizonte 5 años).</p><p>El proyecto OpenPortability implica:</p><ul><li>La recopilación de datos para la portabilidad de datos entre redes sociales</li><li>La recopilación de datos para realizar una fotografía de la estructura social de la red X</li><li>La recopilación de datos para realizar fotografías de las estructuras sociales de redes alternativas</li><li>La portabilidad de datos</li><li>El tratamiento y análisis de datos</li></ul><h2>II. Recopilación de datos, destinatarios y conservación</h2><p>Los datos recopilados directamente de las personas y tratados son:</p><ul><li>Los identificadores digitales en redes sociales (user name ID)</li><li>Los nombres de perfil en redes sociales</li><li>Las direcciones de correo electrónico</li></ul><p>La política de protección de datos personales de Bluesky aparece en el sitio: <link>https://bsky.social/about/support/privacy-policy</link></p><p>La política de protección de datos personales de Mastodon es accesible en el sitio <link>https://joinmastodon.org/es/servers</link></p><h2>III. Medidas de seguridad</h2><p>Para garantizar la confidencialidad y protección de datos, las medidas se toman en aplicación de la política de seguridad de sistemas de información del Estado, aplicada al CNRS. Los datos se alojan en Francia en los servidores del CNRS.</p><h2>IV. Ejercicio de tus derechos</h2><p>Puedes acceder y obtener copia de los datos que te conciernen, oponerme al tratamiento de estos datos o hacerlos rectificar. También tienes derecho a la limitación del tratamiento de tus datos. Puedes ejercer estos derechos dirigiéndote al responsable del tratamiento al Instituto de Sistemas Complejos-París Isla de Francia, ubicado en 113 rue Nationale 75013 París, o con el formulario de contacto disponible en <link>https://openportability.org/</link></p><p>También puedes contactar al Delegado de Protección de Datos (DPD) del CNRS en la siguiente dirección: CNRS - Servicio de protección de datos, 2 rue Jean Zay, 54519 Vandoeuvre-lès-Nancy - dpd.demandes@cnrs.fr.</p><p>Si consideras que tus derechos de Informática y Libertades no se respetan, tienes la posibilidad de presentar una reclamación en línea ante la CNIL, 3 Place de Fontenoy, TSA 80715 – 75334 París Cedex 07 (<link>https://www.cnil.fr/</link>).</p>",
+    "backToSignIn": "Volver a la plataforma OpenPortability"
+  },
+  "blueskyPreviewModale": {
+    "shareOn": "Compartir en {platform}",
+    "previewTitle": "Previsualizar tu publicación en {platform}",
+    "publish": "Publicar",
+    "cancel": "Cancelar"
+  },
+  "migrationSuccess": {
+    "title": "¡Reconexión completada!",
+    "lassoTitle": "¡Descubrimiento completado!",
+    "subtitle": "Has seguido {succeeded} cuentas de {total}",
+    "lassoSubtitle": "Has encontrado {succeeded} nuevas cuentas gracias a OpenPortability",
+    "tabs": {
+      "summary": "Resumen",
+      "errors": "Errores ({count})"
+    },
+    "followed": "Seguidas",
+    "total": "Total",
+    "failed": "Fallidas",
+    "failedLabel": "fallida(s)",
+    "sharePrompt": "¡Comparte tu reconexión con tu red!",
+    "shareMessage": "¡Acabo de registrarme en el GPS social que me reconectó en un clic! Haz lo mismo y podrás: ✅ mapear tus seguidores ✅ potenciar la visibilidad de tu cuenta ✅ encontrar aquí tus seguidores de X ⏱️ ¡Todo esto en menos de un minuto! ➡️ https://OpenPortability.org",
+    "close": "Cerrar"
+  },
+  "floatingProgressPanel": {
+    "status": {
+      "inProgress": "En progreso",
+      "complete": "Completado"
+    },
+    "pause": "Pausar",
+    "close": "Cerrar",
+    "platforms": {
+      "bluesky": "Bluesky",
+      "mastodon": "Mastodon",
+      "manualFollow": "Siguiendo cuentas"
+    },
+    "failed": "{count} fallido(s)",
+    "noAccounts": "No hay cuentas para seguir",
+    "errors": {
+      "title": "{count} error(es)",
+      "moreErrors": "+{count} errores más"
+    },
+    "summary": {
+      "followed": "Seguidas",
+      "total": "Total",
+      "failed": "Fallidas"
+    },
+    "actionSummary": {
+      "following": "Siguiendo {count} cuentas...",
+      "completed": "Se han seguido exitosamente {succeeded} de {total} cuentas",
+      "completedWithErrors": "Se han seguido {succeeded} de {total} cuentas ({failed} fallidas)"
+    }
+  },
+  "reconnectDashboard": {
+    "loading": {
+      "graph": "Cargando panorama social...",
+      "initializing": "Inicializando panorama social....",
+      "personalNetwork": "Cargando tu red..."
+    },
+    "mobileNotice": {
+      "title": "Para una experiencia óptima",
+      "message": "Usa OpenPortability en una computadora para mapas sociales interactivos y mostrar tu red.",
+      "cta": "Continuar en computadora"
+    }
+  },
+  "communityColorPicker": {
+    "title": "Colores de comunidades de interés",
+    "palette": "Paleta",
+    "changePalette": "Cambiar",
+    "hidePalettes": "Ocultar",
+    "communities": "Colores",
+    "pointSize": "Tamaño de los puntos",
+    "resetPointSize": "Reiniciar",
+    "clickToCustomize": "Haz clic en un color para personalizarlo",
+    "changeColorOf": "Cambiar el color de {label}",
+    "resetThisColor": "Reiniciar este color",
+    "resetAllColors": "Reiniciar todos los colores"
+  },
+  "floatingDiscoverPanel": {
+    "header": "Modo Descubrimiento",
+    "message": "Para explorar todo el potencial de OpenPortability, importa tu archivo X/Twitter para encontrar tus conexiones en Bluesky y Mastodon.",
+    "uploadButton": "Importar mi archivo",
+    "uploadSubtext": "Encuentra tu red en OpenPortability",
+    "featuresTitle": "Lo que desbloquearás",
+    "feature1": "Ver tus seguidos resaltados en el GPS Social",
+    "feature2": "Reconectarte con tu red en Bluesky & Mastodon",
+    "feature3": "Seguir tu progreso de migración"
+  },
+  "floatingAccountsPanel": {
+    "header": "Cuentas",
+    "selected": "{count} seleccionadas",
+    "tabs": {
+      "pending": "Pendiente",
+      "connected": "Conectadas",
+      "ignored": "Ignoradas",
+      "lasso": "Lazo"
+    },
+    "search": {
+      "placeholder": "Buscar cuentas..."
+    },
+    "actions": {
+      "ignore": "Ignorar ({count})",
+      "follow": "Seguir ({count})",
+      "restore": "Restaurar ({count})"
+    },
+    "lasso": {
+      "membersSelected": "{count} miembros seleccionados",
+      "clearSelection": "Borrar selección",
+      "moreMembers": "+{count} miembros más",
+      "bluesky": "Bluesky:",
+      "mastodon": "Mastodon:",
+      "following": "En progreso...",
+      "followMembers": "Seguir {count} miembros",
+      "connectedAccounts": "{count} conectadas a través de lazo",
+      "noConnections": "Sin conexiones de lazo",
+      "moreConnections": "+{count} conexiones más"
+    },
+    "empty": "No se encontraron cuentas",
+    "status": {
+      "active": "Activo"
+    },
+    "pagination": {
+      "prev": "Anterior",
+      "next": "Siguiente"
+    },
+    "reconnectButton": "Reconectarse a todas las cuentas",
+    "missingPlatform": {
+      "bluesky": "+{count} cuentas en Bluesky → Conectar",
+      "mastodon": "+{count} cuentas en Mastodon → Conectar"
+    }
+  },
+  "discoverPage": {
+    "title": "Descubrir",
+    "stats": "Estadísticas",
+    "graphNodes": "Nodos del mapa",
+    "nodes": "{count} nodos",
+    "users": "Usuarios registrados",
+    "registeredLinks": "Enlaces registrados",
+    "recreatedLinks": "Enlaces recreados",
+    "selected": "{count} seleccionados",
+    "resetView": "Reiniciar vista",
+    "loginForMore": "Inicia sesión para más",
+    "loading": "Cargando..."
+  },
+  "introOverlay": {
+    "skip": "Saltar intro",
+    "next": "Siguiente",
+    "start": "¡Vamos!",
+    "step1": {
+      "title": "Explora el gráfico social",
+      "description": "Navega entre 650,000+ cuentas de X/Twitter visualizadas a través de sus conexiones. Cada punto representa una cuenta, coloreada por comunidad de interés.",
+      "controls": "Rueda = Zoom\nClic + Arrastrar = Mover\nClic = Seleccionar"
+    },
+    "step2": {
+      "title": "Tres modos de vista",
+      "description": "Cambia entre Descubrir (explorar todo), Seguidos (tus seguidos) y Seguidores (tus seguidores). Tu red personal se resalta cuando seleccionas un modo."
+    },
+    "step3": {
+      "title": "Selección con lazo",
+      "description": "Dibuja una selección en el mapa para descubrir cuentas importantes de la zona. ¡Perfecto para explorar comunidades!",
+      "controls": "Haz clic en la herramienta Lazo en la barra de herramientas\nDibuja una forma\nLas estadísticas de la zona aparecen en el panel"
+    },
+    "step4": {
+      "title": "Panel de reconexión",
+      "description": "El panel de la derecha muestra las cuentas con las que puedes reconectarte en Bluesky y Mastodon. Selecciona y haz clic en 'Reconectar' para seguirlas."
+    }
+  },
+  "consentLabelModal": {
+    "title": "Mostrar tu nombre en el gráfico",
+    "description": "Elige quién puede ver tu nombre mostrado en el mapa social. Puedes modificar este ajuste en cualquier momento.",
+    "options": {
+      "noConsent": {
+        "title": "Mantener mi nombre privado",
+        "description": "Tu nombre no aparecerá en el mapa social."
+      },
+      "followersOfFollowers": {
+        "title": "Visible para mi red",
+        "description": "Tu nombre será visible por las personas que siguen a tus seguidos (red extendida)."
+      },
+      "allConsent": {
+        "title": "Visible para todos",
+        "description": "Tu nombre se mostrará en el mapa social para todos los visitantes."
+      }
+    },
+    "later": "Decidir más tarde",
+    "save": "Guardar",
+    "saving": "Guardando..."
+  },
+  "loaders": {
+    "reconnect": "Cargando tu red...",
+    "upload": "Preparando la importación...",
+    "uploading": "Importación en curso...",
+    "largeFiles": "Procesando tus archivos...",
+    "dashboard": "Cargando panel de control...",
+    "settings": "Cargando configuración..."
+  },
+  "authError": {
+    "subtitle": "Error de autenticación",
+    "home": "Inicio",
+    "support": "Soporte",
+    "retry": "Reintentar",
+    "errorCode": "Código",
+    "errors": {
+      "MastodonAccountAlreadyLinked": {
+        "title": "Cuenta ya vinculada",
+        "message": "Esta cuenta Mastodon ya está vinculada a otro usuario. Por favor usa otra cuenta o contacta al soporte.",
+        "action": "Volver al inicio"
+      },
+      "BlueskyAccountAlreadyLinked": {
+        "title": "Cuenta ya vinculada",
+        "message": "Esta cuenta Bluesky ya está vinculada a otro usuario. Por favor usa otra cuenta o contacta al soporte.",
+        "action": "Volver al inicio"
+      },
+      "TwitterAccountAlreadyLinked": {
+        "title": "Cuenta ya vinculada",
+        "message": "Esta cuenta Twitter/X ya está vinculada a otro usuario. Por favor usa otra cuenta o contacta al soporte.",
+        "action": "Volver al inicio"
+      },
+      "RateLimit": {
+        "title": "Demasiadas solicitudes",
+        "message": "Límite de API de Twitter excedido. Por favor intenta más tarde.",
+        "messageWithTime": "Límite de API de Twitter excedido. Por favor intenta en {minutes} minutos y {seconds} segundos.",
+        "action": "Reintentar"
+      },
+      "InvalidProfile": {
+        "title": "Perfil inválido",
+        "message": "No se puede recuperar tu perfil de Twitter. Por favor verifica que tu cuenta de Twitter esté activa e intenta de nuevo.",
+        "action": "Reintentar"
+      },
+      "Configuration": {
+        "title": "Error de configuración",
+        "message": "Ha ocurrido un error de configuración. Por favor contacta al soporte.",
+        "action": "Volver al inicio"
+      },
+      "OAuthSignin": {
+        "title": "Error de inicio de sesión",
+        "message": "Ha ocurrido un error al inicializar el inicio de sesión.",
+        "action": "Reintentar"
+      },
+      "OAuthCallback": {
+        "title": "Error de callback",
+        "message": "Ha ocurrido un error al validar tu inicio de sesión.",
+        "action": "Reintentar"
+      },
+      "AccessDenied": {
+        "title": "Acceso denegado",
+        "message": "Has rechazado el acceso a tu cuenta.",
+        "action": "Reintentar"
+      },
+      "Default": {
+        "title": "Error de autenticación",
+        "message": "Ha ocurrido un error inesperado durante la autenticación.",
+        "action": "Reintentar"
+      },
+      "MastodonRateLimit": {
+        "message": "El servidor Mastodon está limitando temporalmente las solicitudes. Por favor espera algunos minutos antes de intentar de nuevo.",
+        "title": "Límite de Mastodon excedido",
+        "action": "Reintentar"
+      }
+    }
+  },
+  "notFound": {
+    "title": "Página no encontrada",
+    "subtitle": "Error 404",
+    "message": "La página que buscas no existe o ha sido movida.",
+    "backHome": "Volver al inicio"
+  }
+}
