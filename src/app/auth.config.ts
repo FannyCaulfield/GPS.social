@@ -1,8 +1,8 @@
-import NextAuth, { NextAuthConfig } from "next-auth"
+import { NextAuthConfig } from "next-auth"
 import TwitterProvider from "next-auth/providers/twitter"
 import MastodonProvider from "next-auth/providers/mastodon"
 import { pgAdapter } from "@/lib/pg-adapter"
-import type { TwitterData, MastodonProfile, BlueskyProfile } from "@/lib/pg-adapter"
+import type { MastodonProfile } from "@/lib/pg-adapter"
 import type { User, Account, Profile } from "next-auth"
 import type { AdapterUser } from "next-auth/adapters"
 import { isTwitterProfile, isMastodonProfile, isBlueskyProfile } from "./auth"
@@ -23,19 +23,23 @@ async function enqueueNetworkSyncJobBestEffort(userId: string, provider: Network
   const dedupeKey = `auth_signin:${userId}:${provider}:full_sync`
 
   try {
-    await queryJobs(
+    const result = await queryJobs<{ id: string }>(
       `INSERT INTO jobs.network_sync_jobs (user_id, provider, scope, dedupe_key, status, triggered_by)
        VALUES ($1::uuid, $2::text, 'full_sync', $3::text, 'pending', 'auth_signin')
        ON CONFLICT (dedupe_key)
        WHERE status IN ('pending', 'running', 'retrying')
-       DO NOTHING`,
+       DO NOTHING
+       RETURNING id`,
       [userId, provider, dedupeKey]
     )
+    const rowCount = result.rowCount ?? 0
 
-    logger.logInfo('Auth', 'signIn.enqueueNetworkSyncJob', 'Job enqueued (or already in-flight)', userId, {
+    logger.logInfo('Auth', 'signIn.enqueueNetworkSyncJob', rowCount > 0 ? 'Job enqueued' : 'Job not enqueued (likely deduped)', userId, {
       provider,
       scope: 'full_sync',
       dedupeKey,
+      insertedJobId: result.rows[0]?.id ?? null,
+      rowCount,
     })
   } catch (error) {
     const err = error instanceof Error ? error.message : String(error)
@@ -249,8 +253,6 @@ export const authConfig = {
 
           void enqueueNetworkSyncJobBestEffort(targetUserId, enqueuedNetworkProvider)
         }
-
-
         return true;
       } catch (error) {
         const err = error instanceof Error ? error.message : String(error);
@@ -336,6 +338,7 @@ export const authConfig = {
             token.mastodon_instance = profile.url ? new URL(profile.url).origin : undefined
             token.name = profile.display_name
           }
+          
         } catch (error) {
           const err = error instanceof Error ? error.message : String(error);
           logger.logError('Auth', 'jwt', err, token.id || '', { provider: account.provider });

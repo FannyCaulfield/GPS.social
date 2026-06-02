@@ -1,7 +1,7 @@
 'use client'
 
 import { useSession } from 'next-auth/react'
-import { FaBluesky, FaXTwitter, FaMastodon } from 'react-icons/fa6'
+import { FaBluesky, FaXTwitter, FaMastodon} from 'react-icons/fa6'
 import { IoUnlinkOutline } from "react-icons/io5"
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
@@ -10,7 +10,7 @@ import { useCommunityColors } from '@/hooks/useCommunityColors'
 import { countConnectedProviders, getConnectedAccount } from '@/lib/utils/connected-accounts'
 
 type ProfileCardProps = {
-  type: 'twitter' | 'bluesky' | 'mastodon'
+  type: 'twitter' | 'bluesky' | 'mastodon' 
   showUnlink?: boolean
 }
 
@@ -136,7 +136,7 @@ export default function ProfileCard({ type, showUnlink = false }: ProfileCardPro
   const platformColors = {
     twitter: { bg: 'bg-slate-800/80', border: 'border-slate-600/50', accent: '#1DA1F2' },
     bluesky: { bg: 'bg-sky-900/40', border: 'border-sky-500/30', accent: '#0085FF' },
-    mastodon: { bg: 'bg-purple-900/40', border: 'border-purple-500/30', accent: '#6364FF' }
+    mastodon: { bg: 'bg-purple-900/40', border: 'border-purple-500/30', accent: '#6364FF' },
   }
   const platformStyle = platformColors[type]
 

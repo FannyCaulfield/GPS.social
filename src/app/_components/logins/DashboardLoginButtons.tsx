@@ -16,7 +16,6 @@ import mastodonIcon from '../../../../public/newSVG/masto.svg'
 import blueskyIcon from '../../../../public/newSVG/BS.svg'
 import twitterIcon from '../../../../public/newSVG/X.svg'
 
-
 interface DashboardLoginButtonsProps {
   connectedServices: {
     twitter?: boolean
@@ -31,6 +30,7 @@ interface DashboardLoginButtonsProps {
   mastodonNotFollowed?: number
   userId?: string // For account linking
   invalidProviders?: string[] // When set, only show buttons for these expired providers
+  defaultBlueskyHandle?: string | null
 }
 
 const serviceConfig = {
@@ -67,6 +67,7 @@ export default function DashboardLoginButtons({
   mastodonNotFollowed = 0,
   userId,
   invalidProviders = [],
+  defaultBlueskyHandle,
 }: DashboardLoginButtonsProps) {
   const { isDark } = useTheme()
   const [isLoading, setIsLoading] = useState(false)
@@ -99,7 +100,7 @@ export default function DashboardLoginButtons({
     }
     // Otherwise show non-connected services
     return !s.connected;
-  }) as { key: keyof typeof serviceConfig; icon: string; connected: boolean }[]
+  }) as { key: keyof typeof serviceConfig; icon: any; connected: boolean }[]
 
   return (
     <div className={`${quantico.className} relative p-5 sm:p-6`}>
@@ -144,7 +145,9 @@ export default function DashboardLoginButtons({
                 >
                   <div className="relative flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/20 backdrop-blur-sm">
-                      <Image src={icon} alt={key} width={24} height={24} />
+                      {(
+                        <Image src={icon} alt={key} width={24} height={24} />
+                      )}
                     </div>
 
                     <div className="flex-1 min-w-0">
@@ -185,6 +188,7 @@ export default function DashboardLoginButtons({
                       <div className="rounded-lg border border-slate-700/50 bg-slate-800/50 p-1">
                         <BlueSkyLogin 
                           userId={userId}
+                          defaultHandle={defaultBlueskyHandle}
                           onLoginComplete={() => {
                             setSelectedService(null)
                             onLoadingChange(true)

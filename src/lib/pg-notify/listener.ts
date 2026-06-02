@@ -19,7 +19,7 @@ declare global {
  */
 function getDirectPgConfig() {
   const host = process.env.POSTGRES_DIRECT_HOST || process.env.POSTGRES_HOST || 'localhost';
-  const port = parseInt(process.env.POSTGRES_DIRECT_PORT || process.env.POSTGRES_PORT || '5432');
+  const port = parseInt(process.env.POSTGRES_DIRECT_PORT || '5432');
 
   return {
     host,

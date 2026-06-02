@@ -124,6 +124,43 @@ describe('Mastodon instances cache invalidation (pg_notify → Node listener →
     }, 8000, 200);
   }, 20000);
 
+  it('should rebuild mastodon:instances and remove stale deleted instances', async () => {
+    const staleInstance = `stale-${Date.now()}.social`;
+
+    await pg.query('DELETE FROM instances.mastodon_instances WHERE instance = $1', [staleInstance]);
+    await pg.query(
+      `INSERT INTO instances.mastodon_instances (id, instance, client_id, client_secret)
+       VALUES (extensions.uuid_generate_v4(), $1, $2, $3)`,
+      [staleInstance, 'client_id_stale_test', 'client_secret_stale_test']
+    );
+
+    await waitForCondition(async () => {
+      const raw = await redis.get('mastodon:instances');
+      if (!raw) return false;
+      try {
+        return JSON.parse(raw).includes(staleInstance);
+      } catch {
+        return false;
+      }
+    }, 8000, 200);
+
+    await redis.set('mastodon:instances', JSON.stringify([staleInstance, 'old-cache-only.social']));
+    await pg.query('DELETE FROM instances.mastodon_instances WHERE instance = $1', [staleInstance]);
+
+    await waitForCondition(async () => {
+      const raw = await redis.get('mastodon:instances');
+      if (!raw) return false;
+      try {
+        const list = JSON.parse(raw);
+        return Array.isArray(list)
+          && !list.includes(staleInstance)
+          && !list.includes('old-cache-only.social');
+      } catch {
+        return false;
+      }
+    }, 8000, 200);
+  }, 20000);
+
   it('should verify trigger function uses pg_notify (migration applied)', async () => {
     const result = await pg.query(`
       SELECT proname, prosrc

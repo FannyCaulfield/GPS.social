@@ -13,6 +13,7 @@ export type SSEEventType =
   | 'stats:global'  // Global stats updated
   | 'stats:user'    // User-specific stats updated
   | 'importJob'     // Import job progress update (from worker)
+  | 'networkSync'   // Network sync progress update (from worker_network)
   | 'connected';    // Initial connection event
 
 export interface SSEEvent {
@@ -93,6 +94,17 @@ export interface SSEImportJobData {
   edges_processed?: number;
 }
 
+export interface SSENetworkSyncData {
+  jobId: number | string;
+  runId?: number;
+  provider: 'bluesky' | 'mastodon';
+  scope: 'followers' | 'followings' | 'full_sync' | string;
+  status: 'running' | 'success' | 'partial' | 'failed' | 'needs_reauth' | 'retrying' | string;
+  metadata?: Record<string, unknown>;
+  errorCode?: string;
+  errorMessage?: string;
+}
+
 export interface SSEHandlers {
   onLabels?: (data: SSELabelsData) => void;
   onNodeTypes?: (data: SSENodeTypesData) => void;
@@ -101,6 +113,7 @@ export interface SSEHandlers {
   onGlobalStats?: (data: SSEGlobalStatsData) => void;
   onUserStats?: (data: SSEUserStatsData) => void;
   onImportJob?: (data: SSEImportJobData) => void;
+  onNetworkSync?: (data: SSENetworkSyncData) => void;
   onConnected?: (data: { userId: string | null; timestamp: number }) => void;
   onError?: (error: Error) => void;
 }
@@ -186,6 +199,9 @@ export function useSSE(handlers: SSEHandlers, enabled: boolean = true) {
               break;
             case 'importJob':
               handlersRef.current.onImportJob?.(sseEvent.data);
+              break;
+            case 'networkSync':
+              handlersRef.current.onNetworkSync?.(sseEvent.data);
               break;
             default:
               console.warn('🔌 [SSE] Unknown event type:', (sseEvent as any).type);

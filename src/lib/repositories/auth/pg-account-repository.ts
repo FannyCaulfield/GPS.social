@@ -113,13 +113,19 @@ export const pgAccountRepository = {
    */
   async upsertAccount(accountData: Partial<DBAccount>): Promise<DBAccount> {
     try {
-      const fields = Object.keys(accountData).filter(key => key !== 'id')
-      const values = fields.map(field => accountData[field as keyof DBAccount])
+      const accountDataForStorage = {
+        ...accountData,
+        access_token: accountData.access_token ? encrypt(accountData.access_token) : accountData.access_token,
+        refresh_token: accountData.refresh_token ? encrypt(accountData.refresh_token) : accountData.refresh_token,
+        id_token: accountData.id_token ? encrypt(accountData.id_token) : accountData.id_token,
+      }
+      const fields = Object.keys(accountDataForStorage).filter(key => key !== 'id')
+      const values = fields.map(field => accountDataForStorage[field as keyof DBAccount])
       const placeholders = fields.map((_, i) => `$${i + 1}`).join(', ')
       
       // Pour l'upsert, on utilise ON CONFLICT
       const updateClauses = fields
-        .filter(f => f !== 'provider' && f !== 'provider_account_id')
+        .filter(f => f !== 'provider' && f !== 'provider_account_id' && f !== 'updated_at')
         .map(field => `${field} = EXCLUDED.${field}`)
         .join(', ')
       
@@ -137,7 +143,7 @@ export const pgAccountRepository = {
         throw new Error('Failed to upsert account')
       }
       
-      return parseAccount(result.rows[0])
+      return decryptTokens(parseAccount(result.rows[0]))
     } catch (error) {
       logger.logError('Repository', 'pgAccountRepository.upsertAccount', 'Error upserting account', accountData.user_id, {
         accountData,

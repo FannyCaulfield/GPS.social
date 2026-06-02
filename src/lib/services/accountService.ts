@@ -12,6 +12,15 @@ export class AccountService {
     // pgAccountRepository is a singleton object, no instantiation needed
   }
 
+  private isBlueskyInvalidRefreshTokenError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String(error);
+    const lowerMessage = message.toLowerCase();
+    return lowerMessage.includes('invalid_grant')
+      || lowerMessage.includes('invalid refresh')
+      || lowerMessage.includes('credentials might get revoked')
+      || lowerMessage.includes('token has expired or been revoked');
+  }
+
 
   async verifyAndRefreshBlueskyToken(userId: string): Promise<RefreshResult> {
     const account = await pgAccountRepository.getProviderAccount('bluesky', userId);
@@ -21,15 +30,19 @@ export class AccountService {
     }
 
     // Tokens from pgAccountRepository.getProviderAccount() are already decrypted. Do NOT decrypt again.
-    if (!account.access_token || !account.refresh_token) {
-      logger.logWarning('Security', 'Missing tokens for user:', userId);
-      return { success: false, error: 'Missing tokens', requiresReauth: true };
+    if (!account.refresh_token) {
+      logger.logWarning('Security', 'Missing Bluesky refresh token for user:', userId);
+      return {
+        success: false,
+        error: 'Missing Bluesky refresh token',
+        requiresReauth: true,
+        errorCode: 'BlueskyRefreshTokenMissing',
+      };
     }
 
     try {
       const did: string = account.provider_account_id;
 
-      // Check if session exists in Redis (required for OAuth client to work)
       const { getRedis } = await import('../services/redisClient');
       const redis = getRedis();
       const redisKey = `bsky:session:${did}`;
@@ -44,12 +57,10 @@ export class AccountService {
         };
       }
 
-      // Parse session to check scope
       const sessionData = JSON.parse(raw);
       const tokenSet = sessionData?.tokenSet || {};
       const scope: string | undefined = tokenSet.scope;
 
-      // Validate expected minimal scope
       if (!scope || !scope.includes('atproto')) {
         logger.logError('Security', `Token scope invalid: ${scope ?? 'none'}`, userId);
         return {
@@ -59,35 +70,105 @@ export class AccountService {
         };
       }
 
-      // Sync tokens if mismatch between DB and Redis
       const redisAccessToken = tokenSet.access_token;
       const redisRefreshToken = tokenSet.refresh_token;
-      
-      if (redisAccessToken !== account.access_token || redisRefreshToken !== account.refresh_token) {
-        sessionData.tokenSet.access_token = account.access_token;
-        sessionData.tokenSet.refresh_token = account.refresh_token;
-        await redis.set(redisKey, JSON.stringify(sessionData), 'EX', 60 * 60 * 24 * 30); // 30 days
+      const redisExpiresAt = typeof tokenSet.expires_at === 'number'
+        ? tokenSet.expires_at
+        : typeof tokenSet.expires_in === 'number'
+          ? Math.floor(Date.now() / 1000) + tokenSet.expires_in
+          : account.expires_at;
+
+      if (redisRefreshToken && redisAccessToken && (redisAccessToken !== account.access_token || redisRefreshToken !== account.refresh_token || redisExpiresAt !== account.expires_at)) {
+        await pgAccountRepository.updateTokens('bluesky', did, {
+          access_token: redisAccessToken,
+          refresh_token: redisRefreshToken,
+          expires_at: redisExpiresAt ?? null,
+        });
+        logger.logInfo('Security', 'verifyAndRefreshBlueskyToken', 'Synchronized Bluesky tokens from Redis session to database', userId, {
+          providerAccountId: did,
+          hasRedisAccessToken: Boolean(redisAccessToken),
+          hasRedisRefreshToken: Boolean(redisRefreshToken),
+          expiresAt: redisExpiresAt ?? null,
+        });
       }
 
-      // NOTE: Active verification with getProfile was removed because dpopFetch
-      // often fails with 401 even with valid tokens due to DPoP nonce issues.
-      // The actual follow operations will fail gracefully if the token is invalid.
-      // 
-      // We've verified:
-      // 1. Account exists in DB with tokens
-      // 2. Session exists in Redis with correct scope
-      // 3. Tokens are synced between DB and Redis
-      //
-      // This is sufficient for most cases. If the token is truly invalid,
-      // the batchFollowOAuth call will fail and return appropriate errors.
+      const { createBlueskyOAuthClient } = await import('../services/blueskyOAuthClient');
+      const client = await createBlueskyOAuthClient();
+      const liveSession: any = await (client as any).restore(did);
+
+      if (!liveSession || typeof liveSession.dpopFetch !== 'function') {
+        return {
+          success: false,
+          error: 'Failed to restore Bluesky OAuth session',
+          requiresReauth: false,
+          errorCode: 'BlueskySessionRestoreFailed',
+        };
+      }
+
+      const sessionResponse = await liveSession.dpopFetch('https://bsky.social/xrpc/com.atproto.server.getSession');
+      if (!sessionResponse.ok) {
+        const responseText = await sessionResponse.text().catch(() => '');
+        const errorMessage = `Bluesky OAuth session refresh failed (${sessionResponse.status}): ${responseText}`;
+        if (this.isBlueskyInvalidRefreshTokenError(errorMessage)) {
+          return {
+            success: false,
+            error: errorMessage,
+            requiresReauth: true,
+            errorCode: 'BlueskyRefreshTokenInvalid',
+          };
+        }
+        return {
+          success: false,
+          error: errorMessage,
+          requiresReauth: false,
+          errorCode: 'BlueskySessionRefreshFailed',
+        };
+      }
+
+      const refreshedRaw = await redis.get(redisKey);
+      const refreshedSessionData = refreshedRaw ? JSON.parse(refreshedRaw) : liveSession;
+      const refreshedTokenSet = refreshedSessionData?.tokenSet || liveSession?.tokenSet || {};
+      const refreshedAccessToken = refreshedTokenSet.access_token;
+      const refreshedRefreshToken = refreshedTokenSet.refresh_token;
+      const expiresAt = typeof refreshedTokenSet.expires_at === 'number'
+        ? refreshedTokenSet.expires_at
+        : typeof refreshedTokenSet.expires_in === 'number'
+          ? Math.floor(Date.now() / 1000) + refreshedTokenSet.expires_in
+          : account.expires_at;
+
+      if (!refreshedRefreshToken) {
+        return {
+          success: false,
+          error: 'Missing Bluesky refresh token after refresh attempt',
+          requiresReauth: true,
+          errorCode: 'BlueskyRefreshTokenMissing',
+        };
+      }
+
+      if (refreshedAccessToken && (refreshedAccessToken !== account.access_token || refreshedRefreshToken !== account.refresh_token || expiresAt !== account.expires_at)) {
+        await pgAccountRepository.updateTokens('bluesky', did, {
+          access_token: refreshedAccessToken,
+          refresh_token: refreshedRefreshToken,
+          expires_at: expiresAt ?? null,
+        });
+      }
 
       return { success: true };
     } catch (error: any) {
       logger.logError('Security', 'Token verification failed:', error.message);
+      if (this.isBlueskyInvalidRefreshTokenError(error)) {
+        return {
+          success: false,
+          error: error.message,
+          requiresReauth: true,
+          errorCode: 'BlueskyRefreshTokenInvalid',
+        };
+      }
       return { 
         success: false, 
         error: error.message,
-        requiresReauth: true 
+        requiresReauth: false,
+        errorCode: 'BlueskyRefreshAttemptFailed',
       };
     }
   }

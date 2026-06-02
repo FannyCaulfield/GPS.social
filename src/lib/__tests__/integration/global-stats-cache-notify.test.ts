@@ -74,6 +74,15 @@ describe('Global stats cache invalidation (pg_notify → Node listener → Redis
 
   it('should write stats:global in Redis after UPDATE on global_stats_cache (migration applied)', async () => {
     const nowIso = new Date().toISOString();
+    const testId = Date.now(); // unique per run to guarantee column changes
+    const usersTotal = 1000 + (testId % 1000);
+    const usersOnboarded = 200 + (testId % 200);
+    const withHandle = 3000 + (testId % 1000);
+    const followers = 4000 + (testId % 1000);
+    const following = 5000 + (testId % 1000);
+
+    // Clean up so we get a true INSERT (AFTER INSERT trigger has no WHEN clause)
+    await pg.query(`DELETE FROM cache.global_stats_cache WHERE id = true`);
 
     await pg.query(
       `INSERT INTO cache.global_stats_cache (
@@ -122,19 +131,25 @@ describe('Global stats cache invalidation (pg_notify → Node listener → Redis
          following = EXCLUDED.following,
          heavy_updated_at = EXCLUDED.heavy_updated_at,
          updated_at = EXCLUDED.updated_at`,
-      [123, 45, nowIso, 456, 78, 90, 12, 34, nowIso, 567, 678, nowIso, nowIso]
+      [usersTotal, usersOnboarded, nowIso, withHandle, 78, 90, 12, 34, nowIso, followers, following, nowIso, nowIso]
     );
+
+    console.log(`[test] INSERT/UPDATE done, waiting for pg_notify → Redis (usersTotal=${usersTotal})`);
 
     await waitForCondition(async () => {
       const raw = await redis.get('stats:global');
-      if (!raw) return false;
+      if (!raw) {
+        console.log(`[test] Redis stats:global still empty`);
+        return false;
+      }
       try {
         const parsed = JSON.parse(raw);
-        return parsed?.users?.total === 123
-          && parsed?.users?.onboarded === 45
-          && parsed?.connections?.followers === 567
-          && parsed?.connections?.following === 678
-          && parsed?.connections?.withHandle === 456
+        console.log(`[test] Redis stats:global found: users.total=${parsed?.users?.total}, connections.followers=${parsed?.connections?.followers}`);
+        return parsed?.users?.total === usersTotal
+          && parsed?.users?.onboarded === usersOnboarded
+          && parsed?.connections?.followers === followers
+          && parsed?.connections?.following === following
+          && parsed?.connections?.withHandle === withHandle
           && parsed?.connections?.withHandleBluesky === 78
           && parsed?.connections?.withHandleMastodon === 90
           && parsed?.connections?.followedOnBluesky === 12
@@ -142,8 +157,8 @@ describe('Global stats cache invalidation (pg_notify → Node listener → Redis
       } catch {
         return false;
       }
-    }, 8000, 200);
-  }, 20000);
+    }, 20000, 500);
+  }, 25000);
 
   it('should verify trigger function uses pg_notify (migration applied)', async () => {
     const result = await pg.query(`

@@ -1,14 +1,13 @@
 import NextAuth from "next-auth"
 import type { Profile } from "next-auth"
 import { authConfig } from "./auth.config"
-import type { TwitterData, MastodonProfile, BlueskyProfile } from "@/lib/supabase-adapter"
+import type { TwitterData, MastodonProfile, BlueskyProfile } from "@/lib/pg-adapter"
 import logger from '@/lib/log_utils'
 import { pgMastodonInstanceRepository } from '@/lib/repositories/auth/pg-mastodon-instance-repository'
 
-export type { TwitterData as TwitterProfile } from "@/lib/supabase-adapter"
+export type { TwitterData as TwitterProfile } from "@/lib/pg-adapter"
 export type { MastodonProfile }
 export type { BlueskyProfile }
-
 
 type MastodonAppCreds = { instance: string; client_id: string; client_secret: string }
 
@@ -251,7 +250,6 @@ export const { auth, signIn, signOut, handlers } = NextAuth(async req => {
   return authConfig;
 });
 
-
 // Type guards
 export function isTwitterProfile(profile: any): profile is TwitterData {
     return profile && 'data' in profile;
@@ -264,6 +262,14 @@ export function isMastodonProfile(profile: Profile): profile is MastodonProfile 
 export function isBlueskyProfile(profile: Profile): profile is BlueskyProfile {
     return profile && 'handle' in profile;
 }
+
+// export function isYouTubeProfile(profile: Profile): profile is YouTubeProfile {
+//     return profile && 'sub' in profile;
+// }
+
+// export function isLinkedInProfile(profile: Profile): profile is LinkedInProfile {
+//     return profile && 'sub' in profile;
+// }
 
 // export function isFacebookProfile(profile: Profile): profile is FacebookProfile {
 //   return profile && 'id' in profile && 'name' in profile;

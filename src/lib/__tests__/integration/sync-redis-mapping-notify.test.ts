@@ -1,12 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Client } from 'pg';
-import Redis from 'ioredis';
-import { once } from 'events';
-import {
-  startPgNotifyListener,
-  stopPgNotifyListener,
-  isPgNotifyListenerRunning,
-} from '@/lib/pg-notify-listener';
 
 const pgDirectConfig = {
   host: process.env.POSTGRES_HOST || 'localhost',
@@ -15,18 +8,6 @@ const pgDirectConfig = {
   user: process.env.POSTGRES_USER || 'postgres',
   password: process.env.POSTGRES_PASSWORD || 'mysecretpassword',
 };
-
-const redisConfig = {
-  host: process.env.REDIS_HOST || 'localhost',
-  port: parseInt(process.env.REDIS_PORT || '6379'),
-  password: process.env.REDIS_PASSWORD,
-  db: parseInt(process.env.REDIS_DB || '0'),
-};
-
-async function waitForRedisReady(client: Redis) {
-  if ((client as any).status === 'ready') return;
-  await once(client, 'ready');
-}
 
 async function sleep(ms: number) {
   await new Promise((r) => setTimeout(r, ms));
@@ -73,9 +54,8 @@ async function getIdentityState(pg: Client, testUserId: string, twitterId: strin
   };
 }
 
-describe('Sync users → Redis mappings (pg_notify → Node listener → Redis)', () => {
+describe('Sync social accounts → identity platform accounts', () => {
   let pg: Client;
-  let redis: Redis;
 
   const testUserId = `00000000-0000-0000-0000-${String(Date.now()).slice(-12).padStart(12, '0')}`;
   const twitterId = String(900000000000 + (Date.now() % 100000000000));
@@ -83,28 +63,8 @@ describe('Sync users → Redis mappings (pg_notify → Node listener → Redis)'
   let mastodonSocialAccountId: string | null = null;
 
   beforeAll(async () => {
-    if (!process.env.REDIS_PASSWORD) {
-      throw new Error('REDIS_PASSWORD must be set to run this integration test');
-    }
-
     pg = new Client(pgDirectConfig);
     await pg.connect();
-
-    redis = new Redis(redisConfig);
-    redis.on('error', (err: Error) => {
-      console.error('[Redis error]', err.message);
-    });
-    await waitForRedisReady(redis);
-
-    await startPgNotifyListener();
-
-    if (!isPgNotifyListenerRunning()) {
-      throw new Error('PgNotify listener did not start');
-    }
-
-    // Ensure clean keys
-    await redis.del(`twitter_to_bluesky:${twitterId}`);
-    await redis.del(`twitter_to_mastodon:${twitterId}`);
 
     // Create user with required fields
     await pg.query(
@@ -131,8 +91,6 @@ describe('Sync users → Redis mappings (pg_notify → Node listener → Redis)'
   });
 
   afterAll(async () => {
-    await stopPgNotifyListener();
-
     try {
       await pg.query('DELETE FROM "next-auth".users WHERE id = $1', [testUserId]);
     } catch {
@@ -140,12 +98,9 @@ describe('Sync users → Redis mappings (pg_notify → Node listener → Redis)'
     }
 
     await pg.end();
-    await redis.quit();
   });
 
-  it('should upsert/delete bluesky mapping in Redis when next-auth.users changes', async () => {
-    const key = `twitter_to_bluesky:${twitterId}`;
-
+  it('should upsert/delete bluesky platform account when next-auth.social_accounts changes', async () => {
     // Insert bluesky social account (should upsert)
     const blueskyInsert = await pg.query(
       `INSERT INTO "next-auth".social_accounts (
@@ -163,11 +118,6 @@ describe('Sync users → Redis mappings (pg_notify → Node listener → Redis)'
       [testUserId, `did:plc:${twitterId}`, `bsky_${twitterId}`, `test-${twitterId}@example.com`]
     );
     blueskySocialAccountId = blueskyInsert.rows[0]?.id ?? null;
-
-    await waitForCondition(async () => {
-      const val = await redis.get(key);
-      return val === `bsky_${twitterId}`;
-    }, 8000, 200);
 
     await waitForCondition(async () => {
       const { identityRows, nodeRow } = await getIdentityState(pg, testUserId, twitterId);
@@ -195,11 +145,6 @@ describe('Sync users → Redis mappings (pg_notify → Node listener → Redis)'
     blueskySocialAccountId = null;
 
     await waitForCondition(async () => {
-      const val = await redis.get(key);
-      return val === null;
-    }, 8000, 200);
-
-    await waitForCondition(async () => {
       const { identityRows, nodeRow } = await getIdentityState(pg, testUserId, twitterId);
       const twitterAccounts = identityRows.filter((row) => row.platform === 'twitter');
       const blueskyAccounts = identityRows.filter((row) => row.platform === 'bluesky');
@@ -212,9 +157,7 @@ describe('Sync users → Redis mappings (pg_notify → Node listener → Redis)'
     }, 8000, 200);
   }, 20000);
 
-  it('should upsert/delete mastodon mapping in Redis when next-auth.users changes', async () => {
-    const key = `twitter_to_mastodon:${twitterId}`;
-
+  it('should upsert/delete mastodon platform account when next-auth.social_accounts changes', async () => {
     // Insert mastodon social account (should upsert)
     const mastodonInsert = await pg.query(
       `INSERT INTO "next-auth".social_accounts (
@@ -232,17 +175,6 @@ describe('Sync users → Redis mappings (pg_notify → Node listener → Redis)'
       [testUserId, `mastodon_${twitterId}`, `m_${twitterId}`, 'example.social', `test-${twitterId}@example.com`]
     );
     mastodonSocialAccountId = mastodonInsert.rows[0]?.id ?? null;
-
-    await waitForCondition(async () => {
-      const val = await redis.get(key);
-      if (!val) return false;
-      try {
-        const parsed = JSON.parse(val);
-        return parsed?.id === `mastodon_${twitterId}` && parsed?.username === `m_${twitterId}` && parsed?.instance === 'example.social';
-      } catch {
-        return false;
-      }
-    }, 8000, 200);
 
     await waitForCondition(async () => {
       const { identityRows, nodeRow } = await getIdentityState(pg, testUserId, twitterId);
@@ -270,11 +202,6 @@ describe('Sync users → Redis mappings (pg_notify → Node listener → Redis)'
     mastodonSocialAccountId = null;
 
     await waitForCondition(async () => {
-      const val = await redis.get(key);
-      return val === null;
-    }, 8000, 200);
-
-    await waitForCondition(async () => {
       const { identityRows, nodeRow } = await getIdentityState(pg, testUserId, twitterId);
       const twitterAccounts = identityRows.filter((row) => row.platform === 'twitter');
       const mastodonAccounts = identityRows.filter((row) => row.platform === 'mastodon');
@@ -287,16 +214,15 @@ describe('Sync users → Redis mappings (pg_notify → Node listener → Redis)'
     }, 8000, 200);
   }, 20000);
 
-  it('should verify triggers exist on next-auth.users', async () => {
+  it('should verify identity sync trigger exists on next-auth.social_accounts', async () => {
     const result = await pg.query(`
       SELECT tgname
       FROM pg_trigger
       WHERE tgrelid = '"next-auth".social_accounts'::regclass
-        AND tgname IN ('sync_twitter_bluesky_users_trigger', 'sync_twitter_mastodon_users_trigger')
+        AND tgname = 'sync_identity_platform_accounts_from_social_accounts_trigger'
     `);
 
     const names = result.rows.map((r) => r.tgname);
-    expect(names).toContain('sync_twitter_bluesky_users_trigger');
-    expect(names).toContain('sync_twitter_mastodon_users_trigger');
+    expect(names).toContain('sync_identity_platform_accounts_from_social_accounts_trigger');
   });
 });

@@ -185,25 +185,29 @@ export default function SettingsPage() {
 
                 {/* Upload Archive panel - only for non-onboarded users */}
                 {session?.user && !session.user.has_onboarded && (
-                  <div className="rounded-xl bg-gradient-to-br from-blue-900/40 to-purple-900/40 backdrop-blur-sm border border-blue-500/30 shadow-xl p-5">
-                    <div className="flex items-center gap-2 mb-3">
-                      <div className="p-2 rounded-lg bg-blue-500/20">
-                        <Upload className="w-4 h-4 text-blue-400" />
+                  <div className="space-y-4">
+                    <div className="rounded-xl bg-gradient-to-br from-blue-900/40 to-purple-900/40 backdrop-blur-sm border border-blue-500/30 shadow-xl p-5">
+                      <div className="flex items-center gap-2 mb-3">
+                        <div className="p-2 rounded-lg bg-blue-500/20">
+                          <Upload className="w-4 h-4 text-blue-400" />
+                        </div>
+                        <h3 className="text-[13px] font-semibold text-white">
+                          {t('importArchive') ?? 'Import your archive'}
+                        </h3>
                       </div>
-                      <h3 className="text-[13px] font-semibold text-white">
-                        {t('importArchive') ?? 'Import your archive'}
-                      </h3>
+                      <p className="text-[11px] text-slate-300 mb-4 leading-relaxed">
+                        {t('importArchiveDescription') ?? 'Upload your Twitter/X archive to find your connections on other platforms.'}
+                      </p>
+                      <Link
+                        href="/upload"
+                        className="w-full flex items-center justify-center gap-2 px-4 py-3 text-[12px] font-semibold rounded-lg bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600 text-white transition-all shadow-lg shadow-blue-500/25"
+                      >
+                        <Upload className="w-4 h-4" />
+                        {t('importArchiveButton') ?? 'Import Archive'}
+                      </Link>
                     </div>
-                    <p className="text-[11px] text-slate-300 mb-4 leading-relaxed">
-                      {t('importArchiveDescription') ?? 'Upload your Twitter/X archive to find your connections on other platforms.'}
-                    </p>
-                    <Link
-                      href="/upload"
-                      className="w-full flex items-center justify-center gap-2 px-4 py-3 text-[12px] font-semibold rounded-lg bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600 text-white transition-all shadow-lg shadow-blue-500/25"
-                    >
-                      <Upload className="w-4 h-4" />
-                      {t('importArchiveButton') ?? 'Import Archive'}
-                    </Link>
+
+      
                   </div>
                 )}
 

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { pgMatchingRepository } from '@/lib/repositories/network/pg-matching-repository';
+import { pgMatchingHashRepository } from '@/lib/repositories/network/pg-matching-hash-repository';
 import { withValidation } from "@/lib/validation/middleware"
 import { z } from "zod"
 
@@ -25,9 +25,14 @@ async function getFollowersHandler(_request: Request, _data: z.infer<typeof Empt
 
     if (hasOnboarded) {
       // Onboarded user: get followers from sources_followers using user UUID directly
-      const { data } = await pgMatchingRepository.getFollowerHashesForSourceUuid(userId);
+      const { data } = await pgMatchingHashRepository.getFollowerHashesForSourceUuid(userId);
       hashes = data || [];
       totalCount = hashes.length;
+      console.log('📊 [get_followers] onboarded follower hashes source', {
+        userId,
+        count: hashes.length,
+        sample: hashes.slice(0, 3),
+      });
     } else if (twitterId) {
       // Non-onboarded user: get sources (people who follow them) from sources_targets using RPC
       // Fetch all pages to get all followers (not just first 1000)
@@ -36,7 +41,7 @@ async function getFollowersHandler(_request: Request, _data: z.infer<typeof Empt
       let allHashes: string[] = [];
       
       // First call to get total count
-      const firstPage = await pgMatchingRepository.getSourcesOfTargetWithHashes(twitterId, PAGE_SIZE, 0);
+      const firstPage = await pgMatchingHashRepository.getSourcesOfTargetWithHashes(twitterId, PAGE_SIZE, 0);
       if (firstPage.data) {
         allHashes = firstPage.data.hashes;
         totalCount = firstPage.data.total_count;
@@ -44,24 +49,46 @@ async function getFollowersHandler(_request: Request, _data: z.infer<typeof Empt
         // Fetch remaining pages if needed
         const totalPages = Math.ceil(totalCount / PAGE_SIZE);
         for (pageNumber = 1; pageNumber < totalPages; pageNumber++) {
-          const { data: pageData } = await pgMatchingRepository.getSourcesOfTargetWithHashes(twitterId, PAGE_SIZE, pageNumber);
+          const { data: pageData } = await pgMatchingHashRepository.getSourcesOfTargetWithHashes(twitterId, PAGE_SIZE, pageNumber);
           if (pageData) {
             allHashes = allHashes.concat(pageData.hashes);
           }
         }
       }
       hashes = allHashes;
+      console.log('📊 [get_followers] non-onboarded follower hashes source', {
+        userId,
+        twitterId,
+        totalCount,
+        collected: hashes.length,
+        sample: hashes.slice(0, 3),
+      });
     }
 
     // Get effective followers (followers who actually followed via OpenPortability)
     // These are the followers who have has_follow_bluesky = TRUE OR has_follow_mastodon = TRUE
     if (twitterId) {
-      const { data: effectiveData } = await pgMatchingRepository.getEffectiveFollowerHashesForSource(twitterId);
+      const { data: effectiveData } = await pgMatchingHashRepository.getEffectiveFollowerHashesForSource(twitterId);
       effectiveHashes = effectiveData || [];
-      console.log('📊 [get_followers] Retrieved', effectiveHashes.length, 'effective follower hashes for user:', userId);
+      console.log('📊 [get_followers] effective follower hashes source', {
+        userId,
+        twitterId,
+        count: effectiveHashes.length,
+        sample: effectiveHashes.slice(0, 3),
+      });
+    } else {
+      console.log('📊 [get_followers] skipping effective follower hashes because twitterId is missing', {
+        userId,
+        hasOnboarded,
+      });
     }
 
-    console.log('📊 [get_followers] Retrieved', hashes.length, 'follower hashes for user:', userId);
+    console.log('📊 [get_followers] response payload summary', {
+      userId,
+      followerCount: hashes.length,
+      effectiveCount: effectiveHashes.length,
+      overlapSample: effectiveHashes.filter(hash => hashes.includes(hash)).slice(0, 3),
+    });
 
     return NextResponse.json({
       hashes,

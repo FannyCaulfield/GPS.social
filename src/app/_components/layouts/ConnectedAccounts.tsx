@@ -10,6 +10,7 @@ import { quantico } from '@/app/fonts/plex'
 import Image from 'next/image'
 import { ReconnectLoginModal } from '@/app/_components/modales/ReconnectLoginModal'
 import { useMastodonInstances } from '@/hooks/useMastodonInstances'
+import { getConnectedAccountsFromSessionUser, hasConnectedProvider } from '@/lib/utils/connected-accounts'
 
 import mastodonIcon from '../../../../public/newSVG/masto.svg'
 import blueskyIcon from '../../../../public/newSVG/BS.svg'
@@ -23,16 +24,17 @@ export default function ConnectedAccounts() {
   
   if (!session?.user) return null
 
-  const hasTwitter = !!session.user.twitter_id
-  const hasBluesky = !!session.user.bluesky_id
-  const hasMastodon = !!session.user.mastodon_id
-  const hasAnyAccount = hasTwitter || hasBluesky || hasMastodon
+  const connectedAccounts = getConnectedAccountsFromSessionUser(session.user)
+  const hasTwitter = hasConnectedProvider(session.user, 'twitter')
+  const hasBluesky = hasConnectedProvider(session.user, 'bluesky')
+  const hasMastodon = hasConnectedProvider(session.user, 'mastodon')
+  const hasAnyAccount = connectedAccounts.length > 0
 
   const connectedServices = (
     [
       hasTwitter && t('services.twitter'),
       hasBluesky && t('services.bluesky'),
-      hasMastodon && t('services.mastodon')
+      hasMastodon && t('services.mastodon'),
     ].filter((s): s is string => Boolean(s))
   )
 
@@ -125,6 +127,7 @@ export default function ConnectedAccounts() {
                 <span className="text-[12px] text-purple-300 group-hover:text-purple-100 font-semibold px-3 py-1.5 rounded-lg bg-purple-700/50 group-hover:bg-purple-600/50">{t('connect')}</span>
               </button>
             )}
+
           </div>
 
           {/* Connected profile cards */}
@@ -172,7 +175,7 @@ export default function ConnectedAccounts() {
         connectedServices={{
           twitter: hasTwitter,
           bluesky: hasBluesky,
-          mastodon: hasMastodon,
+          mastodon: hasMastodon
         }}
         onLoginComplete={() => setShowLoginModal(false)}
         allowDismiss={true}

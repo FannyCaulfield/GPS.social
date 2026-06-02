@@ -2,7 +2,7 @@ import { queryNextAuth } from '../../database'
 import type { DBUser } from '../../types/database'
 import logger from '../../log_utils'
 
-type SupportedProvider = 'twitter' | 'bluesky' | 'mastodon' | 'youtube' | 'linkedin' | 'facebook'
+type SupportedProvider = 'twitter' | 'bluesky' | 'mastodon'
 
 /**
  * Repository pour les opérations sur les utilisateurs (schéma next-auth)
@@ -49,14 +49,7 @@ export const pgUserRepository = {
     instance?: string
   ): Promise<DBUser | null> {
     try {
-      if (provider === 'facebook') {
-        const result = await queryNextAuth<DBUser>(
-          `SELECT * FROM "next-auth".users WHERE facebook_id = $1`,
-          [providerId]
-        )
 
-        return result.rows[0] || null
-      }
 
       const normalizedInstance = instance ?? ''
       const result = provider === 'mastodon'
@@ -149,6 +142,30 @@ export const pgUserRepository = {
     }
   },
 
+  async touchLastSeen(userId: string, throttleMinutes = 15): Promise<boolean> {
+    try {
+      const result = await queryNextAuth<{ id: string }>(
+        `UPDATE "next-auth".users
+         SET last_seen_at = NOW(), updated_at = NOW()
+         WHERE id = $1
+           AND (
+             last_seen_at IS NULL
+             OR last_seen_at < NOW() - ($2::text || ' minutes')::interval
+           )
+         RETURNING id`,
+        [userId, String(throttleMinutes)]
+      )
+
+      return Boolean(result.rows[0])
+    } catch (error) {
+      logger.logError('Repository', 'pgUserRepository.touchLastSeen', 'Error touching user last_seen_at', userId, {
+        throttleMinutes,
+        error,
+      })
+      throw error
+    }
+  },
+
   /**
    * Supprime un utilisateur
    */
@@ -183,7 +200,7 @@ export const pgUserRepository = {
   async getUserActiveConsents(userId: string): Promise<Record<string, boolean>> {
     try {
       const result = await queryNextAuth<{ consent_type: string; consent_value: boolean }>(
-        'SELECT consent_type, consent_value FROM consent.newsletter_consents WHERE user_id = $1 AND is_active = true',
+        'SELECT consent_type, consent_value FROM newsletter_consents WHERE user_id = $1 AND is_active = true',
         [userId]
       )
 

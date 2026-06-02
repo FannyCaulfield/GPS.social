@@ -9,6 +9,7 @@ import logger from '@/lib/log_utils'
 import { withValidation } from '@/lib/validation/middleware'
 import { z } from 'zod'
 import { checkRateLimit, consumeRateLimit } from '@/lib/services/rateLimitService'
+import { getConnectedMastodonInstance } from '@/lib/utils/connected-accounts'
 
 // Schema for lasso follow request - accepts hashes instead of twitter_ids (RGPD-friendly)
 const LassoFollowSchema = z.object({
@@ -38,6 +39,7 @@ export const POST = withValidation(
 
       const userId = session.user.id
       const { hashes } = data
+      const mastodonInstance = getConnectedMastodonInstance(session.user)
 
       // Resolve hashes to accounts (twitter_id + handles) via GraphNodesService
       const graphNodesService = new GraphNodesService()
@@ -103,13 +105,23 @@ export const POST = withValidation(
 
           // Verify Bluesky token is valid before attempting follows
           const blueskyTokenCheck = await accountService.verifyAndRefreshBlueskyToken(userId)
-          if (!blueskyTokenCheck.success) {
-            logger.logWarning('API', 'POST /api/migrate/send_follow_lasso', 'Bluesky token invalid, requires reauth', userId)
+          if (blueskyTokenCheck.requiresReauth) {
+            logger.logWarning('API', 'POST /api/migrate/send_follow_lasso', 'Bluesky token invalid, requires reauth', userId, {
+              error: blueskyTokenCheck.error,
+              errorCode: blueskyTokenCheck.errorCode,
+            })
             return NextResponse.json({
               error: 'Bluesky authentication required',
               requiresReauth: true,
               providers: ['bluesky'],
+              errorCode: blueskyTokenCheck.errorCode,
             }, { status: 401 })
+          }
+          if (!blueskyTokenCheck.success) {
+            logger.logWarning('API', 'POST /api/migrate/send_follow_lasso', 'Bluesky token verification failed without requiring reauth; attempting OAuth operation', userId, {
+              error: blueskyTokenCheck.error,
+              errorCode: blueskyTokenCheck.errorCode,
+            })
           }
 
           // Create lasso follow requests in DB
@@ -183,7 +195,7 @@ export const POST = withValidation(
       }
 
       // Process Mastodon follows
-      if (mastodonAccount && session.user.mastodon_instance && mastodonAccounts.length > 0) {
+      if (mastodonAccount && mastodonInstance && mastodonAccounts.length > 0) {
         try {
           // Verify Mastodon token is valid before attempting follows
           const mastodonTokenCheck = await accountService.verifyAndRefreshMastodonToken(userId)
@@ -212,7 +224,7 @@ export const POST = withValidation(
 
           results.mastodon = await mastodonService.batchFollow(
             mastodonAccount.access_token,
-            session.user.mastodon_instance,
+            mastodonInstance,
             mastodonTargets
           )
 

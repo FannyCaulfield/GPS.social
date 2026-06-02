@@ -7,7 +7,7 @@ export type ImportJobRow = {
   status: 'pending' | 'processing' | 'completed' | 'failed'
   total_items: number | null
   error_log: string | null
-  job_type: 'large_file_import' | 'direct_import' | 'linkedin_archive_import'
+  job_type: 'large_file_import' | 'direct_import'
   file_paths: string[] | null
   stats: any | null
   created_at: string
@@ -20,7 +20,7 @@ export type CreateImportJobInput = {
   userId: string
   status: 'pending' | 'processing' | 'completed' | 'failed'
   totalItems?: number
-  jobType: 'large_file_import' | 'direct_import' | 'linkedin_archive_import'
+  jobType: 'large_file_import' | 'direct_import'
   filePaths?: string[]
   stats?: any
 }

@@ -5,6 +5,7 @@ import { withValidation } from "@/lib/validation/middleware"
 import { z } from "zod"
 import { queryNetwork } from '@/lib/database'
 import { pgUserRepository } from '@/lib/repositories/auth/pg-user-repository'
+import { deleteAllUserNetworkProjectionData } from '@/lib/repositories/jobs/networkCleanupRepository'
 import { publishSSEEvent, publishNodeTypeChanges } from '@/lib/sse-publisher'
 import { pgGraphNodesRepository } from '@/lib/repositories/graph/pg-graph-nodes-repository'
 
@@ -77,7 +78,17 @@ async function deleteHandler(_request: Request, _validatedData: {}, session: any
       })
     }
 
-    // 3. Supprimer l'utilisateur de next-auth
+    // 3. Nettoyer les projections réseau (BS/Mastodon) pour l'utilisateur
+    try {
+      await deleteAllUserNetworkProjectionData(userId)
+    } catch (e: any) {
+      logger.logError('API', 'DELETE /api/delete', e instanceof Error ? e : new Error(String(e)), userId, {
+        context: 'Deleting network projection edges'
+      })
+      throw e
+    }
+
+    // 4. Supprimer l'utilisateur de next-auth
     try {
       await pgUserRepository.deleteUser(userId)
     } catch (e: any) {
@@ -86,7 +97,7 @@ async function deleteHandler(_request: Request, _validatedData: {}, session: any
     }
     logger.logInfo('API', 'DELETE /api/delete', 'Successfully deleted user', userId)
 
-    // 4. APRÈS la suppression: notifier les clients SSE que les labels ont changé
+    // 5. APRÈS la suppression: notifier les clients SSE que les labels ont changé
     // Le trigger PostgreSQL a déjà mis node_type = 'generic', mais les clients ne le savent pas
     try {
       // Invalider le cache des labels

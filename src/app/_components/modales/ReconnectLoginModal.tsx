@@ -98,13 +98,13 @@ export function ReconnectLoginModal({
       <div className="space-y-6">
         {/* Header with icon */}
         <div className="flex flex-col items-center text-center space-y-4">
-          <div 
+          <div
             className={`
               flex items-center justify-center w-16 h-16 rounded-full
               ${isRateLimitError
                 ? 'bg-orange-500/20 text-orange-400'
-                : mode === 'addPlatform' || noAccountsConfigured 
-                  ? 'bg-blue-500/20 text-blue-400' 
+                : mode === 'addPlatform' || noAccountsConfigured
+                  ? 'bg-blue-500/20 text-blue-400'
                   : 'bg-amber-500/20 text-amber-400'
               }
             `}
@@ -136,8 +136,8 @@ export function ReconnectLoginModal({
                 key={provider}
                 className={`
                   px-3 py-1 rounded-full text-xs font-medium uppercase tracking-wider
-                  ${provider === 'bluesky' 
-                    ? 'bg-sky-500/20 text-sky-400 border border-sky-500/30' 
+                  ${provider === 'bluesky'
+                    ? 'bg-sky-500/20 text-sky-400 border border-sky-500/30'
                     : 'bg-violet-500/20 text-violet-400 border border-violet-500/30'
                   }
                 `}
@@ -167,8 +167,8 @@ export function ReconnectLoginModal({
             onClick={onClose}
             className={`
               text-sm underline underline-offset-4 transition-colors
-              ${isDark 
-                ? 'text-white/50 hover:text-white/70' 
+              ${isDark
+                ? 'text-white/50 hover:text-white/70'
                 : 'text-slate-400 hover:text-slate-600'
               }
             `}

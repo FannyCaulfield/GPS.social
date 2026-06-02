@@ -291,7 +291,7 @@ export function FloatingStatsPanel({
   const hasTwitter = hasConnectedProvider(session?.user, 'twitter');
   const hasBluesky = hasConnectedProvider(session?.user, 'bluesky');
   const hasMastodon = hasConnectedProvider(session?.user, 'mastodon');
-  const hasAnyPlatform = hasBluesky || hasMastodon;
+  const hasAnyPlatform = hasTwitter || hasBluesky || hasMastodon;
 
   // Helper to check if account has Mastodon
   const hasMastodonAccount = (m: MatchingTarget) => !!(m.mastodon_handle || m.mastodon_username);
@@ -1078,7 +1078,7 @@ export function FloatingStatsPanel({
         connectedServices={{
           twitter: hasTwitter,
           bluesky: hasBluesky,
-          mastodon: hasMastodon,
+          mastodon: hasMastodon
         }}
         onLoginComplete={() => setShowLoginModal(false)}
         allowDismiss={true}

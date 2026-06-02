@@ -13,6 +13,7 @@ import { StatsRepository } from '@/lib/repositories/statsRepository'
 import { checkRateLimit, consumeRateLimit } from '@/lib/services/rateLimitService'
 import { pgMatchingRepository } from '@/lib/repositories/network/pg-matching-repository'
 import { publishFollowingStatusUpdate } from '@/lib/sse-publisher'
+import { getConnectedMastodonInstance } from '@/lib/utils/connected-accounts'
 
 // Use the schema-inferred type to match the incoming payload shape
 type AccountToFollow = z.infer<typeof MatchingAccountSchema>;
@@ -37,6 +38,7 @@ export const POST = withValidation(
 
       const userId = session.user.id
       const { accounts } = data
+      const mastodonInstance = getConnectedMastodonInstance(session.user)
 
       const accountService = new AccountService()
       const blueskyRepository = new BlueskyRepository()
@@ -83,13 +85,23 @@ export const POST = withValidation(
 
             // Verify Bluesky token is valid before attempting follows
             const blueskyTokenCheck = await accountService.verifyAndRefreshBlueskyToken(userId)
-            if (!blueskyTokenCheck.success) {
-              logger.logWarning('API', 'POST /api/migrate/send_follow', 'Bluesky token invalid, requires reauth', userId)
+            if (blueskyTokenCheck.requiresReauth) {
+              logger.logWarning('API', 'POST /api/migrate/send_follow', 'Bluesky token invalid, requires reauth', userId, {
+                error: blueskyTokenCheck.error,
+                errorCode: blueskyTokenCheck.errorCode,
+              })
               return NextResponse.json({
                 error: 'Bluesky authentication required',
                 requiresReauth: true,
                 providers: ['bluesky'],
+                errorCode: blueskyTokenCheck.errorCode,
               }, { status: 401 })
+            }
+            if (!blueskyTokenCheck.success) {
+              logger.logWarning('API', 'POST /api/migrate/send_follow', 'Bluesky token verification failed without requiring reauth; attempting OAuth operation', userId, {
+                error: blueskyTokenCheck.error,
+                errorCode: blueskyTokenCheck.errorCode,
+              })
             }
 
             const blueskyHandles = blueskyAccounts.map((acc: any) => acc.bluesky_handle!)
@@ -252,7 +264,7 @@ export const POST = withValidation(
         }
       }
 
-      if (mastodonAccount && session.user.mastodon_instance) {
+      if (mastodonAccount && mastodonInstance) {
         const mastodonAccounts = accounts.filter((acc: any) => {
           if (isMatchedFollower(acc)) {
             return acc.mastodon_username && 
@@ -288,7 +300,7 @@ export const POST = withValidation(
 
             results.mastodon = await mastodonService.batchFollow(
               mastodonAccount.access_token,
-              session.user.mastodon_instance,
+              mastodonInstance,
               mastodonTargets
             )
 

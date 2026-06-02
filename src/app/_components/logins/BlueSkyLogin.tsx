@@ -1,38 +1,36 @@
 'use client';
 
 import { useState, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
 import { BskyAgent } from '@atproto/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Loader2, AlertCircle, AtSign, ArrowRight } from 'lucide-react';
 import { quantico } from '@/app/fonts/plex';
 import { SiBluesky } from "react-icons/si";
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useTheme } from '@/hooks/useTheme';
 
 interface BlueSkyLoginProps {
   onLoginComplete?: (agent: BskyAgent) => void;
   userId?: string; // Pass userId for account linking
+  defaultHandle?: string | null;
 }
 
-export default function BlueSkyLogin({ onLoginComplete, userId }: BlueSkyLoginProps) {
-  const router = useRouter();
+export default function BlueSkyLogin({ userId, defaultHandle }: BlueSkyLoginProps) {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+  const [showManualInput, setShowManualInput] = useState(!defaultHandle);
   const t = useTranslations('blueskyLogin');
-  const locale = useLocale();
   const { isDark } = useTheme();
 
   const identifierRef = useRef<HTMLInputElement>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const startOAuth = useCallback((identifier: string) => {
     setError(null);
     setIsLoading(true);
 
     try {
-      let identifier = identifierRef.current?.value.trim();
+      identifier = identifier.trim();
       if (identifier?.[0] === "@") {
         identifier = identifier.slice(1);
       }
@@ -52,9 +50,13 @@ export default function BlueSkyLogin({ onLoginComplete, userId }: BlueSkyLoginPr
 
     } catch (err) {
       setError(err instanceof Error ? err.message : t('form.errors.default'));
-    } finally {
       setIsLoading(false);
     }
+  }, [t, userId]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    startOAuth(identifierRef.current?.value.trim() ?? '');
   };
 
   const inputClasses = isDark
@@ -83,7 +85,37 @@ export default function BlueSkyLogin({ onLoginComplete, userId }: BlueSkyLoginPr
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      {defaultHandle && !showManualInput && (
+        <div className="space-y-3">
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.01 }}
+            whileTap={{ scale: 0.99 }}
+            disabled={isLoading}
+            onClick={() => startOAuth(defaultHandle)}
+            className={`${quantico.className} w-full flex items-center justify-center gap-3 px-5 py-3.5 rounded-xl font-medium transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-500 text-white shadow-lg shadow-sky-500/25 hover:shadow-sky-500/40`}
+          >
+            {isLoading ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : (
+              <>
+                <span>Reconnect @{defaultHandle.replace(/^@/, '')}</span>
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
+          </motion.button>
+          <button
+            type="button"
+            onClick={() => setShowManualInput(true)}
+            className={`${quantico.className} w-full text-xs underline underline-offset-4 transition-colors ${isDark ? 'text-white/50 hover:text-white/70' : 'text-slate-500 hover:text-slate-700'}`}
+          >
+            Use another Bluesky handle
+          </button>
+        </div>
+      )}
+
+      {showManualInput && (
+        <form onSubmit={handleSubmit} className="space-y-4">
         {/* Input */}
         <div className="space-y-2">
           <label htmlFor="identifier" className={`${quantico.className} block text-xs font-medium uppercase tracking-wider ${isDark ? 'text-white/70' : 'text-slate-600'}`}>
@@ -147,7 +179,8 @@ export default function BlueSkyLogin({ onLoginComplete, userId }: BlueSkyLoginPr
             </>
           )}
         </motion.button>
-      </form>
+        </form>
+      )}
     </motion.div>
   );
 }

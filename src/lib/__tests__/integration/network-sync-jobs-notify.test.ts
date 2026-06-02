@@ -119,6 +119,42 @@ describe('Network sync jobs notify (pg_notify -> Node listener -> Redis)', () =>
     }, 8000, 200);
   }, 20000);
 
+  it('should keep processing valid notifications after a malformed network_sync_jobs payload', async () => {
+    await pg.query(`NOTIFY network_sync_jobs, '{malformed-json'`);
+    await new Promise(resolve => setTimeout(resolve, 200));
+
+    const testUserIdAfterMalformed = `00000000-0000-0000-0001-${String(Date.now()).slice(-12).padStart(12, '0')}`;
+    const result = await pg.query(
+      `INSERT INTO jobs.network_sync_jobs (user_id, provider, scope, dedupe_key, status, triggered_by)
+       VALUES ($1::uuid, 'bluesky', 'followings', $2, 'pending', 'integration_test_malformed_resilience')
+       RETURNING id`,
+      [testUserIdAfterMalformed, `it:${testUserIdAfterMalformed}:bluesky:followings`]
+    );
+
+    const validJobId = Number(result.rows[0].id);
+
+    try {
+      await waitForCondition(async () => {
+        const jobs = await redis.lrange(NETWORK_WORKER_PENDING_KEY, 0, -1);
+
+        return jobs.some((job) => {
+          try {
+            const parsed = JSON.parse(job);
+            return Number(parsed.job_id) === validJobId
+              && parsed.user_id === testUserIdAfterMalformed
+              && parsed.provider === 'bluesky'
+              && parsed.scope === 'followings'
+              && parsed.status === 'pending';
+          } catch {
+            return false;
+          }
+        });
+      }, 8000, 200);
+    } finally {
+      await pg.query('DELETE FROM jobs.network_sync_jobs WHERE id = $1', [validJobId]);
+    }
+  }, 20000);
+
   it('should verify trigger function uses pg_notify on network_sync_jobs channel', async () => {
     const result = await pg.query(`
       SELECT proname, prosrc

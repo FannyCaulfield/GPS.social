@@ -15,6 +15,7 @@ export interface DBUser {
   have_seen_v2: boolean
   research_accepted: boolean
   automatic_reconnect: boolean
+  last_seen_at: Date | null
   created_at: Date
   updated_at: Date
 }

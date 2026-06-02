@@ -33,6 +33,7 @@ const GRID_SIZES_BY_ZOOM = [1.0, 0.5, 0.25, 0.1, 0.05];
  * - gy: grid y index - REQUIRED
  * - band: band index (same as z, used to derive degree range) - REQUIRED
  * - ceiling: detail degree ceiling (from initial nodes) - REQUIRED
+ * - full (optional): when set to 1, ignore degree band filtering and return all nodes for the tile
  * - limit (optional): max nodes to return (default: 5000, max: 20000)
  * 
  * Note: gridSize is derived from z, degreeFloor/degreeCeiling are derived from band + ceiling.
@@ -51,6 +52,7 @@ export async function GET(request: NextRequest) {
   const gyParam = searchParams.get('gy');
   const bandParam = searchParams.get('band');
   const ceilingParam = searchParams.get('ceiling');
+  const fullParam = searchParams.get('full');
   const limitParam = searchParams.get('limit');
 
   // Validate presence
@@ -99,6 +101,7 @@ export async function GET(request: NextRequest) {
   const bandWidth = BAND_WIDTHS_BY_ZOOM[Math.min(band, BAND_WIDTHS_BY_ZOOM.length - 1)];
   const degreeFloor = Math.max(0, roundedCeiling - bandWidth);
   const degreeCeiling = roundedCeiling;
+  const useFullTile = fullParam === '1';
 
   // Calculate tile bounds (clamped to [0, 1])
   const minX = Math.max(0, Math.min(1, gx * gridSize));
@@ -124,12 +127,16 @@ export async function GET(request: NextRequest) {
     // Build SQL query for this tile
     // Small epsilon to avoid including nodes exactly at the ceiling (which are in initial nodes)
     const EPSILON = 1e-9;
+    const degreeFilterSql = useFullTile
+      ? ''
+      : `
+        AND degree < ${degreeCeiling - EPSILON}
+        AND degree >= ${degreeFloor}`;
     const sql = `
       SELECT label, x, y, community, degree, tier, node_type
       FROM postgres_db.public.graph_nodes_${GRAPH_VERSION}
       WHERE community != 8
-        AND degree < ${degreeCeiling - EPSILON}
-        AND degree >= ${degreeFloor}
+        ${degreeFilterSql}
         AND x BETWEEN ${minX} AND ${maxX}
         AND y BETWEEN ${minY} AND ${maxY}
       ORDER BY degree DESC
@@ -175,6 +182,7 @@ export async function GET(request: NextRequest) {
         'Cache-Control': 'public, max-age=3600, s-maxage=604800',
         'X-Graph-Version': GRAPH_VERSION,
         'X-Tile-Key': `${z}_${gx}_${gy}_b${band}`,
+        'X-Tile-Mode': useFullTile ? 'full' : 'band',
       },
     });
   } catch (error) {

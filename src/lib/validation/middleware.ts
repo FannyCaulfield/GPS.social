@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z, ZodError } from 'zod';
+import type { Session } from 'next-auth';
 import { auth } from '@/app/auth'; 
 import logger from '@/lib/log_utils';
 import { 
@@ -17,6 +18,7 @@ import {
 } from './rate-limit';
 import { detectXssPayload } from '@/lib/security/xss-detection';
 import { detectSqlInjectionPayload } from '@/lib/security/sql-detection';
+import { touchUserPresence } from '@/lib/services/providerAccountSyncService';
 
 // Safe detector for Next.js redirect errors (e.g., NEXT_REDIRECT from NextAuth signIn)
 function isNextRedirect(err: unknown): boolean {
@@ -313,7 +315,7 @@ export function withValidation<Out, In = Out>(
     
     try {
       // 1. Authentification
-      let session = null;      
+      let session: Session | null = null;
       if (requireAuth) {
         session = await auth();
         
@@ -324,6 +326,12 @@ export function withValidation<Out, In = Out>(
             { status: 401 }
           );
         }
+
+        void touchUserPresence(session.user.id).catch((error) => {
+          logger.logError('Presence', `${method} ${endpoint}`, 'Failed to process user presence side effect', session?.user?.id || 'anonymous', {
+            error,
+          });
+        })
       }
       
       // 2. Validation des paramètres d'URL

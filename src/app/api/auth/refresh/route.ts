@@ -18,12 +18,14 @@ async function refreshHandler(_request: Request, _data: z.infer<typeof EmptySche
     const accountService = new AccountService()
     const results: { bluesky?: any; mastodon?: any } = {}
     const invalidProviders: string[] = []
+    let blueskyErrorCode: string | undefined;
     
     // Vérifier Bluesky si l'utilisateur a un compte
     if (session.user.bluesky_username) {
       results.bluesky = await accountService.verifyAndRefreshBlueskyToken(session.user.id)
       if (results.bluesky.requiresReauth) {
         invalidProviders.push('bluesky')
+        blueskyErrorCode = results.bluesky.errorCode
       }
     }
 
@@ -49,6 +51,7 @@ async function refreshHandler(_request: Request, _data: z.infer<typeof EmptySche
     if (invalidProviders.length > 0) {
       logger.logWarning('API', 'POST /api/auth/refresh', 'Reauth required for providers', session.user.id, { 
         providers: invalidProviders,
+        blueskyErrorCode,
         mastodonErrorCode 
       })
       return NextResponse.json(
@@ -57,7 +60,7 @@ async function refreshHandler(_request: Request, _data: z.infer<typeof EmptySche
           error: 'Token refresh failed',
           requiresReauth: true,
           providers: invalidProviders,
-          errorCode: mastodonErrorCode  // Pass specific error code to frontend
+          errorCode: blueskyErrorCode ?? mastodonErrorCode
         },
         { status: 401 }
       )

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { pgGraphNodesRepository } from '@/lib/repositories/graph/pg-graph-nodes-repository';
-import { pgMatchingRepository } from '@/lib/repositories/network/pg-matching-repository';
+import { pgMatchingHashRepository } from '@/lib/repositories/network/pg-matching-hash-repository';
 import { redisMatchingRepository } from '@/lib/repositories/redis-matching-repository';
 import logger from '@/lib/log_utils';
 import { withValidation } from "@/lib/validation/middleware"
@@ -65,7 +65,7 @@ async function personalHashesHandler(_request: Request, _data: z.infer<typeof Em
     // Get following hashes directly using optimized single DB calls
     if (hasOnboarded) {
       // Onboarded user: single query with JOIN (optimized) - includes follow status and node_id
-      const { data: hashes } = await pgMatchingRepository.getFollowingHashesForOnboardedUser(userId);
+      const { data: hashes } = await pgMatchingHashRepository.getFollowingHashesForOnboardedUser(userId);
       
       if (hashes && hashes.length > 0) {
         // Get all node_ids to check for matching in Redis
@@ -89,7 +89,7 @@ async function personalHashesHandler(_request: Request, _data: z.infer<typeof Em
     } else if (twitterId) {
       // Non-onboarded user: use RPC function for single DB call
       // These users don't have sources_targets entries yet, so no follow status
-      const { data: hashes } = await pgMatchingRepository.getFollowingHashesForFollower(twitterId);
+      const { data: hashes } = await pgMatchingHashRepository.getFollowingHashesForFollower(twitterId);
       // Convert string[] to objects with default false for follow status
       // For non-onboarded users, we don't have node_ids so we can't check matching
       followingHashes = (hashes || []).map(coord_hash => ({

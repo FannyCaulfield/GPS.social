@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { pgMatchingRepository } from '@/lib/repositories/network/pg-matching-repository';
+import { pgMatchingHashRepository } from '@/lib/repositories/network/pg-matching-hash-repository';
 import { withValidation } from "@/lib/validation/middleware"
 import { z } from "zod"
 
@@ -60,14 +60,14 @@ async function getFollowersCommunityStatsHandler(_request: Request, _data: z.inf
 
     if (hasOnboarded) {
       // Onboarded user: get follower community stats using user UUID
-      const { data, error } = await pgMatchingRepository.getFollowerCommunityStats(userId);
+      const { data, error } = await pgMatchingHashRepository.getFollowerCommunityStats(userId);
       if (error) {
         console.error('📊 [followers-community-stats] Error fetching stats:', error);
         return NextResponse.json({ error: 'Failed to fetch community stats' }, { status: 500 });
       }
       if (data) {
         totalFollowersInGraph = data.totalFollowersInGraph;
-        communities = data.communities.map(c => ({
+        communities = data.communities.map((c: { community: number; count: number; percentage: number }) => ({
           ...c,
           label: COMMUNITY_LABELS[c.community] || `Community ${c.community}`,
           color: COMMUNITY_COLORS[c.community] || '#888888',
@@ -75,14 +75,14 @@ async function getFollowersCommunityStatsHandler(_request: Request, _data: z.inf
       }
     } else if (twitterId) {
       // Non-onboarded user: get stats for target
-      const { data, error } = await pgMatchingRepository.getFollowerCommunityStatsForTarget(twitterId);
+      const { data, error } = await pgMatchingHashRepository.getFollowerCommunityStatsForTarget(twitterId);
       if (error) {
         console.error('📊 [followers-community-stats] Error fetching stats for target:', error);
         return NextResponse.json({ error: 'Failed to fetch community stats' }, { status: 500 });
       }
       if (data) {
         totalFollowersInGraph = data.totalFollowersInGraph;
-        communities = data.communities.map(c => ({
+        communities = data.communities.map((c: { community: number; count: number; percentage: number }) => ({
           ...c,
           label: COMMUNITY_LABELS[c.community] || `Community ${c.community}`,
           color: COMMUNITY_COLORS[c.community] || '#888888',

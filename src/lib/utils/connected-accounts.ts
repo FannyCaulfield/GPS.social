@@ -1,14 +1,12 @@
 import type { SessionSocialAccount } from '@/lib/types/social-account'
 
-export type ConnectedProvider = 'twitter' | 'bluesky' | 'mastodon' | 'youtube' | 'linkedin'
+export type ConnectedProvider = 'twitter' | 'bluesky' | 'mastodon'
 
 type SessionUserLike = {
   social_accounts?: SessionSocialAccount[]
   has_onboarded?: boolean
   bluesky_username?: string | null
   mastodon_username?: string | null
-  youtube_username?: string | null
-  linkedin_username?: string | null
 } | null | undefined
 
 export interface ConnectedAccountView {
@@ -27,9 +25,7 @@ export function getConnectedAccountsFromSessionUser(user: SessionUserLike): Conn
     .filter((account): account is SessionSocialAccount & { provider: ConnectedProvider } => (
       account.provider === 'twitter' ||
       account.provider === 'bluesky' ||
-      account.provider === 'mastodon' ||
-      account.provider === 'youtube' ||
-      account.provider === 'linkedin'
+      account.provider === 'mastodon'
     ))
     .map((account) => ({
       provider: account.provider,
