@@ -337,6 +337,7 @@ export function ReconnectGraphDashboard({
   // Modal state for login prompt
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [hasUserDismissedModal, setHasUserDismissedModal] = useState(false);
+  const [lassoInvalidProviders, setLassoInvalidProviders] = useState<string[]>([]);
   
   // Modal state for migration success
   const [showSuccessModal, setShowSuccessModal] = useState(false);
@@ -482,11 +483,13 @@ export function ReconnectGraphDashboard({
   const handleLoginModalClose = useCallback(() => {
     setShowLoginModal(false);
     setHasUserDismissedModal(true);
+    setLassoInvalidProviders([]);
   }, []);
 
   // Handle successful login
   const handleLoginComplete = useCallback(() => {
     setShowLoginModal(false);
+    setLassoInvalidProviders([]);
     recheckAuth();
     // Clear invalid token providers after successful login
     onClearInvalidTokenProviders?.();
@@ -1183,7 +1186,12 @@ export function ReconnectGraphDashboard({
             onClearManualSelection={() => setManualSelectedHash(null)}
             communityColors={communityColorsHook.colors}
             session={session}
-            onShowLoginModal={() => setShowLoginModal(true)}
+            onShowLoginModal={(providers) => {
+              if (providers && providers.length > 0) {
+                setLassoInvalidProviders(providers);
+              }
+              setShowLoginModal(true);
+            }}
             lassoStats={lassoStats}
             lassoCompleted={lassoCompleted}
             lassoLoading={lassoLoading}
@@ -1368,7 +1376,7 @@ export function ReconnectGraphDashboard({
       <ReconnectLoginModal
         isOpen={showLoginModal}
         onClose={handleLoginModalClose}
-        invalidProviders={[...new Set([...invalidProviders, ...invalidTokenProviders])]}
+        invalidProviders={[...new Set([...invalidProviders, ...invalidTokenProviders, ...lassoInvalidProviders])]}
         noAccountsConfigured={noAccountsConfigured}
         mastodonInstances={mastodonInstances}
         connectedServices={{
@@ -1379,6 +1387,7 @@ export function ReconnectGraphDashboard({
         onLoginComplete={handleLoginComplete}
         userId={session?.user?.id}
         errorCode={tokenErrorCode || authErrorCode}
+        defaultBlueskyHandle={session?.user?.bluesky_username || null}
       />
 
       {/* Migration Success Modal - shown when migration completes */}

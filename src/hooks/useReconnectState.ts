@@ -22,6 +22,25 @@ interface FollowingListResponse {
   following: MatchingTarget[]
 }
 
+// Cookie helpers for persisting follow across OAuth redirects
+const PENDING_SEND_FOLLOW_COOKIE = 'pending_send_follow';
+const PENDING_SEND_FOLLOW_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
+
+interface PendingSendFollow {
+  selectedAccounts: string[];
+  timestamp: number;
+}
+
+function setCookie(name: string, value: string, maxAgeSeconds: number) {
+  if (typeof document === 'undefined') return;
+  document.cookie = `${name}=${encodeURIComponent(value)};path=/;max-age=${maxAgeSeconds}`;
+}
+
+function deleteCookie(name: string) {
+  if (typeof document === 'undefined') return;
+  document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/`;
+}
+
 export function useReconnectState() {
   const { data: session, status, update } = useSession();
   const router = useRouter();
@@ -488,6 +507,12 @@ export function useReconnectState() {
           setInvalidTokenProviders(providers);
           setTokenErrorCode(result.errorCode);  // Capture rate limit error code
           setIsMigrating(false);
+          // Persist follow intent so user can resume after OAuth redirect
+          const pendingData: PendingSendFollow = {
+            selectedAccounts: selectedAccountsParam,
+            timestamp: Date.now(),
+          };
+          setCookie(PENDING_SEND_FOLLOW_COOKIE, JSON.stringify(pendingData), 600);
           return;
         }
         
@@ -495,6 +520,12 @@ export function useReconnectState() {
         if (response.status === 500 && result?.error === 'InvalidToken') {
           setInvalidTokenProviders(['bluesky']);
           setIsMigrating(false);
+          // Also persist for resume after reauth
+          const pendingData: PendingSendFollow = {
+            selectedAccounts: selectedAccountsParam,
+            timestamp: Date.now(),
+          };
+          setCookie(PENDING_SEND_FOLLOW_COOKIE, JSON.stringify(pendingData), 600);
           return;
         }
 
@@ -632,6 +663,8 @@ export function useReconnectState() {
       setIsMigrating(false);
       // Réinitialiser la sélection après une migration réussie
       setSelectedAccounts(new Set());
+      // Clean up pending follow cookie
+      deleteCookie(PENDING_SEND_FOLLOW_COOKIE);
       
       // Refetch stats after migration
       await refetchUserStatsAfterFollow();
@@ -648,6 +681,8 @@ export function useReconnectState() {
       setIsMigrating(false);
       // Réinitialiser la sélection même en cas d'erreur
       setSelectedAccounts(new Set());
+      // Clean up pending follow cookie on non-reauth errors
+      deleteCookie(PENDING_SEND_FOLLOW_COOKIE);
       
       // Même en cas d'erreur, essayons de rafraîchir les stats
       // car il se peut que certains follows aient réussi

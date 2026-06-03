@@ -177,7 +177,7 @@ export const pgMatchingHashRepository = {
          st.node_id::text as node_id,
          COALESCE(st.has_follow_bluesky, false) as has_follow_bluesky,
          COALESCE(st.has_follow_mastodon, false) as has_follow_mastodon
-         FROM sources_targets st
+         FROM network.sources_targets st
          INNER JOIN graph.graph_nodes_03_11_25 gn ON gn.id = st.node_id
          WHERE st.source_id = $1`,
         [userId]

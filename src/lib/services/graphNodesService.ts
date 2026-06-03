@@ -215,7 +215,7 @@ export class GraphNodesService {
   async getMemberNodesByHashesWithConsent(hashes: string[]): Promise<LassoNodeMatch[]> {
     if (hashes.length === 0) return []
 
-    logger.logDebug(
+    console.log(
       'Service',
       'GraphNodesService.getMemberNodesByHashesWithConsent',
       `Processing ${hashes.length} hashes`,
@@ -226,7 +226,7 @@ export class GraphNodesService {
     const nodes = await pgGraphNodesRepository.getMemberNodesByHashesWithConsent(hashes)
 
     if (nodes.length === 0) {
-      logger.logDebug(
+      console.log(
         'Service',
         'GraphNodesService.getMemberNodesByHashesWithConsent',
         'No member nodes with consent found for provided hashes',

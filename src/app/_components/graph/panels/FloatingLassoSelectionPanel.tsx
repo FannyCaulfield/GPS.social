@@ -1,9 +1,8 @@
 'use client';
 
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { GraphNode } from '@/lib/types/graph';
 import { LassoConnection, LassoStats } from '@/hooks/usePersonalNetwork';
-import { quantico } from '@/app/fonts/plex';
 import { 
   Lasso,
   X,
@@ -53,6 +52,34 @@ function getMastodonProfileUrl(handle: string): string | null {
   return null;
 }
 
+// Cookie helpers for persisting lasso follow across OAuth redirects
+const PENDING_LASSO_FOLLOW_COOKIE = 'pending_lasso_follow';
+const LASSO_FOLLOW_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
+
+function setCookie(name: string, value: string, maxAgeSeconds: number) {
+  if (typeof document === 'undefined') return;
+  document.cookie = `${name}=${encodeURIComponent(value)};path=/;max-age=${maxAgeSeconds}`;
+}
+
+function getCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+  if (match) return decodeURIComponent(match[2]);
+  return null;
+}
+
+function deleteCookie(name: string) {
+  if (typeof document === 'undefined') return;
+  document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/`;
+}
+
+interface PendingLassoFollow {
+  hashes: string[];
+  selectedCount: number;
+  breakdown: { bluesky: number; mastodon: number };
+  timestamp: number;
+}
+
 // Type for enriched node data from API
 interface EnrichedNode {
   twitter_id: string;
@@ -73,7 +100,6 @@ interface EnrichedNode {
 }
 
 type TabType = 'search' | 'found' | 'connected';
-type DiscoverInteractionTab = 'search' | 'lasso' | 'community';
 
 // Search result type
 interface SearchResult {
@@ -94,36 +120,6 @@ interface MigrationResult {
   mastodon: { succeeded: number; failed: number; failures: { handle: string; error: string }[] } | null;
 }
 
-type SelectionContext = 'none' | 'node' | 'community' | 'lasso';
-
-function getSelectionContext({
-  selectionSummary,
-  manualSelectedHash,
-  lassoMembersCount,
-}: {
-  selectionSummary: FloatingLassoSelectionPanelProps['selectionSummary'];
-  manualSelectedHash: string | null;
-  lassoMembersCount: number;
-}): SelectionContext {
-  if (selectionSummary?.sourceLabel === 'Community selection' && selectionSummary.selectedCount > 0) {
-    return 'community';
-  }
-
-  if (selectionSummary?.sourceLabel === 'Lasso selection' && selectionSummary.selectedCount > 0) {
-    return 'lasso';
-  }
-
-  if (manualSelectedHash || selectionSummary?.sourceLabel === 'Node selection' || selectionSummary?.sourceLabel === 'Search selection') {
-    return 'node';
-  }
-
-  if (lassoMembersCount > 0) {
-    return 'lasso';
-  }
-
-  return 'none';
-}
-
 interface FloatingLassoSelectionPanelProps {
   lassoMembers: GraphNode[];
   onClearSelection: () => void;
@@ -137,7 +133,7 @@ interface FloatingLassoSelectionPanelProps {
       mastodon_username?: string | null;
     };
   } | null;
-  onShowLoginModal?: () => void;
+  onShowLoginModal?: (invalidProviders?: string[]) => void;
   // Lasso connections from usePersonalNetwork
   lassoStats?: LassoStats | null;
   lassoCompleted?: LassoConnection[];
@@ -152,25 +148,10 @@ interface FloatingLassoSelectionPanelProps {
   onShowLassoHelp?: () => void;
   // Callback to highlight a node on the graph (for search)
   onHighlightNode?: (node: { x: number; y: number; label: string; description: string | null; community: number | null }) => void;
-  onSearchInputChange?: (query: string) => void;
   // View mode to show/hide search tab
   viewMode?: 'discover' | 'followings' | 'followers';
   // Labels version to trigger re-fetch when labels change (cross-client sync)
   labelsVersion?: number;
-  selectionSummary?: {
-    sourceLabel: string;
-    communityId?: number | null;
-    communityLabel?: string | null;
-    selectedCount: number;
-    seedLabel?: string | null;
-  } | null;
-  isLassoModeEnabled?: boolean;
-  onToggleLassoMode?: () => void;
-  isMobileBrushEnabled?: boolean;
-  onToggleMobileBrushMode?: () => void;
-  isCommunityModeEnabled?: boolean;
-  onToggleCommunityMode?: () => void;
-  inline?: boolean;
 }
 
 export function FloatingLassoSelectionPanel({
@@ -191,19 +172,9 @@ export function FloatingLassoSelectionPanel({
   onMigrationComplete,
   onShowLassoHelp,
   onHighlightNode,
-  onSearchInputChange,
   viewMode = 'discover',
   labelsVersion = 0,
-  selectionSummary = null,
-  isLassoModeEnabled = false,
-  onToggleLassoMode,
-  isMobileBrushEnabled = false,
-  onToggleMobileBrushMode,
-  isCommunityModeEnabled = false,
-  onToggleCommunityMode,
-  inline = false,
 }: FloatingLassoSelectionPanelProps) {
-  const fetchRequestIdRef = useRef(0);
   const [isExpanded, setIsExpanded] = useState(true);
   const [currentPage, setCurrentPage] = useState(0);
   const [enrichedNodes, setEnrichedNodes] = useState<EnrichedNode[]>([]);
@@ -212,8 +183,6 @@ export function FloatingLassoSelectionPanel({
   const [error, setError] = useState<string | null>(null);
   const [selectedAccounts, setSelectedAccounts] = useState<Set<string>>(new Set());
   const [activeTab, setActiveTab] = useState<TabType>('search');
-  const [mobileDiscoverTab, setMobileDiscoverTab] = useState<DiscoverInteractionTab>('search');
-  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const itemsPerPage = 50;
 
   // Search state
@@ -222,54 +191,35 @@ export function FloatingLassoSelectionPanel({
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [selectedSearchResult, setSelectedSearchResult] = useState<SearchResult | null>(null);
+  const [pendingLassoFollow, setPendingLassoFollow] = useState<PendingLassoFollow | null>(null);
 
   // Check if user has connected accounts
   const hasBluesky = !!session?.user?.bluesky_username;
   const hasMastodon = !!session?.user?.mastodon_username;
   const isLoggedIn = !!session?.user?.id;
-  const capturedCount = selectionSummary?.selectedCount ?? lassoMembers.length;
-  const connectedCount = lassoStats?.completed || 0;
-  const selectionContext = useMemo<SelectionContext>(() => getSelectionContext({
-    selectionSummary,
-    manualSelectedHash,
-    lassoMembersCount: lassoMembers.length,
-  }), [lassoMembers.length, manualSelectedHash, selectionSummary]);
-  const hasSelection = selectionContext !== 'none';
-  const isBrushModeEnabled = isMobileViewport ? isMobileBrushEnabled : isLassoModeEnabled;
 
   // Set initial expanded state based on screen size
   useEffect(() => {
-    const syncViewport = () => {
-      const isMobile = window.innerWidth < 768;
-      setIsMobileViewport(isMobile);
-      setIsExpanded(true);
-    };
-
-    syncViewport();
-    window.addEventListener('resize', syncViewport);
-
-    return () => {
-      window.removeEventListener('resize', syncViewport);
-    };
+    const isMobile = window.innerWidth < 768;
+    setIsExpanded(!isMobile);
   }, []);
 
+  // Read pending lasso follow cookie on mount (after OAuth redirect)
   useEffect(() => {
-    if (!isMobileViewport || viewMode !== 'discover') {
-      return;
+    const cookieValue = getCookie(PENDING_LASSO_FOLLOW_COOKIE);
+    if (cookieValue) {
+      try {
+        const parsed = JSON.parse(cookieValue) as PendingLassoFollow;
+        if (Date.now() - parsed.timestamp < LASSO_FOLLOW_MAX_AGE_MS) {
+          setPendingLassoFollow(parsed);
+        } else {
+          deleteCookie(PENDING_LASSO_FOLLOW_COOKIE);
+        }
+      } catch (e) {
+        deleteCookie(PENDING_LASSO_FOLLOW_COOKIE);
+      }
     }
-
-    if (isCommunityModeEnabled) {
-      setMobileDiscoverTab('community');
-      return;
-    }
-
-    if (isBrushModeEnabled) {
-      setMobileDiscoverTab('lasso');
-      return;
-    }
-
-    setMobileDiscoverTab('search');
-  }, [isBrushModeEnabled, isCommunityModeEnabled, isMobileViewport, viewMode]);
+  }, []);
 
   // Reset page and selection when members change
   useEffect(() => {
@@ -283,10 +233,8 @@ export function FloatingLassoSelectionPanel({
   // - Show Connected tab if found=0 and connected>0
   useEffect(() => {
     const foundCount = enrichedNodes.length;
-    const hasLassoSelection =
-      lassoMembers.length > 0 ||
-      !!manualSelectedHash ||
-      ((selectionSummary?.sourceLabel === 'Community selection' || selectionSummary?.sourceLabel === 'Lasso selection') && selectionSummary.selectedCount > 0);
+    const connectedCount = lassoCompleted?.length || 0;
+    const hasLassoSelection = lassoMembers.length > 0 || !!manualSelectedHash;
     
     if (isLoading) return;
     
@@ -303,7 +251,7 @@ export function FloatingLassoSelectionPanel({
       setActiveTab('connected');
       onTabChange?.('connected');
     }
-  }, [enrichedNodes.length, isLoading, lassoCompleted?.length, onTabChange, viewMode, lassoMembers.length, manualSelectedHash, selectionSummary]);
+  }, [enrichedNodes.length, lassoCompleted?.length, isLoading, onTabChange, viewMode, lassoMembers.length]);
 
   useEffect(() => {
     if (manualSelectedHash && viewMode === 'discover') {
@@ -372,54 +320,6 @@ export function FloatingLassoSelectionPanel({
     });
   }, [onHighlightNode]);
 
-  const setDiscoverInteractionTab = useCallback((tab: DiscoverInteractionTab) => {
-    setMobileDiscoverTab(tab);
-
-    if (tab === 'search') {
-      if (isMobileViewport ? isMobileBrushEnabled : isLassoModeEnabled) {
-        if (isMobileViewport) {
-          onToggleMobileBrushMode?.();
-        } else {
-          onToggleLassoMode?.();
-        }
-      }
-      if (isCommunityModeEnabled) {
-        onToggleCommunityMode?.();
-      }
-      setActiveTab('search');
-      return;
-    }
-
-    if (tab === 'lasso') {
-      if (isMobileViewport) {
-        if (!isMobileBrushEnabled) {
-          onToggleMobileBrushMode?.();
-        }
-      } else if (!isLassoModeEnabled) {
-        onToggleLassoMode?.();
-      }
-      if (isCommunityModeEnabled) {
-        onToggleCommunityMode?.();
-      }
-      setActiveTab('found');
-      return;
-    }
-
-    if (tab === 'community') {
-      if (isMobileViewport ? isMobileBrushEnabled : isLassoModeEnabled) {
-        if (isMobileViewport) {
-          onToggleMobileBrushMode?.();
-        } else {
-          onToggleLassoMode?.();
-        }
-      }
-      if (!isCommunityModeEnabled) {
-        onToggleCommunityMode?.();
-      }
-      setActiveTab('found');
-    }
-  }, [isCommunityModeEnabled, isLassoModeEnabled, isMobileBrushEnabled, isMobileViewport, onToggleCommunityMode, onToggleLassoMode, onToggleMobileBrushMode]);
-
   // Fetch enriched node data from API when members change
   useEffect(() => {
     const hashes = new Set<string>();
@@ -437,95 +337,43 @@ export function FloatingLassoSelectionPanel({
     }
 
     const fetchEnrichedNodes = async () => {
-      const requestId = ++fetchRequestIdRef.current;
       setIsLoading(true);
       setError(null);
 
       try {
-        if (
-          selectionSummary?.sourceLabel === 'Community selection' &&
-          selectionSummary.communityId !== null &&
-          selectionSummary.communityId !== undefined
-        ) {
-          const response = await fetch(`/api/graph/community_discover?communityId=${selectionSummary.communityId}`);
-
-          if (!response.ok) {
-            throw new Error(`API error: ${response.status}`);
-          }
-
-          const data = await response.json();
-          if (fetchRequestIdRef.current !== requestId) {
-            return;
-          }
-          if (data.success && data.nodes) {
-            setEnrichedNodes(data.nodes);
-          } else {
-            setEnrichedNodes([]);
-          }
-          return;
-        }
-
         const hashList = Array.from(hashes);
 
-        const batchSize = 1000;
-        const batches: string[][] = [];
-
-        for (let offset = 0; offset < hashList.length; offset += batchSize) {
-          batches.push(hashList.slice(offset, offset + batchSize));
-        }
-
-        const batchResponses = await Promise.all(
-          batches.map(async (batch) => {
-            const response = await fetch('/api/migrate/lasso_found', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ hashes: batch }),
-            });
-
-            if (!response.ok) {
-              throw new Error(`API error: ${response.status}`);
-            }
-
-            return response.json();
-          })
-        );
-
-        const aggregatedNodesMap = new Map<string, EnrichedNode>();
-
-        batchResponses.forEach((data) => {
-          if (data.success && data.nodes) {
-            (data.nodes as EnrichedNode[]).forEach((node) => {
-              aggregatedNodesMap.set(node.hash, node);
-            });
-          }
+        const response = await fetch('/api/migrate/lasso_found', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hashes: hashList }),
         });
 
-        const aggregatedNodes = Array.from(aggregatedNodesMap.values());
-
-        if (fetchRequestIdRef.current !== requestId) {
-          return;
+        if (!response.ok) {
+          throw new Error(`API error: ${response.status}`);
         }
 
-        setEnrichedNodes(aggregatedNodes);
-        if (hashList.length !== aggregatedNodes.length) {
-          console.warn(`⚠️ [LassoPanel] MISMATCH: ${hashList.length - aggregatedNodes.length} nodes lost between frontend and API`);
+        const data = await response.json();
+        
+        if (data.success && data.nodes) {
+          setEnrichedNodes(data.nodes);
+          if (hashList.length !== data.nodes.length) {
+            console.warn(`⚠️ [LassoPanel] MISMATCH: ${hashList.length - data.nodes.length} nodes lost between frontend and API`);
+          }
+        } else {
+          setEnrichedNodes([]);
         }
       } catch (err) {
-        if (fetchRequestIdRef.current !== requestId) {
-          return;
-        }
         console.error('Failed to fetch enriched nodes:', err);
         setError(err instanceof Error ? err.message : 'Failed to load data');
         setEnrichedNodes([]);
       } finally {
-        if (fetchRequestIdRef.current === requestId) {
-          setIsLoading(false);
-        }
+        setIsLoading(false);
       }
     };
 
     fetchEnrichedNodes();
-  }, [lassoMembers, manualSelectedHash, labelsVersion, selectionSummary]);
+  }, [lassoMembers, manualSelectedHash, labelsVersion]);
 
   // Paginate
   const paginatedNodes = useMemo(() => {
@@ -616,7 +464,15 @@ export function FloatingLassoSelectionPanel({
       // Check if reauth is required
       if (result.requiresReauth) {
         console.log('🔐 [LassoPanel] Reauth required for providers:', result.providers);
-        onShowLoginModal?.();
+        // Persist follow intent in a cookie so we can resume after OAuth redirect
+        const pendingData: PendingLassoFollow = {
+          hashes: hashesToFollow,
+          selectedCount: accountsToFollow.length,
+          breakdown: { bluesky: blueskyCount, mastodon: mastodonCount },
+          timestamp: Date.now(),
+        };
+        setCookie(PENDING_LASSO_FOLLOW_COOKIE, JSON.stringify(pendingData), 600);
+        onShowLoginModal?.(result.providers || []);
         onMigrationComplete?.();
         return;
       }
@@ -653,187 +509,115 @@ export function FloatingLassoSelectionPanel({
         // Refresh lasso stats to show new connections
         onRefreshLassoStats?.();
       }
+      // Clean up any pending follow cookie
+      deleteCookie(PENDING_LASSO_FOLLOW_COOKIE);
+      setPendingLassoFollow(null);
 
     } catch (err) {
       console.error('Failed to follow accounts:', err);
       setError(err instanceof Error ? err.message : 'Failed to follow accounts');
       onMigrationComplete?.();
+      // Clean up pending follow cookie on error (non-reauth errors)
+      deleteCookie(PENDING_LASSO_FOLLOW_COOKIE);
+      setPendingLassoFollow(null);
     } finally {
       setIsFollowing(false);
     }
   }, [isLoggedIn, hasBluesky, hasMastodon, enrichedNodes, selectedAccounts, onShowLoginModal, onRefreshLassoStats, onClearSelection, onMigrationStart, onMigrationProgress, onMigrationComplete]);
 
-  const selectionBadgeLabel = useMemo(() => {
-    if (selectionSummary?.sourceLabel === 'Community selection' && selectionSummary.selectedCount > 0) {
-      return selectionSummary.communityLabel
-        ? selectionSummary.communityLabel
-        : selectionSummary.communityId !== null && selectionSummary.communityId !== undefined
-        ? `Community ${selectionSummary.communityId}`
-        : `${selectionSummary.selectedCount} nodes`;
+  // Resume a pending lasso follow after OAuth re-authentication
+  const handleResumeLassoFollow = useCallback(async () => {
+    if (!pendingLassoFollow || pendingLassoFollow.hashes.length === 0) return;
+
+    setIsFollowing(true);
+    setError(null);
+
+    onMigrationStart?.(pendingLassoFollow.breakdown, pendingLassoFollow.selectedCount);
+
+    try {
+      const response = await fetch('/api/migrate/send_follow_lasso', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hashes: pendingLassoFollow.hashes }),
+      });
+
+      const result = await response.json();
+
+      // If reauth is still required, show modal again and keep cookie
+      if (result.requiresReauth) {
+        console.log('🔐 [LassoPanel] Reauth still required after resume:', result.providers);
+        onShowLoginModal?.(result.providers || []);
+        onMigrationComplete?.();
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(result.error || `API error: ${response.status}`);
+      }
+
+      const migrationResults: MigrationResult = {
+        bluesky: result.bluesky ? {
+          succeeded: result.bluesky.succeeded || 0,
+          failed: result.bluesky.failed || 0,
+          failures: result.bluesky.failures || []
+        } : null,
+        mastodon: result.mastodon ? {
+          succeeded: result.mastodon.succeeded || 0,
+          failed: result.mastodon.failed || 0,
+          failures: result.mastodon.failures || []
+        } : null
+      };
+
+      onMigrationProgress?.(migrationResults);
+
+      const totalSucceeded = (result.bluesky?.succeeded || 0) + (result.mastodon?.succeeded || 0);
+      if (totalSucceeded > 0) {
+        onClearSelection();
+        onRefreshLassoStats?.();
+      }
+
+      deleteCookie(PENDING_LASSO_FOLLOW_COOKIE);
+      setPendingLassoFollow(null);
+    } catch (err) {
+      console.error('Failed to resume lasso follow:', err);
+      setError(err instanceof Error ? err.message : 'Failed to resume follow');
+      onMigrationComplete?.();
+      deleteCookie(PENDING_LASSO_FOLLOW_COOKIE);
+      setPendingLassoFollow(null);
+    } finally {
+      setIsFollowing(false);
     }
+  }, [pendingLassoFollow, onMigrationStart, onShowLoginModal, onMigrationComplete, onMigrationProgress, onClearSelection, onRefreshLassoStats]);
 
-    if (selectionSummary?.sourceLabel === 'Lasso selection' && selectionSummary.selectedCount > 0) {
-      return `${capturedCount} captured`;
-    }
-
-    if (manualSelectedHash) {
-      return '1 highlighted node';
-    }
-
-    if (lassoMembers.length > 0) {
-      return `${capturedCount} captured`;
-    }
-
-    return 'No selection';
-  }, [capturedCount, lassoMembers.length, manualSelectedHash, selectionSummary]);
-
-  const contextCardTitle = useMemo(() => {
-    if (selectionSummary?.sourceLabel === 'Community selection' && selectionSummary.selectedCount > 0) {
-      return selectionSummary.communityLabel
-        ? selectionSummary.communityLabel
-        : selectionSummary.communityId !== null && selectionSummary.communityId !== undefined
-        ? `Community ${selectionSummary.communityId}`
-        : 'Community selection';
-    }
-
-    if (selectionSummary?.sourceLabel === 'Lasso selection' && selectionSummary.selectedCount > 0) {
-      return 'Lasso selection';
-    }
-
-    if (selectionSummary?.seedLabel) {
-      return selectionSummary.seedLabel;
-    }
-
-    if (selectedSearchResult?.display_label) {
-      return selectedSearchResult.display_label;
-    }
-
-    if (hasSelection) {
-      return `${memberCount} accounts found`;
-    }
-
-    return viewMode === 'discover' ? 'Discover graph' : 'Selection tools';
-  }, [hasSelection, memberCount, selectedSearchResult, selectionSummary, viewMode]);
-
-  const contextCardDescription = useMemo(() => {
-    if (selectionSummary?.sourceLabel === 'Community selection' && selectionSummary.selectedCount > 0) {
-      return 'Tap empty space or clear selection to restore the full graph.';
-    }
-
-    if (selectionSummary?.sourceLabel === 'Lasso selection' && selectionSummary.selectedCount > 0) {
-      return `${capturedCount} captured, ${memberCount} found, ${connectedCount} connected. Review the found accounts below or refine the selection.`;
-    }
-
-    if (manualSelectedHash && selectedSearchResult?.community !== null && selectedSearchResult?.community !== undefined) {
-      return `Highlighted on graph in ${COMMUNITY_LABELS[selectedSearchResult.community] || `Community ${selectedSearchResult.community}`}.`;
-    }
-
-    if (lassoMembers.length > 0) {
-      return `${capturedCount} captured, ${memberCount} found, ${connectedCount} connected. Review accounts, refine selection, or follow them.`;
-    }
-
-    if (viewMode === 'discover' && isCommunityModeEnabled) {
-      return 'Community mode is active. Click a node to isolate its community, or click empty space to restore the full graph.';
-    }
-
-    if (viewMode === 'discover') {
-      return 'Search for an account, click a node, or use the lasso to build a selection.';
-    }
-
-    return 'Use the selection tools below to inspect found and connected accounts.';
-  }, [capturedCount, connectedCount, isCommunityModeEnabled, lassoMembers.length, manualSelectedHash, memberCount, selectedSearchResult, selectionSummary, viewMode]);
-
-  const foundTabLabel = useMemo(() => {
-    switch (selectionContext) {
-      case 'community':
-        return 'Members';
-      case 'node':
-        return 'Matches';
-      case 'lasso':
-        return 'Selection';
-      default:
-        return 'Found';
-    }
-  }, [selectionContext]);
-
-  const connectedTabLabel = useMemo(() => {
-    switch (selectionContext) {
-      case 'community':
-        return 'Connected';
-      case 'node':
-        return 'Already connected';
-      case 'lasso':
-        return 'Connected';
-      default:
-        return 'Connected';
-    }
-  }, [selectionContext]);
-  const mobileSearchResults = useMemo(() => searchResults.slice(0, 3), [searchResults]);
-  const mobileLassoResults = useMemo(() => enrichedNodes.slice(0, 3), [enrichedNodes]);
-  const showMobileDiscoverTabs = isMobileViewport && viewMode === 'discover';
+  const hasSelection = (lassoMembers && lassoMembers.length > 0) || !!manualSelectedHash;
 
   return (
     <div 
-      className={`${quantico.className} ${inline ? 'relative w-full' : 'absolute top-28 md:top-16 left-2 md:left-6 w-[45%] md:w-[22rem] z-30'} bg-slate-900/95 backdrop-blur-sm rounded border border-slate-700/50 shadow-xl overflow-hidden transition-all duration-300`}
-      style={{ maxHeight: isExpanded ? (inline ? 'min(70vh, 32rem)' : '78vh') : '54px' }}
+      className="absolute top-28 md:top-16 left-2 md:left-6 w-[45%] md:w-80 bg-slate-900/95 backdrop-blur-sm rounded border border-slate-700/50 shadow-xl overflow-hidden transition-all duration-300 z-30"
+      style={{ maxHeight: isExpanded ? '75vh' : '44px' }}
     >
+      {/* Header */}
       <div 
-        className="px-4 py-3 border-b border-slate-700/50 flex items-center justify-between gap-3 hover:bg-slate-800/50"
+        className="px-4 py-3 border-b border-slate-700/50 cursor-pointer flex items-center justify-between"
         onClick={() => setIsExpanded(!isExpanded)}
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded border border-slate-700/60 bg-slate-800/70">
-            <Lasso className="w-3.5 h-3.5 text-slate-300" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[9px] uppercase tracking-wider text-slate-400">
-              Selection
-            </div>
-            <div className="mt-0.5 text-[10px] text-white truncate leading-relaxed">
-              {selectionBadgeLabel}
-            </div>
-          </div>
+        <div className="flex items-center gap-3">
+          <Lasso className="w-4 h-4 text-slate-400" />
+          <span className="text-[10px] text-slate-500 uppercase tracking-widest font-medium">
+            Lasso
+          </span>
+          {isLoading ? (
+            <Loader2 className="w-3 h-3 text-slate-400 animate-spin" />
+          ) : (
+            <span className="text-[11px] text-slate-400 tabular-nums">
+              {memberCount}
+            </span>
+          )}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {viewMode === 'discover' && !showMobileDiscoverTabs ? (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (isMobileViewport) {
-                    onToggleMobileBrushMode?.();
-                  } else {
-                    onToggleLassoMode?.();
-                  }
-                }}
-                className={`px-2 py-1.5 rounded border text-[10px] font-medium transition-colors ${
-                  isBrushModeEnabled
-                    ? 'bg-pink-600/20 border border-pink-500/30 text-pink-200 hover:bg-pink-600/30'
-                    : 'bg-slate-800/50 hover:bg-slate-800 border border-transparent text-slate-400'
-                }`}
-              >
-                {isMobileViewport ? (isBrushModeEnabled ? 'Brush on' : 'Brush off') : (isBrushModeEnabled ? 'Lasso on' : 'Lasso off')}
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleCommunityMode?.();
-                }}
-                className={`px-2 py-1.5 rounded border text-[10px] font-medium transition-colors ${
-                  isCommunityModeEnabled
-                    ? 'bg-amber-600/20 border border-amber-500/30 text-amber-200 hover:bg-amber-600/30'
-                    : 'bg-slate-800/50 hover:bg-slate-800 border border-transparent text-slate-400'
-                }`}
-              >
-                {isCommunityModeEnabled ? 'Community on' : 'Community off'}
-              </button>
-            </div>
-          ) : null}
+        <div className="flex items-center gap-2">
           {selectedAccounts.size > 0 && (
-            <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-300 tabular-nums">
-              {selectedAccounts.size}
+            <span className="text-[10px] text-emerald-400 tabular-nums">
+              {selectedAccounts.size} selected
             </span>
           )}
           {hasSelection && (
@@ -843,10 +627,10 @@ export function FloatingLassoSelectionPanel({
                 onClearSelection();
                 onClearManualSelection?.();
               }}
-              className="p-1 rounded hover:bg-slate-700 transition-colors"
+              className="p-1 hover:bg-slate-800 rounded transition-colors"
               title="Clear selection"
             >
-              <X className="w-4 h-4 text-slate-400" />
+              <X className="w-3.5 h-3.5 text-slate-500 hover:text-slate-300" />
             </button>
           )}
           {isExpanded ? (
@@ -859,239 +643,88 @@ export function FloatingLassoSelectionPanel({
 
       {isExpanded && (
         <>
-          {showMobileDiscoverTabs ? (
-            <div className="px-3 py-2 border-b border-slate-700/50 space-y-2">
-              <div className="grid grid-cols-3 gap-1">
+          {/* Tab Navigation */}
+          <div className="px-3 py-2 border-b border-slate-700/50 flex gap-1">
+            {/* Search tab - only in discover mode */}
+            {viewMode === 'discover' && (
+              <button
+                onClick={() => { setActiveTab('search'); setCurrentPage(0); }}
+                className={`flex-1 px-2 py-1.5 text-[10px] font-medium tracking-wide transition-all rounded relative ${
+                  activeTab === 'search' 
+                    ? 'text-white bg-slate-800' 
+                    : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/50'
+                }`}
+              >
+                <Search className="w-3 h-3 inline mr-1" />
+                Search
+                {activeTab === 'search' && (
+                  <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-6 h-0.5 bg-amber-500" />
+                )}
+              </button>
+            )}
+            <button
+              onClick={() => { setActiveTab('found'); setCurrentPage(0); onTabChange?.('found'); }}
+              className={`flex-1 px-2 py-1.5 text-[10px] font-medium tracking-wide transition-all rounded relative ${
+                activeTab === 'found' 
+                  ? 'text-white bg-slate-800' 
+                  : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/50'
+              }`}
+            >
+              <Clock className="w-3 h-3 inline mr-1" />
+              Found
+              <span className={`ml-1 tabular-nums ${activeTab === 'found' ? 'text-slate-400' : 'text-slate-600'}`}>
+                {memberCount}
+              </span>
+              {activeTab === 'found' && (
+                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-6 h-0.5 bg-blue-500" />
+              )}
+            </button>
+            <button
+              onClick={() => { setActiveTab('connected'); setCurrentPage(0); onTabChange?.('connected'); }}
+              className={`flex-1 px-2 py-1.5 text-[10px] font-medium tracking-wide transition-all rounded relative ${
+                activeTab === 'connected' 
+                  ? 'text-white bg-slate-800' 
+                  : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/50'
+              }`}
+            >
+              <CheckCircle className="w-3 h-3 inline mr-1" />
+              Connected
+              <span className={`ml-1 tabular-nums ${activeTab === 'connected' ? 'text-emerald-400' : 'text-slate-600'}`}>
+                {lassoStats?.completed || 0}
+              </span>
+              {activeTab === 'connected' && (
+                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-6 h-0.5 bg-emerald-500" />
+              )}
+            </button>
+          </div>
+
+          {/* Resume pending lasso follow after OAuth redirect */}
+          {pendingLassoFollow && (hasBluesky || hasMastodon) && (
+            <div className="mx-3 mt-2 mb-1 rounded-lg border border-amber-500/30 bg-amber-900/20 p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex-1 min-w-0">
+                  <p className="text-[10px] text-amber-300 font-medium truncate">
+                    Pending follow ({pendingLassoFollow.selectedCount} accounts)
+                  </p>
+                  <p className="text-[9px] text-amber-400/70 truncate">
+                    Resume your action after reconnecting
+                  </p>
+                </div>
                 <button
-                  type="button"
-                  onClick={() => setDiscoverInteractionTab('search')}
-                  className={`px-2 py-2 text-[10px] font-medium rounded transition-colors ${
-                    mobileDiscoverTab === 'search'
-                      ? 'bg-slate-800 text-white'
-                      : 'bg-slate-800/40 text-slate-400 hover:text-slate-200'
-                  }`}
+                  onClick={handleResumeLassoFollow}
+                  disabled={isFollowing}
+                  className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[10px] font-medium transition-all hover:from-amber-400 hover:to-orange-400 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Search
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDiscoverInteractionTab('lasso')}
-                  className={`px-2 py-2 text-[10px] font-medium rounded transition-colors ${
-                    mobileDiscoverTab === 'lasso'
-                      ? 'bg-pink-600/20 text-pink-100 border border-pink-500/30'
-                      : 'bg-slate-800/40 text-slate-400 hover:text-slate-200 border border-transparent'
-                  }`}
-                >
-                  Brush
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDiscoverInteractionTab('community')}
-                  className={`px-2 py-2 text-[10px] font-medium rounded transition-colors ${
-                    mobileDiscoverTab === 'community'
-                      ? 'bg-amber-600/20 text-amber-100 border border-amber-500/30'
-                      : 'bg-slate-800/40 text-slate-400 hover:text-slate-200 border border-transparent'
-                  }`}
-                >
-                  Community
+                  {isFollowing ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Zap className="w-3 h-3" />
+                  )}
+                  Resume
                 </button>
               </div>
-
-              {mobileDiscoverTab === 'search' ? (
-                <div className="space-y-2">
-                  <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search by username..."
-                      className="w-full pl-8 pr-3 py-2 bg-slate-800 border border-slate-700 rounded-md text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/30"
-                    />
-                    {isSearching ? (
-                      <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 animate-spin" />
-                    ) : null}
-                  </div>
-
-                  {searchError ? <div className="text-[10px] text-red-400">{searchError}</div> : null}
-
-                  <div className="rounded border border-slate-700/50 bg-slate-950/40">
-                    {mobileSearchResults.length > 0 ? (
-                      mobileSearchResults.map((result) => {
-                        const community = (result.community ?? 0) % 10;
-                        const color = communityColors[community] || '#888888';
-                        const isSelected = selectedSearchResult?.twitter_id === result.twitter_id;
-
-                        return (
-                          <button
-                            key={result.twitter_id}
-                            onClick={() => handleSelectSearchResult(result)}
-                            className={`flex w-full items-center gap-2 px-3 py-2 text-left border-b border-slate-800/60 last:border-b-0 ${
-                              isSelected ? 'bg-amber-900/20' : 'hover:bg-slate-800/40'
-                            }`}
-                          >
-                            <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate text-[11px] text-white">{result.display_label}</div>
-                              <div className="truncate text-[9px] text-slate-500">
-                                {COMMUNITY_LABELS[result.community ?? 0] || `Community ${result.community ?? 'n/a'}`}
-                              </div>
-                            </div>
-                            {isSelected ? <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" /> : null}
-                          </button>
-                        );
-                      })
-                    ) : (
-                      <div className="px-3 py-3 text-[10px] text-slate-500">
-                        {searchQuery.trim().length >= 2 ? 'No search results yet.' : 'Type at least 2 characters.'}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : null}
-
-              {mobileDiscoverTab === 'lasso' ? (
-                <div className="rounded border border-slate-700/50 bg-slate-950/40">
-                  {isLoading ? (
-                    <div className="px-3 py-3 text-[10px] text-slate-400 inline-flex items-center gap-2">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      Loading brush results...
-                    </div>
-                  ) : mobileLassoResults.length > 0 ? (
-                    mobileLassoResults.map((node, index) => {
-                      const community = (node.community ?? 0) % 10;
-                      const color = communityColors[community] || '#888888';
-
-                      return (
-                        <div
-                          key={`${node.twitter_id}-${index}`}
-                          className="flex items-center gap-2 px-3 py-2 border-b border-slate-800/60 last:border-b-0"
-                        >
-                          <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-[11px] text-white">
-                              {node.graph_label || node.label || `Node ${node.twitter_id.slice(0, 8)}...`}
-                            </div>
-                            <div className="truncate text-[9px] text-slate-500">
-                              {COMMUNITY_LABELS[community] || `Community ${community}`}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <div className="px-3 py-3 text-[10px] text-slate-500">
-                      Activate brush mode, then drag your finger on the graph to collect matching accounts here.
-                    </div>
-                  )}
-                </div>
-              ) : null}
-
-              {mobileDiscoverTab === 'community' ? (
-                <div className="rounded border border-slate-700/50 bg-slate-950/40 px-3 py-3 text-[10px] text-slate-300">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-400">Mode</span>
-                    <span className="text-amber-200">{isCommunityModeEnabled ? 'Active' : 'Inactive'}</span>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between gap-3">
-                    <span className="text-slate-400">Selection</span>
-                    <span className="truncate text-white">{contextCardTitle}</span>
-                  </div>
-                  <div className="mt-2 text-slate-500 leading-relaxed">
-                    Tap a node to isolate its community. Tap empty space or clear selection to restore the full graph.
-                  </div>
-                </div>
-              ) : null}
             </div>
-          ) : null}
-
-          <div className="px-4 py-3 border-b border-slate-700/50">
-            <div className="flex flex-wrap items-center gap-2">
-              {viewMode === 'discover' && !hasSelection && !isBrushModeEnabled ? (
-                <button
-                  type="button"
-                  onClick={() => onShowLassoHelp?.()}
-                  className="px-3 py-2 rounded bg-slate-800/50 hover:bg-slate-800 border border-transparent text-[10px] text-slate-300 transition-colors"
-                >
-                  {isMobileViewport ? 'Show brush help' : 'Show lasso help'}
-                </button>
-              ) : null}
-
-              {hasSelection ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClearSelection();
-                    onClearManualSelection?.();
-                  }}
-                  className="px-3 py-2 rounded bg-slate-800/50 hover:bg-slate-800 border border-transparent text-[10px] text-slate-300 transition-colors"
-                >
-                  Clear selection
-                </button>
-              ) : null}
-
-              {viewMode === 'discover' && selectionSummary?.sourceLabel === 'Community selection' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClearSelection();
-                    onClearManualSelection?.();
-                  }}
-                  className="px-3 py-2 rounded bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/30 text-[10px] text-amber-200 transition-colors"
-                >
-                  Show full graph
-                </button>
-              ) : null}
-            </div>
-          </div>
-
-          {!showMobileDiscoverTabs ? (
-          <>
-          <div className="px-4 py-3 border-b border-slate-700/50">
-            <div className="flex gap-1.5">
-              {viewMode === 'discover' && (
-                <button
-                  onClick={() => { setActiveTab('search'); setCurrentPage(0); }}
-                  className={`flex-1 px-2 py-2 text-[10px] rounded transition-colors ${
-                    activeTab === 'search'
-                      ? 'bg-amber-600/20 border border-amber-500/30 text-white'
-                      : 'bg-slate-800/50 hover:bg-slate-800 border border-transparent text-slate-400'
-                  }`}
-                >
-                  <Search className="w-3 h-3 inline mr-1" />
-                  Search
-                </button>
-              )}
-              <button
-                onClick={() => { setActiveTab('found'); setCurrentPage(0); onTabChange?.('found'); }}
-                className={`flex-1 px-2 py-2 text-[10px] rounded transition-colors ${
-                  activeTab === 'found'
-                    ? 'bg-blue-600/20 border border-blue-500/30 text-white'
-                    : 'bg-slate-800/50 hover:bg-slate-800 border border-transparent text-slate-400'
-                }`}
-              >
-                <Clock className="w-3 h-3 inline mr-1" />
-                {foundTabLabel}
-                <span className={`ml-1 tabular-nums ${activeTab === 'found' ? 'text-white' : 'text-slate-400'}`}>
-                  {memberCount}
-                </span>
-              </button>
-              <button
-                onClick={() => { setActiveTab('connected'); setCurrentPage(0); onTabChange?.('connected'); }}
-                className={`flex-1 px-2 py-2 text-[10px] rounded transition-colors ${
-                  activeTab === 'connected'
-                    ? 'bg-emerald-600/20 border border-emerald-500/30 text-white'
-                    : 'bg-slate-800/50 hover:bg-slate-800 border border-transparent text-slate-400'
-                }`}
-              >
-                <CheckCircle className="w-3 h-3 inline mr-1" />
-                {connectedTabLabel}
-                <span className={`ml-1 tabular-nums ${activeTab === 'connected' ? 'text-white' : 'text-slate-400'}`}>
-                  {connectedCount}
-                </span>
-              </button>
-            </div>
-          </div>
+          )}
 
           {/* SEARCH TAB CONTENT */}
           {activeTab === 'search' && viewMode === 'discover' && (
@@ -1102,11 +735,7 @@ export function FloatingLassoSelectionPanel({
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => {
-                    const nextQuery = e.target.value;
-                    setSearchQuery(nextQuery);
-                    onSearchInputChange?.(nextQuery);
-                  }}
+                  onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search by username..."
                   className="w-full pl-8 pr-3 py-2 bg-slate-800 border border-slate-700 rounded-md text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/30"
                 />
@@ -1211,7 +840,7 @@ export function FloatingLassoSelectionPanel({
             >
               <Lasso className="w-8 h-8 text-slate-600 mx-auto mb-3 group-hover:text-amber-400" />
               <p className="text-[11px] text-slate-400 mb-1">
-                Use the lasso tool to capture accounts
+                Use the lasso tool to select accounts
               </p>
               <p className="text-[9px] text-slate-500">
                 Draw a selection around nodes on the graph to discover and follow accounts
@@ -1224,7 +853,7 @@ export function FloatingLassoSelectionPanel({
 
           {/* Action Buttons - only show when there's a selection */}
           {hasSelection && (
-            <div className="px-4 py-3 border-b border-slate-700/50 flex gap-2">
+            <div className="px-3 py-2 border-b border-slate-700/50 flex gap-2">
             <button
               onClick={() => {
                 if (!isLoggedIn) {
@@ -1234,7 +863,7 @@ export function FloatingLassoSelectionPanel({
                 handleFollow(false);
               }}
               disabled={selectedAccounts.size === 0 || isFollowing || isLoading}
-              className="flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 disabled:opacity-50 disabled:cursor-not-allowed text-[10px] font-medium text-blue-200 transition-colors"
+              className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-[10px] font-medium text-white transition-all"
             >
               {isFollowing ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -1252,7 +881,7 @@ export function FloatingLassoSelectionPanel({
                 handleFollow(true);
               }}
               disabled={memberCount === 0 || isFollowing || isLoading}
-              className="flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/30 disabled:opacity-50 disabled:cursor-not-allowed text-[10px] font-medium text-purple-200 transition-colors"
+              className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded bg-gradient-to-l from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-[10px] font-medium text-white transition-all"
             >
               {isFollowing ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -1266,16 +895,16 @@ export function FloatingLassoSelectionPanel({
 
           {/* Select All / Deselect All - only show when there's a selection */}
           {hasSelection && memberCount > 0 && (
-            <div className="px-4 py-2 border-b border-slate-700/50 flex justify-between items-center">
+            <div className="px-3 py-1.5 border-b border-slate-700/50 flex justify-between items-center">
               <button
                 onClick={selectAll}
-                className="text-[10px] text-slate-400 hover:text-white transition-colors"
+                className="text-[9px] text-slate-500 hover:text-slate-300 transition-colors"
               >
                 Select all
               </button>
               <button
                 onClick={deselectAll}
-                className="text-[10px] text-slate-400 hover:text-white transition-colors"
+                className="text-[9px] text-slate-500 hover:text-slate-300 transition-colors"
               >
                 Deselect all
               </button>
@@ -1303,7 +932,7 @@ export function FloatingLassoSelectionPanel({
             {!isLoading && paginatedNodes.length === 0 && (
               <div className="px-3 py-4 text-center">
                 <span className="text-[10px] text-slate-500">
-                  No accounts found from the current selection
+                  No member accounts found in selection
                 </span>
               </div>
             )}
@@ -1423,7 +1052,7 @@ export function FloatingLassoSelectionPanel({
                 <div className="flex items-center gap-1.5">
                   <Users className="w-3 h-3 text-slate-500" />
                   <span className="text-[9px] text-slate-500">
-                    {capturedCount} captured · {memberCount} found
+                    {memberCount} accounts
                   </span>
                 </div>
                 {!isLoggedIn && (
@@ -1531,7 +1160,7 @@ export function FloatingLassoSelectionPanel({
                   <div className="flex items-center gap-1.5">
                     <CheckCircle className="w-3 h-3 text-emerald-500" />
                     <span className="text-[9px] text-slate-500">
-                      {connectedCount} connected
+                      {lassoStats?.completed || 0} connected
                     </span>
                   </div>
                   {lassoStats && lassoStats.failed > 0 && (
@@ -1543,8 +1172,6 @@ export function FloatingLassoSelectionPanel({
               </div>
             </>
           )}
-          </>
-          ) : null}
         </>
       )}
     </div>

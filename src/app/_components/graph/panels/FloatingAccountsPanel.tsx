@@ -80,11 +80,16 @@ export function FloatingAccountsPanel({
   
   const COOKIE_NAME = 'hqx_selected_accounts';
   const COOKIE_EXPIRY_DAYS = 1; // 1 day expiry
+
+  // Pending follow cookie (for resuming after OAuth reauth)
+  const PENDING_SEND_FOLLOW_COOKIE = 'pending_send_follow';
+  const PENDING_SEND_FOLLOW_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
   
   // Collapsed state - always expanded by default
   const [isExpanded, setIsExpanded] = useState(true);
   const [selectedAccounts, setSelectedAccounts] = useState<Set<string>>(new Set());
   const [isSelectionLoaded, setIsSelectionLoaded] = useState(false);
+  const [pendingSendFollow, setPendingSendFollow] = useState<{ selectedAccounts: string[]; timestamp: number } | null>(null);
   const [filter, setFilter] = useState<FilterType>('pending');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(0);
@@ -130,6 +135,23 @@ export function FloatingAccountsPanel({
       }
     }
     setIsSelectionLoaded(true);
+  }, [getCookie, deleteCookie]);
+
+  // Read pending send follow cookie on mount (after OAuth redirect)
+  useEffect(() => {
+    const cookieValue = getCookie(PENDING_SEND_FOLLOW_COOKIE);
+    if (cookieValue) {
+      try {
+        const parsed = JSON.parse(cookieValue) as { selectedAccounts: string[]; timestamp: number };
+        if (Date.now() - parsed.timestamp < PENDING_SEND_FOLLOW_MAX_AGE_MS) {
+          setPendingSendFollow(parsed);
+        } else {
+          deleteCookie(PENDING_SEND_FOLLOW_COOKIE);
+        }
+      } catch (e) {
+        deleteCookie(PENDING_SEND_FOLLOW_COOKIE);
+      }
+    }
   }, [getCookie, deleteCookie]);
   
   // Save selection to cookie before OAuth redirect
@@ -316,6 +338,19 @@ export function FloatingAccountsPanel({
     // Also clear the cookie
     deleteCookie(COOKIE_NAME);
   };
+
+  // Resume a pending send_follow after OAuth re-authentication
+  const handleResumeSendFollow = useCallback(() => {
+    if (!pendingSendFollow || pendingSendFollow.selectedAccounts.length === 0) return;
+
+    // Restore selection and trigger migration
+    setSelectedAccounts(new Set(pendingSendFollow.selectedAccounts));
+    onStartMigration(pendingSendFollow.selectedAccounts);
+    
+    // Clean up pending state
+    setPendingSendFollow(null);
+    deleteCookie(PENDING_SEND_FOLLOW_COOKIE);
+  }, [pendingSendFollow, onStartMigration, deleteCookie]);
 
   const handleIgnoreSelected = async () => {
     const accountsToIgnore = Array.from(selectedAccounts);
@@ -530,6 +565,43 @@ export function FloatingAccountsPanel({
               </button>
             ))}
           </div>
+
+          {/* Resume pending follow after OAuth redirect */}
+          {pendingSendFollow && (hasBluesky || hasMastodon) && (
+            <div className="px-3 py-2 border-b border-slate-700/50">
+              <div className="rounded-lg border border-amber-500/30 bg-amber-900/20 p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[10px] text-amber-300 font-medium truncate">
+                      Pending follow ({pendingSendFollow.selectedAccounts.length} accounts)
+                    </p>
+                    <p className="text-[9px] text-amber-400/70 truncate">
+                      Resume your action after reconnecting
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={handleResumeSendFollow}
+                      className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[10px] font-medium transition-all hover:from-amber-400 hover:to-orange-400"
+                    >
+                      <Zap className="w-3 h-3" />
+                      Resume
+                    </button>
+                    <button
+                      onClick={() => {
+                        setPendingSendFollow(null);
+                        deleteCookie(PENDING_SEND_FOLLOW_COOKIE);
+                      }}
+                      className="p-1.5 rounded-md hover:bg-amber-500/20 text-amber-400/70 hover:text-amber-300 transition-colors"
+                      title="Dismiss"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Reconnect Button - Show upload button if no pending and not onboarded, show reconnect if pending > 0, hide otherwise */}
           <div className="px-3 py-2 border-b border-slate-700/50">

@@ -23,6 +23,7 @@ interface ReconnectLoginModalProps {
   mode?: 'default' | 'addPlatform'
   userId?: string // For account linking
   errorCode?: string // Specific error code (e.g., 'MastodonRateLimit')
+  defaultBlueskyHandle?: string | null
 }
 
 export function ReconnectLoginModal({
@@ -37,6 +38,7 @@ export function ReconnectLoginModal({
   mode = 'default',
   userId,
   errorCode,
+  defaultBlueskyHandle,
 }: ReconnectLoginModalProps) {
   const { isDark } = useTheme()
   const t = useTranslations('loginModal')
@@ -158,6 +160,7 @@ export function ReconnectLoginModal({
             isRefreshToken={invalidProviders.length > 0}
             userId={userId}
             invalidProviders={invalidProviders}
+            defaultBlueskyHandle={defaultBlueskyHandle}
           />
         )}
 
