@@ -14,7 +14,8 @@
     "lint": "next lint",
     "lint:all": "eslint . --ext .js,.jsx,.ts,.tsx --no-error-on-unmatched-pattern",
     "lint:watch": "chokidar \"**/*.{js,jsx,ts,tsx}\" -i \"**/{node_modules,.next,dist,build,coverage}/**\" -c \"eslint . --ext .js,.jsx,.ts,.tsx --no-error-on-unmatched-pattern\"",
-    "lint:fix": "eslint . --ext .js,.jsx,.ts,.tsx --fix --no-error-on-unmatched-pattern"
+    "lint:fix": "eslint . --ext .js,.jsx,.ts,.tsx --fix --no-error-on-unmatched-pattern",
+    "backfill:redis": "node src/scripts/backfill-redis-social-mappings.js"
   },
   "dependencies": {
     "@atproto/api": "^0.19.1",
