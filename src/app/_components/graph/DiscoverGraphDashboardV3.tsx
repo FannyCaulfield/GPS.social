@@ -11,7 +11,7 @@ import { FloatingLassoSelectionPanelLight } from './panels/FloatingLassoSelectio
 import { useCommunityColors } from '@/hooks/useCommunityColors';
 import { GraphNode } from '@/lib/types/graph';
 import { clearGraphUiState } from '@/lib/utils/graphCookies';
-import { coordHash } from '@/hooks/useFollowersCoordinates';
+// import { coordHash } from '@/hooks/useFollowersCoordinates';
 
 const ReconnectGraphVisualization = dynamic(
   () => import('./ReconnectGraphVisualization').then(mod => mod.ReconnectGraphVisualization),
@@ -188,14 +188,14 @@ export function DiscoverGraphDashboard({ onLoginClick }: DiscoverGraphDashboardP
     };
   }, []);
 
-  const handleNodeSelect = useCallback((node: GraphNode | null) => {
-    setSelectedNode(node);
-    if (node && node.nodeType === 'member') {
-      setManualSelectedHash(coordHash(node.x, node.y));
-    } else if (!node) {
-      setManualSelectedHash(null);
-    }
-  }, []);
+  // const handleNodeSelect = useCallback((node: GraphNode | null) => {
+  //   setSelectedNode(node);
+  //   if (node && node.nodeType === 'member') {
+  //     setManualSelectedHash(coordHash(node.x, node.y));
+  //   } else if (!node) {
+  //     setManualSelectedHash(null);
+  //   }
+  // }, []);
 
   const handleMosaicNodesReady = useCallback((nodes: GraphNode[]) => {
     setLoadingMessage(t('initializingGraph'));
@@ -307,7 +307,7 @@ export function DiscoverGraphDashboard({ onLoginClick }: DiscoverGraphDashboardP
             isFollowersView={false}
             viewMode="discover"
             userNode={null}
-            onNodeSelect={handleNodeSelect}
+            // onNodeSelect={handleNodeSelect}
             onMosaicNodesReady={handleMosaicNodesReady}
             onGraphReady={handleGraphReady}
             communityColors={communityColorsHook.colors}
