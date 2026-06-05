@@ -10,7 +10,7 @@ import { logError } from '../log_utils'
  * DEPRECATED: UserRepository is being refactored to use separate repositories
  * This class now delegates to:
  * - pgUserRepository (next-auth.users)
- * - pgConsentRepository (newsletter_consents)
+ * - pgConsentRepository (consent.newsletter_consents)
  * - pgShareEventsRepository (share_events)
  * - pgLanguagePrefRepository (language_pref)
  * - pgNewsletterListingRepository (newsletter_listing)

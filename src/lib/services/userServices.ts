@@ -263,7 +263,7 @@ export class UserService {
 
   /**
    * Active le support personnalisé pour une plateforme spécifique
-   * - Insère le consent dans newsletter_consents
+   * - Insère le consent dans consent.newsletter_consents
    * - Crée une tâche test-dm via Redis (avec déduplication)
    * 
    * @param userId Identifiant de l'utilisateur
@@ -280,7 +280,7 @@ export class UserService {
     try {
       const consentType = `${platform}_dm`;
       
-      // 1. Insérer le consent dans newsletter_consents (source unique de vérité)
+      // 1. Insérer le consent dans consent.newsletter_consents (source unique de vérité)
       await this.repository.insertNewsletterConsent(userId, consentType, true, metadata);
 
       // 2. Créer tâche test-dm via Redis (avec déduplication)
