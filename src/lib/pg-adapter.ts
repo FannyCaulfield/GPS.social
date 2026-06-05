@@ -6,7 +6,6 @@ import type {
   VerificationToken
 } from "next-auth/adapters"
 import type { Profile } from "next-auth"
-import { encrypt, decrypt } from './encryption'
 import { auth } from '@/app/auth'
 import logger from '@/lib/log_utils'
 import { pgUserRepository } from './repositories/auth/pg-user-repository'
@@ -383,12 +382,12 @@ export async function linkAccount(account: AdapterAccount): Promise<void> {
     type: account.type,
     provider: account.provider,
     provider_account_id: account.providerAccountId,
-    refresh_token: account.refresh_token ? encrypt(account.refresh_token) : null,
-    access_token: account.access_token ? encrypt(account.access_token) : null,
+    refresh_token: account.refresh_token,
+    access_token: account.access_token,
     expires_at,
     token_type: account.token_type,
     scope: account.scope,
-    id_token: account.id_token ? encrypt(account.id_token) : null,
+    id_token: account.id_token,
     session_state: account.session_state == null ? null : String(account.session_state),
   })
 
