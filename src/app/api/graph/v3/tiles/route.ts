@@ -134,7 +134,7 @@ export async function GET(request: NextRequest) {
         AND degree >= ${degreeFloor}`;
     const sql = `
       SELECT label, x, y, community, degree, tier, node_type
-      FROM postgres_db.public.graph_nodes_${GRAPH_VERSION}
+      FROM postgres_db.graph.graph_nodes_${GRAPH_VERSION}
       WHERE community != 8
         ${degreeFilterSql}
         AND x BETWEEN ${minX} AND ${maxX}

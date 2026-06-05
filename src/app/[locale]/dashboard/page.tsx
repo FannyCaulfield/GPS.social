@@ -12,7 +12,6 @@ import DashboardLoginButtons from '@/app/_components/logins/DashboardLoginButton
 import { useDashboardState } from '@/hooks/useDashboardState';
 import NewsletterSection from '@/app/_components/sections/dashboard/NewsletterSection';
 import NewsLetterFirstSeen from '@/app/_components/modales/NewsLetterFirstSeen';
-import { TestCModale } from '@/app/_components/modales/TestCModale';
 import OnboardingSection from '@/app/_components/sections/dashboard/OnboardingSection';
 import TutorialSection from '@/app/_components/sections/dashboard/TutorialSection';
 import { useTheme } from '@/hooks/useTheme';
@@ -443,8 +442,6 @@ export default function DashboardPage() {
                 )}
 
                 {/* Test modal for ModalShell validation */}
-                <TestCModale isOpen={isTestModalOpen} onClose={() => setIsTestModalOpen(false)} />
-                <TestCModale isOpen={isTestModalStrictOpen} onClose={() => setIsTestModalStrictOpen(false)} strict />
               </div>
             </div>
           </div>

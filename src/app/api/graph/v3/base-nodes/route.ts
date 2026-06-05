@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
         SELECT MIN(degree) AS detail_degree_ceiling
         FROM (
           SELECT degree
-          FROM postgres_db.public.graph_nodes_${GRAPH_VERSION}
+          FROM postgres_db.graph.graph_nodes_${GRAPH_VERSION}
           WHERE community != 8
           ORDER BY degree DESC
           LIMIT ${limit}
@@ -60,8 +60,8 @@ export async function GET(request: NextRequest) {
         SELECT g.label, g.x, g.y, g.community, g.degree, g.tier, g.node_type,
                c.detail_degree_ceiling AS detail_degree_ceiling,
                0 AS priority
-        FROM postgres_db.public.graph_nodes_${GRAPH_VERSION} g
-        INNER JOIN postgres_db.public.users_with_name_consent u ON g.id = u.twitter_id
+        FROM postgres_db.graph.graph_nodes_${GRAPH_VERSION} g
+        INNER JOIN postgres_db.consent.users_with_name_consent u ON g.id = u.twitter_id
         CROSS JOIN degree_ceiling_all c
         WHERE g.community != 8
       ),
@@ -71,11 +71,11 @@ export async function GET(request: NextRequest) {
         SELECT g.label, g.x, g.y, g.community, g.degree, g.tier, g.node_type,
                c.detail_degree_ceiling AS detail_degree_ceiling,
                1 AS priority
-        FROM postgres_db.public.graph_nodes_${GRAPH_VERSION} g
+        FROM postgres_db.graph.graph_nodes_${GRAPH_VERSION} g
         CROSS JOIN degree_ceiling_all c
         WHERE g.community != 8
           AND NOT EXISTS (
-            SELECT 1 FROM postgres_db.public.users_with_name_consent u WHERE u.twitter_id = g.id
+            SELECT 1 FROM postgres_db.consent.users_with_name_consent u WHERE u.twitter_id = g.id
           )
       )
       SELECT label, x, y, community, degree, tier, node_type, detail_degree_ceiling

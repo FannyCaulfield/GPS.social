@@ -89,9 +89,9 @@ async function authBaseNodesHandler(
         SELECT g.label, g.x, g.y, g.community, g.degree, g.tier, g.node_type,
                pa.raw_description AS description,
                0 as priority
-        FROM postgres_db.public.graph_nodes_${GRAPH_VERSION} g
-        INNER JOIN postgres_db.public.users_with_name_consent u ON g.id = u.twitter_id
-        LEFT JOIN postgres_db.public.public_accounts pa
+        FROM postgres_db.graph.graph_nodes_${GRAPH_VERSION} g
+        INNER JOIN postgres_db.consent.users_with_name_consent u ON g.id = u.twitter_id
+        LEFT JOIN postgres_db.consent.public_accounts pa
           ON pa.twitter_id = u.twitter_id AND u.is_public_account = true
         WHERE g.community != 8
       ),
@@ -99,18 +99,18 @@ async function authBaseNodesHandler(
         SELECT g.label, g.x, g.y, g.community, g.degree, g.tier, g.node_type,
                NULL AS description,
                1 as priority
-        FROM postgres_db.public.graph_nodes_${GRAPH_VERSION} g
+        FROM postgres_db.graph.graph_nodes_${GRAPH_VERSION} g
         WHERE ${twitterId ? `g.id = ${twitterIdSql}` : 'FALSE'}
           AND g.community != 8
           AND NOT EXISTS (
-            SELECT 1 FROM postgres_db.public.users_with_name_consent u WHERE u.twitter_id = g.id
+            SELECT 1 FROM postgres_db.consent.users_with_name_consent u WHERE u.twitter_id = g.id
           )
       ),
       followings_nodes AS (
         SELECT g.label, g.x, g.y, g.community, g.degree, g.tier, g.node_type,
                NULL AS description,
                1 as priority
-        FROM postgres_db.public.graph_nodes_${GRAPH_VERSION} g
+        FROM postgres_db.graph.graph_nodes_${GRAPH_VERSION} g
         ${hasOnboarded
           ? `INNER JOIN postgres_db.network.sources_targets st
                ON st.node_id = g.id
@@ -118,7 +118,7 @@ async function authBaseNodesHandler(
           : (twitterId
             ? `INNER JOIN (
                  SELECT DISTINCT CAST(twitter_pa.platform_account_id AS BIGINT) AS twitter_id
-                 FROM postgres_db.public.sources_followers sf
+                 FROM postgres_db.network.sources_followers sf
                  INNER JOIN postgres_db.identity.identities i
                    ON i.app_user_id = sf.source_id
                  INNER JOIN postgres_db.identity.platform_accounts twitter_pa
@@ -133,14 +133,14 @@ async function authBaseNodesHandler(
         WHERE g.community != 8
           AND ${twitterId ? `g.id != ${twitterIdSql}` : 'TRUE'}
           AND NOT EXISTS (
-            SELECT 1 FROM postgres_db.public.users_with_name_consent u WHERE u.twitter_id = g.id
+            SELECT 1 FROM postgres_db.consent.users_with_name_consent u WHERE u.twitter_id = g.id
           )
       ),
       effective_followers_nodes AS (
         SELECT g.label, g.x, g.y, g.community, g.degree, g.tier, g.node_type,
                NULL AS description,
                1 as priority
-        FROM postgres_db.public.graph_nodes_${GRAPH_VERSION} g
+        FROM postgres_db.graph.graph_nodes_${GRAPH_VERSION} g
         ${twitterId
           ? `INNER JOIN postgres_db."next-auth".social_accounts sa
                ON sa.provider = 'twitter'
@@ -155,7 +155,7 @@ async function authBaseNodesHandler(
         WHERE g.community != 8
           AND ${twitterId ? `g.id != ${twitterIdSql}` : 'TRUE'}
           AND NOT EXISTS (
-            SELECT 1 FROM postgres_db.public.users_with_name_consent u2 WHERE u2.twitter_id = g.id
+            SELECT 1 FROM postgres_db.consent.users_with_name_consent u2 WHERE u2.twitter_id = g.id
           )
       ),
       network_nodes AS (
@@ -167,10 +167,10 @@ async function authBaseNodesHandler(
         SELECT g.label, g.x, g.y, g.community, g.degree, g.tier, g.node_type,
                NULL AS description,
                2 as priority
-        FROM postgres_db.public.graph_nodes_${GRAPH_VERSION} g
+        FROM postgres_db.graph.graph_nodes_${GRAPH_VERSION} g
         WHERE g.community != 8
           AND NOT EXISTS (
-            SELECT 1 FROM postgres_db.public.users_with_name_consent u WHERE u.twitter_id = g.id
+            SELECT 1 FROM postgres_db.consent.users_with_name_consent u WHERE u.twitter_id = g.id
           )
           AND ${twitterId ? `g.id != ${twitterIdSql}` : 'TRUE'}
       ),
