@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { auth } from '@/app/auth'
 import { pgGraphNodesRepository } from '@/lib/repositories/graph/pg-graph-nodes-repository'
 import logger from '@/lib/log_utils'
 
@@ -14,6 +15,16 @@ function coordHash(x: number, y: number): string {
 
 export async function GET(request: NextRequest) {
   try {
+    // Search exposes twitter -> bluesky/mastodon handle linkage, so it is
+    // restricted to authenticated users only.
+    const session = await auth()
+    if (!session?.user?.id) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: 401 }
+      )
+    }
+
     const { searchParams } = new URL(request.url)
     const query = searchParams.get('q')
     const multiple = searchParams.get('multiple') === 'true'
