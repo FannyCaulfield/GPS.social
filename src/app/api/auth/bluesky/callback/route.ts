@@ -7,6 +7,7 @@ import { pgAccountRepository } from "@/lib/repositories/auth/pg-account-reposito
 import { pgSocialAccountRepository } from "@/lib/repositories/auth/pg-social-account-repository"
 import { BlueskyService } from "@/lib/services/blueskyServices"
 import { withPublicValidation } from "@/lib/validation/middleware"
+import { signCredentialsPayload } from "@/lib/auth/credentials-signature"
 import { z } from "zod"
 
 export const runtime = 'nodejs'
@@ -326,8 +327,12 @@ async function callbackHandler(request: NextRequest) {
   if (!userPayload) {
     return NextResponse.json({ error: 'Missing user payload after OAuth callback' }, { status: 500 });
   }
+  // Sign the payload server-side so the `bluesky` credentials provider's authorize()
+  // can prove this sign-in originated from the verified OAuth callback (H1).
+  const credentialsSignature = signCredentialsPayload('bluesky', userPayload.id);
   return await signIn("bluesky", {
     ...userPayload,
+    ...credentialsSignature,
     redirectTo: request.nextUrl.origin,
   });
 }

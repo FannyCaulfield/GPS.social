@@ -4,6 +4,7 @@ import { authConfig } from "./auth.config"
 import type { TwitterData, MastodonProfile, BlueskyProfile } from "@/lib/pg-adapter"
 import logger from '@/lib/log_utils'
 import { pgMastodonInstanceRepository } from '@/lib/repositories/auth/pg-mastodon-instance-repository'
+import { assertSafeMastodonHost, MastodonHostError } from '@/lib/validation/mastodon-host'
 
 export type { TwitterData as TwitterProfile } from "@/lib/pg-adapter"
 export type { MastodonProfile }
@@ -33,8 +34,19 @@ export class MastodonAppError extends Error {
 
 async function createMastodonApp(instance: string): Promise<MastodonAppCreds>{
   logger.logInfo('Auth', 'createMastodonApp', `Vérification de l'instance ${instance}`, undefined, { instance });
-  
-  const lcInstance = instance.toLowerCase()
+
+  // SSRF protection: validate the bare hostname and reject hosts resolving to
+  // private/loopback/link-local/reserved IP ranges before any fetch (M1).
+  let lcInstance: string
+  try {
+    lcInstance = await assertSafeMastodonHost(instance)
+  } catch (hostError) {
+    if (hostError instanceof MastodonHostError) {
+      throw new MastodonAppError('INSTANCE_INVALID', String(instance), hostError.message)
+    }
+    throw hostError
+  }
+
   const existing = await pgMastodonInstanceRepository.getInstance(lcInstance)
   let cachedAppData: MastodonAppCreds | null = existing 
     ? { instance: existing.instance, client_id: existing.client_id, client_secret: existing.client_secret }

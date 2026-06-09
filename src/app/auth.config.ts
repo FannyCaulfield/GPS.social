@@ -14,6 +14,7 @@ import type { JWT } from "next-auth/jwt"
 import { queryJobs } from '@/lib/database'
 import { pgSocialAccountRepository } from '@/lib/repositories/auth/pg-social-account-repository'
 import { hydrateLegacyUserFromSocialAccounts, mapDbSocialAccount, mapSocialAccountToSessionSocialAccount } from '@/lib/types/social-account'
+import { verifyCredentialsSignature } from '@/lib/auth/credentials-signature'
 
 import { auth } from "./auth"
 
@@ -417,10 +418,26 @@ export const authConfig = {
           logger.logError('Auth', 'bluesky.authorize', 'Missing credentials');
           return null;
         }
-        
+
+        // Never trust raw client input: require a valid, unexpired server-issued
+        // HMAC signature produced by the Bluesky OAuth callback route. This closes
+        // the account-takeover hole where the credentials endpoint is reachable
+        // directly over HTTP (see SECURITY_ASSESSMENT.md H1).
+        if (!verifyCredentialsSignature({
+          provider: 'bluesky',
+          userId: credentials.id,
+          auth_exp: credentials.auth_exp,
+          auth_signature: credentials.auth_signature,
+        })) {
+          logger.logError('Auth', 'bluesky.authorize', 'Invalid or missing credentials signature');
+          return null;
+        }
+
         try {
-          // The user object should already be properly formatted from the API
-          return credentials as unknown as CustomAdapterUser;
+          // Strip the transport-only signature fields before returning the user so
+          // they never leak into the JWT/session.
+          const { auth_exp, auth_signature, ...user } = credentials;
+          return user as unknown as CustomAdapterUser;
         } catch (error) {
           const err = error instanceof Error ? error.message : String(error);
           logger.logError('Auth', 'bluesky.authorize', err);
@@ -440,8 +457,20 @@ export const authConfig = {
           return null;
         }
 
+        // Require a valid, unexpired server-issued HMAC signature (see H1).
+        if (!verifyCredentialsSignature({
+          provider: 'fediverse',
+          userId: credentials.id,
+          auth_exp: credentials.auth_exp,
+          auth_signature: credentials.auth_signature,
+        })) {
+          logger.logError('Auth', 'fediverse.authorize', 'Invalid or missing credentials signature');
+          return null;
+        }
+
         try {
-          return credentials as unknown as CustomAdapterUser;
+          const { auth_exp, auth_signature, ...user } = credentials;
+          return user as unknown as CustomAdapterUser;
         } catch (error) {
           const err = error instanceof Error ? error.message : String(error);
           logger.logError('Auth', 'fediverse.authorize', err);

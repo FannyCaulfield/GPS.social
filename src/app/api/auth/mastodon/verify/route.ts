@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import logger from '@/lib/log_utils';
 import { pgMastodonInstanceRepository } from '@/lib/repositories/auth/pg-mastodon-instance-repository';
+import { assertSafeMastodonHost, MastodonHostError } from '@/lib/validation/mastodon-host';
+import { checkRateLimit, rateLimitResponse, RATE_LIMIT_CONFIGS } from '@/lib/validation/rate-limit';
+
+function getClientIp(request: NextRequest): string {
+  const forwarded = request.headers.get('x-forwarded-for');
+  if (forwarded) return forwarded.split(',')[0].trim();
+  return request.headers.get('x-real-ip') || 'unknown';
+}
 
 /**
  * API to verify a Mastodon instance before initiating OAuth flow
@@ -8,6 +16,14 @@ import { pgMastodonInstanceRepository } from '@/lib/repositories/auth/pg-mastodo
  */
 export async function POST(request: NextRequest) {
   try {
+    // Rate limit by IP: this route triggers a server-side fetch to a user-supplied
+    // host, so it must not be usable as an unmetered scanning proxy (M1).
+    const endpoint = '/api/auth/mastodon';
+    const rateLimitResult = checkRateLimit(endpoint, getClientIp(request));
+    if (!rateLimitResult.allowed) {
+      return rateLimitResponse(rateLimitResult, RATE_LIMIT_CONFIGS[endpoint]);
+    }
+
     const { instance } = await request.json();
     
     if (!instance || typeof instance !== 'string') {
@@ -16,8 +32,22 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    
-    const lcInstance = instance.toLowerCase().trim();
+
+    // SSRF protection: validate the bare hostname and reject hosts that resolve to
+    // private/loopback/link-local/reserved IP ranges before issuing any fetch (M1).
+    let lcInstance: string;
+    try {
+      lcInstance = await assertSafeMastodonHost(instance);
+    } catch (hostError) {
+      if (hostError instanceof MastodonHostError) {
+        logger.logWarning('Auth', 'verifyMastodonInstance', `Rejected unsafe instance host: ${hostError.message}`, undefined, { instance });
+        return NextResponse.json(
+          { valid: false, error: 'INSTANCE_INVALID', message: `L'instance fournie n'est pas valide.` },
+          { status: 400 }
+        );
+      }
+      throw hostError;
+    }
     
     logger.logInfo('Auth', 'verifyMastodonInstance', `Vérification de l'instance ${lcInstance}`, undefined, { instance: lcInstance });
     

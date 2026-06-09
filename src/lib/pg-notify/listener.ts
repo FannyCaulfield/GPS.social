@@ -128,8 +128,20 @@ export async function sendTestNotification(channel: string, payload: object): Pr
       return false;
     }
 
+    // SECURITY: NOTIFY does not accept bound identifiers, so an unvalidated
+    // channel name interpolated into the SQL string is injectable (and pg's
+    // simple-query protocol allows stacked statements). Restrict the channel to
+    // the known allowlist...
+    const allowedChannels = Object.values(PG_NOTIFY_CHANNELS) as string[];
+    if (!allowedChannels.includes(channel)) {
+      logger.logError('PgNotify', 'Rejected test notification', `Channel not in allowlist: ${channel}`, 'system');
+      return false;
+    }
+
     const payloadStr = JSON.stringify(payload);
-    await globalThis.__pgNotifyClient.query(`NOTIFY ${channel}, '${payloadStr.replace(/'/g, "''")}'`);
+    // ...and use pg_notify() with bound parameters so neither the channel nor
+    // the payload can break out of the statement.
+    await globalThis.__pgNotifyClient.query('SELECT pg_notify($1, $2)', [channel, payloadStr]);
     logger.logInfo('PgNotify', 'Test notification sent', `channel=${channel}`, 'system');
     return true;
   } catch (error) {

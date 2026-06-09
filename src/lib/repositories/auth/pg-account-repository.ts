@@ -14,19 +14,20 @@ function parseAccount(account: any): DBAccount {
 }
 
 /**
- * Helper pour décrypter les tokens sensibles
- * Gère le cas où les tokens ne sont pas chiffrés (retourne le token tel quel)
+ * Helper pour décrypter les tokens sensibles.
+ * Fail closed (H2): on ne retourne JAMAIS le ciphertext en clair. En cas d'échec
+ * de déchiffrement (token altéré, clé incorrecte), on retourne null pour forcer
+ * une ré-authentification plutôt que d'exposer/utiliser une valeur invalide.
  */
 function decryptTokens(account: DBAccount): DBAccount {
   const safeDecrypt = (token: string | null): string | null => {
     if (!token) return null
     try {
       const decrypted = decrypt(token)
-      // Si le déchiffrement retourne une chaîne vide, c'est que le token n'était pas chiffré
-      return decrypted || token
+      return decrypted || null
     } catch (error) {
-      // Si erreur de déchiffrement, le token n'était probablement pas chiffré
-      return token
+      logger.logError('Repository', 'pgAccountRepository.decryptTokens', 'Failed to decrypt token (failing closed)', account.user_id, { error })
+      return null
     }
   }
 

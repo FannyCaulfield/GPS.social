@@ -3,7 +3,7 @@
  * Gère la récupération des nœuds du graphe depuis la table graph_nodes_03_11_25
  */
 
-import { queryGraph, queryPublic } from '../../database'
+import { queryGraph } from '../../database'
 import logger from '../../log_utils'
 
 const GRAPH_NODES_TABLE = 'graph.graph_nodes_03_11_25'
@@ -553,7 +553,11 @@ export const pgGraphNodesRepository = {
 
   async searchByDisplayLabelMultiple(searchQuery: string, limit: number = 10): Promise<{ twitter_id: string; display_label: string; description: string | null; x: number; y: number; community: number | null; bluesky_handle: string | null; mastodon_handle: string | null }[]> {
     try {
-      const result = await queryPublic<{
+      // Use queryGraph (same pool as searchByDisplayLabel) so the cross-schema
+      // joins (graph + consent + public) resolve consistently. Using queryPublic
+      // here caused a runtime 500. Handle-linkage fields remain gated by
+      // `consent_level = 'all_consent'` below, so only consented nodes are exposed (M5).
+      const result = await queryGraph<{
         twitter_id: string
         display_label: string
         description: string | null
