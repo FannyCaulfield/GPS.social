@@ -8,8 +8,10 @@ import { NextResponse } from 'next/server';
 // - Uploads: 5 req/5min par userId
 // - Endpoints de lecture purs: pas de limite (skipRateLimit)
 
-// Environment variable for debug mode (defaults to false)
-const DEBUG_RATE_LIMIT: boolean = true;
+// Debug mode raises all rate limits to ~1000/min for local testing.
+// MUST be false in production — it was previously hardcoded `true`, which
+// globally neutered rate limiting (M7). Now opt-in via env, defaults to false.
+const DEBUG_RATE_LIMIT: boolean = process.env.RATE_LIMIT_DEBUG === 'true';
 
 // Configuration par endpoint
 export interface RateLimitConfig {

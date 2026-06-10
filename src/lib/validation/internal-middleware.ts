@@ -79,7 +79,6 @@ export function withInternalValidation<T>(
       }
       // 1. Vérifier l'API Key
       const apiKey = request.headers.get('X-API-Key');
-      console.log('apiKey from db : ', apiKey)
       if (!apiKey) {
         return NextResponse.json(
           { error: 'Missing X-API-Key header' },
@@ -169,11 +168,13 @@ export function withInternalValidation<T>(
           .update(message)
           .digest('hex');
 
-        if (!crypto.timingSafeEqual(
-          Buffer.from(expectedSignature, 'hex'),
-          Buffer.from(providedSignature, 'hex')
-        )) {
-
+        const expectedBuf = Buffer.from(expectedSignature, 'hex');
+        const providedBuf = Buffer.from(providedSignature, 'hex');
+        if (
+          expectedBuf.length === 0 ||
+          expectedBuf.length !== providedBuf.length ||
+          !crypto.timingSafeEqual(expectedBuf, providedBuf)
+        ) {
           return NextResponse.json(
             { error: 'Invalid signature' },
             { status: 401 }

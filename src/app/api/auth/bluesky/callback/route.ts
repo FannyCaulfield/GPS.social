@@ -42,8 +42,8 @@ async function callbackHandler(request: NextRequest) {
     
     // Log callback parameters for debugging
     console.log('[Bluesky OAuth Callback] Received parameters:', {
-      code: searchParams.get('code')?.substring(0, 20) + '...',
-      state: searchParams.get('state'),
+      hasCode: searchParams.get('code') !== null,
+      hasState: searchParams.get('state') !== null,
       iss: searchParams.get('iss'),
       timestamp: new Date().toISOString()
     });
@@ -190,11 +190,7 @@ async function callbackHandler(request: NextRequest) {
 
     // Check if this Bluesky account is already linked to ANOTHER user
     if (existingUser && userId && existingUser.id !== userId) {
-      console.error('[Bluesky OAuth Callback] Account already linked to another user:', {
-        existingUserId: existingUser.id,
-        currentUserId: userId,
-        blueskyDid: did
-      });
+      console.error('[Bluesky OAuth Callback] Account already linked to another user');
       // Redirect to error page - use NEXTAUTH_URL for correct domain
       const baseUrl = process.env.NEXTAUTH_URL || request.nextUrl.origin;
       const errorUrl = new URL('/auth/error', baseUrl);

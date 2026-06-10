@@ -4,7 +4,7 @@ import { join } from 'path';
 import logger from '@/lib/log_utils';
 import { withValidation } from '@/lib/validation/middleware';
 import { z } from 'zod';
-import { secureFileContentExtended, type FileContentData } from '@/lib/security-utils';
+import { secureFileContentExtended, MAX_UPLOAD_FILE_SIZE, type FileContentData } from '@/lib/security-utils';
 import { redis } from '@/lib/redis';
 import { pgImportJobsRepository } from '@/lib/repositories/jobs/pg-import-jobs-repository'
 
@@ -86,7 +86,20 @@ async function largeFilesUploadHandler(request: Request, _validatedData: z.infer
       
       // Maintenant que nous savons que c'est un File, nous pouvons l'utiliser en toute sécurité
       const file = fileEntry;
-      
+
+      // M6: rejeter les fichiers trop volumineux AVANT de les lire en mémoire
+      // (file.size est disponible sans matérialiser le contenu — évite l'OOM).
+      if (file.size > MAX_UPLOAD_FILE_SIZE) {
+        logger.logError('Security', 'File rejected before read (too large)', `${file.size} bytes`, user.id, {
+          fileName: file.name,
+          fileSize: file.size,
+        });
+        return NextResponse.json(
+          { error: 'File too large (max 100MB)' },
+          { status: 400 }
+        );
+      }
+
       try {
         const fileContent = await file.text();
         

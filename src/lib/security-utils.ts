@@ -1,6 +1,10 @@
 import validator from 'validator';
 import sanitizeHtml from 'sanitize-html';
 
+// Taille maximale autorisée pour un fichier uploadé (100 Mo).
+// Source unique de vérité, réutilisée côté route pour rejeter AVANT lecture en mémoire (M6).
+export const MAX_UPLOAD_FILE_SIZE = 100 * 1024 * 1024;
+
 // Configuration de sanitisation HTML stricte
 const SANITIZE_CONFIG = {
   allowedTags: ['br', 'p', 'strong', 'em'],
@@ -804,8 +808,7 @@ export function secureFileContentExtended(
   }
   
   // 2. Vérification de la taille du fichier (max 100MB)
-  const MAX_FILE_SIZE = 1000 * 1024 * 1024;
-  if (fileData.fileSize && fileData.fileSize > MAX_FILE_SIZE) {
+  if (fileData.fileSize && fileData.fileSize > MAX_UPLOAD_FILE_SIZE) {
     securityReport.isValid = false;
     securityReport.errors.push(`File too large: ${fileData.fileSize} bytes (max 100MB)`);
     securityReport.fileTooLarge = true;
