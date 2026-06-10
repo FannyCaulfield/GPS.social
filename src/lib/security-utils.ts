@@ -1,9 +1,11 @@
 import validator from 'validator';
 import sanitizeHtml from 'sanitize-html';
 
-// Taille maximale autorisée pour un fichier uploadé (100 Mo).
+// Taille maximale autorisée pour un fichier uploadé (~1 Go).
+// Les archives Twitter (following.js / follower.js) sont volumineuses, ce plafond
+// est donc intentionnel. DOIT rester <= au `client_max_body_size` de nginx.
 // Source unique de vérité, réutilisée côté route pour rejeter AVANT lecture en mémoire (M6).
-export const MAX_UPLOAD_FILE_SIZE = 100 * 1024 * 1024;
+export const MAX_UPLOAD_FILE_SIZE = 1000 * 1024 * 1024;
 
 // Configuration de sanitisation HTML stricte
 const SANITIZE_CONFIG = {
@@ -807,10 +809,10 @@ export function secureFileContentExtended(
     return { isSecure: false, securityReport };
   }
   
-  // 2. Vérification de la taille du fichier (max 100MB)
+  // 2. Vérification de la taille du fichier (max ~1GB — voir MAX_UPLOAD_FILE_SIZE)
   if (fileData.fileSize && fileData.fileSize > MAX_UPLOAD_FILE_SIZE) {
     securityReport.isValid = false;
-    securityReport.errors.push(`File too large: ${fileData.fileSize} bytes (max 100MB)`);
+    securityReport.errors.push(`File too large: ${fileData.fileSize} bytes (max 1GB)`);
     securityReport.fileTooLarge = true;
     securityReport.securityLevel = 'suspicious';
     return { isSecure: false, securityReport };

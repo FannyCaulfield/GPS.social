@@ -87,15 +87,17 @@ async function largeFilesUploadHandler(request: Request, _validatedData: z.infer
       // Maintenant que nous savons que c'est un File, nous pouvons l'utiliser en toute sécurité
       const file = fileEntry;
 
-      // M6: rejeter les fichiers trop volumineux AVANT de les lire en mémoire
-      // (file.size est disponible sans matérialiser le contenu — évite l'OOM).
+      // M6: rejeter les fichiers au-dessus du plafond AVANT de les lire en mémoire
+      // (file.size est disponible sans matérialiser le contenu — évite de bufferiser
+      // un fichier surdimensionné). Le plafond ~1GB reste volontairement élevé pour
+      // les archives Twitter.
       if (file.size > MAX_UPLOAD_FILE_SIZE) {
         logger.logError('Security', 'File rejected before read (too large)', `${file.size} bytes`, user.id, {
           fileName: file.name,
           fileSize: file.size,
         });
         return NextResponse.json(
-          { error: 'File too large (max 100MB)' },
+          { error: 'File too large (max 1GB)' },
           { status: 400 }
         );
       }
@@ -122,7 +124,7 @@ async function largeFilesUploadHandler(request: Request, _validatedData: z.infer
           if (securityResult.securityReport.invalidFileType) {
             errorMessage = `Invalid file type: ${file.type}. Only JS and JSON files are allowed.`;
           } else if (securityResult.securityReport.fileTooLarge) {
-            errorMessage = 'File too large (max 100MB)';
+            errorMessage = 'File too large (max 1GB)';
           } else if (securityResult.securityReport.sqlInjectionDetected) {
             errorMessage = 'SQL injection pattern detected in file';
           } else if (securityResult.securityReport.dangerousJsPatterns) {
