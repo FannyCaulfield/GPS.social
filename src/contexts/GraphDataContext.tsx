@@ -575,7 +575,7 @@ interface CachedFollowerHashes {
 // Check if graph nodes version has changed (member nodes updated)
 async function checkGraphNodesVersion(): Promise<{ changed: boolean; serverVersion: number }> {
   try {
-    const response = await fetch('/api/internal/sync-member-node', {
+    const response = await fetch('/api/graph/nodes-version', {
       method: 'GET',
       headers: { 'Cache-Control': 'no-cache' },
     });

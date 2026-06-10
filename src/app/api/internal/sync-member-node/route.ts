@@ -136,19 +136,3 @@ export const POST = withInternalValidation(
     allowEmptyBody: false
   }
 );
-
-// GET endpoint to check current graph nodes version (for frontend polling)
-export async function GET() {
-  try {
-    const version = await redis.get(GRAPH_NODES_VERSION_KEY) || '0';
-    return NextResponse.json({ 
-      success: true, 
-      version: parseInt(version, 10) 
-    });
-  } catch (error) {
-    return NextResponse.json(
-      { error: 'Failed to get version' },
-      { status: 500 }
-    );
-  }
-}
