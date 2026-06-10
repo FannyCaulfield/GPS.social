@@ -245,7 +245,11 @@ export async function createBlueskyOAuthClient(): Promise<NodeOAuthClient> {
           const { getRedis } = await import('../services/redisClient');
           const redis = getRedis();
           const key = `bsky:session:${sub}`;
-          await redis.set(key, JSON.stringify(session), 'EX', 60 * 60 * 24 * 30); // 30 days
+          // 6-day sliding TTL: aligns with the automatic-reconnect enqueue gate
+          // (`accounts.updated_at >= now() - interval '6 days'`), so a row that passes
+          // that gate is guaranteed to still have a live OAuth session in Redis.
+          // The refresh job must touch each session within every 6-day window.
+          await redis.set(key, JSON.stringify(session), 'EX', 60 * 60 * 24 * 6); // 6 days
         } catch (e: any) {
           console.warn('[BlueskyOAuthClient] sessionStore.set() failed; proceeding without persistence', { message: e?.message });
         }
