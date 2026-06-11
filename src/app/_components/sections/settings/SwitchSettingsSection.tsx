@@ -7,7 +7,7 @@ import { ConsentType } from '@/hooks/useNewsLetter';
 import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import { useState, useEffect, useCallback } from 'react';
-import type { ChangeEvent, MouseEvent } from 'react';
+import type { ChangeEvent, MouseEvent, KeyboardEvent } from 'react';
 
 interface SwitchSettingsSectionProps {
   consents: { [key in ConsentType]?: boolean };
@@ -77,45 +77,35 @@ export default function SwitchSettingsSection({
   const t = useTranslations('settings');
   const { data: session } = useSession();
   
-  // Graph label consent state (separate from newsletter consents)
+  // Graph label consent + automatic reconnect (both separate from newsletter consents)
   const [graphLabelConsent, setGraphLabelConsent] = useState<boolean>(false);
-  const [isLoadingGraphConsent, setIsLoadingGraphConsent] = useState(true);
-  
-  // Fetch current graph label consent on mount
+  const [automaticReconnect, setAutomaticReconnect] = useState<boolean>(false);
+  const [isLoadingValues, setIsLoadingValues] = useState(true);
+
+  // Fetch both standalone settings in parallel on mount (avoids sequential GETs + flicker)
   useEffect(() => {
-    const fetchGraphConsent = async () => {
+    const fetchValues = async () => {
       try {
-        const response = await fetch('/api/graph/consent_labels/user');
-        if (response.ok) {
-          const data = await response.json();
+        const [graphRes, reconnectRes] = await Promise.all([
+          fetch('/api/graph/consent_labels/user'),
+          fetch('/api/users/automatic-reconnect'),
+        ]);
+
+        if (graphRes.ok) {
+          const data = await graphRes.json();
           setGraphLabelConsent(data.consent_level === 'all_consent');
         }
-      } catch (error) {
-        console.error('Failed to fetch graph consent:', error);
-      } finally {
-        setIsLoadingGraphConsent(false);
-      }
-    };
-    fetchGraphConsent();
-  }, []);
-  
-  // Automatic reconnect state (separate user field, not a consent)
-  const [automaticReconnect, setAutomaticReconnect] = useState<boolean>(false);
-
-  // Fetch current automatic reconnect setting on mount
-  useEffect(() => {
-    const fetchAutomaticReconnect = async () => {
-      try {
-        const response = await fetch('/api/users/automatic-reconnect');
-        if (response.ok) {
-          const data = await response.json();
+        if (reconnectRes.ok) {
+          const data = await reconnectRes.json();
           setAutomaticReconnect(!!data.automatic_reconnect);
         }
       } catch (error) {
-        console.error('Failed to fetch automatic reconnect setting:', error);
+        console.error('Failed to fetch settings values:', error);
+      } finally {
+        setIsLoadingValues(false);
       }
     };
-    fetchAutomaticReconnect();
+    fetchValues();
   }, []);
 
   // Handle automatic reconnect change
@@ -217,12 +207,23 @@ export default function SwitchSettingsSection({
     description: string,
     checked: boolean,
     onChange: (value: boolean) => void,
-    srText?: string
+    srText?: string,
+    loading?: boolean
   ) => {
     return (
       <div
-        className="relative w-full rounded-lg bg-slate-800/50 border border-slate-700/30 p-4 transition-all duration-200 cursor-pointer hover:bg-slate-800/70 hover:border-slate-600/50"
+        role="button"
+        tabIndex={loading ? -1 : 0}
+        aria-pressed={checked}
+        aria-busy={loading || undefined}
+        className={`relative w-full rounded-lg bg-slate-800/50 border border-slate-700/30 p-4 transition-all duration-200 cursor-pointer hover:bg-slate-800/70 hover:border-slate-600/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 ${loading ? 'opacity-60 pointer-events-none' : ''}`}
         onClick={() => onChange(!checked)}
+        onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onChange(!checked);
+          }
+        }}
       >
         <div className="flex flex-col gap-3">
           <div className="flex-1 min-w-0">
@@ -255,9 +256,9 @@ export default function SwitchSettingsSection({
           </div>
         </div>
         <div className="flex items-center gap-2 mt-3 pt-2 border-t border-slate-700/30">
-          <div className={`w-1.5 h-1.5 rounded-full ${checked ? 'bg-emerald-400' : 'bg-slate-500'}`} />
-          <span className={`${quantico.className} text-[10px] ${checked ? 'text-emerald-400' : 'text-slate-500'}`}>
-            {checked ? t('active') ?? 'Active' : t('disabled') ?? 'Disabled'}
+          <div className={`w-1.5 h-1.5 rounded-full ${loading ? 'bg-slate-500 animate-pulse' : checked ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+          <span className={`${quantico.className} text-[10px] ${loading ? 'text-slate-500' : checked ? 'text-emerald-400' : 'text-slate-500'}`}>
+            {loading ? '…' : checked ? t('active') ?? 'Active' : t('disabled') ?? 'Disabled'}
           </span>
         </div>
       </div>
@@ -286,7 +287,9 @@ export default function SwitchSettingsSection({
             t('notifications.graphLabel.title') ?? 'Display name on graph',
             t('notifications.graphLabel.description') ?? 'Allow your name to be visible to other users on the graph visualization',
             graphLabelConsent,
-            handleGraphLabelConsentChange
+            handleGraphLabelConsentChange,
+            undefined,
+            isLoadingValues
           )}
         </div>
 
@@ -426,7 +429,9 @@ export default function SwitchSettingsSection({
             t('notifications.automaticReconnect.title') ?? 'Automatic reconnect',
             t('notifications.automaticReconnect.description') ?? 'Automatically reconnect the accounts you follow as soon as they become available.',
             automaticReconnect,
-            handleAutomaticReconnectChange
+            handleAutomaticReconnectChange,
+            undefined,
+            isLoadingValues
           )}
         </div>
       </div>

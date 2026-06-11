@@ -2,6 +2,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import { useStats } from './useStats';
 import { useMastodonInstances } from './useMastodonInstances';
 import { MatchingTarget, MatchedFollower, FollowerOfSource } from '@/lib/types/matching';
@@ -44,6 +46,7 @@ function deleteCookie(name: string) {
 export function useReconnectState() {
   const { data: session, status, update } = useSession();
   const router = useRouter();
+  const t = useTranslations('settings');
   const { stats, globalStats, isLoading: statsLoading, refreshStats } = useStats({ skipInitialFetch: true });
   const mastodonInstances = useMastodonInstances();
   const { invalidProviders: authMissingProviders, recheckAuth } = useAuthRefresh();
@@ -51,6 +54,18 @@ export function useReconnectState() {
   const [isMigrating, setIsMigrating] = useState(false);
   const [showOptions, setShowOptions] = useState(true);
   const [isAutomaticReconnect, setIsAutomaticReconnect] = useState(false);
+
+  // Hydrater le toggle UNE SEULE FOIS au montage depuis la valeur (DB-backed)
+  // de la session — sinon il afficherait toujours OFF quand automatic_reconnect = true.
+  // Le ref évite qu'un refresh de session ultérieur n'écrase le choix local de l'utilisateur
+  // (le state local est la source de vérité après hydratation).
+  const hasHydratedReconnectRef = useRef(false);
+  useEffect(() => {
+    if (status === 'authenticated' && !hasHydratedReconnectRef.current) {
+      hasHydratedReconnectRef.current = true;
+      setIsAutomaticReconnect(!!session?.user?.automatic_reconnect);
+    }
+  }, [status, session?.user?.automatic_reconnect]);
   const [invalidTokenProviders, setInvalidTokenProviders] = useState<string[]>([]);
   const [tokenErrorCode, setTokenErrorCode] = useState<string | undefined>(undefined);
   // Breakdown of selected accounts by platform (for progress panel)
@@ -359,7 +374,11 @@ export function useReconnectState() {
   }, [session?.user?.id, status, refreshStats]); // Uniquement se déclencher sur les changements d'ID utilisateur et de status
 
   // Fonction pour mettre à jour l'option de reconnexion automatique
+  // Optimistic update avec revert + feedback (aligné sur SwitchSettingsSection).
   const updateAutomaticReconnect = async (value: boolean) => {
+    // Mise à jour optimiste
+    setIsAutomaticReconnect(value);
+
     try {
       const response = await fetch('/api/users/automatic-reconnect', {
         method: 'POST',
@@ -368,26 +387,31 @@ export function useReconnectState() {
         },
         body: JSON.stringify({ automatic_reconnect: value }),
       });
-  
+
       if (!response.ok) {
         throw new Error('Failed to update automatic reconnect setting');
       }
 
-      setIsAutomaticReconnect(value);
+      toast.success(t('consentUpdate.success') ?? 'Preferences updated');
+      // Pas de session.update() : aucun consommateur ne lit
+      // session.user.automatic_reconnect en direct (les vues passent par le state
+      // local du hook ; la page settings refait son propre GET au montage).
+      // La session se resynchronise d'elle-même au prochain refresh (callback session DB-backed).
     } catch (error) {
+      // Revert en cas d'échec
+      setIsAutomaticReconnect(!value);
       console.error('updateAutomaticReconnect: Error:', error);
+      toast.error(t('consentUpdate.error') ?? 'Failed to update preferences');
     }
   };
 
   // Fonctions pour gérer les modes de reconnexion
   const handleAutomaticMode = async () => {
     await updateAutomaticReconnect(true);
-    setIsAutomaticReconnect(true);
   };
 
   const handleManualMode = async () => {
     await updateAutomaticReconnect(false);
-    setIsAutomaticReconnect(false);
     setShowOptions(false);
   };
 
