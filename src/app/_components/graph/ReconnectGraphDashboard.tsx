@@ -469,16 +469,15 @@ export function ReconnectGraphDashboard({
     recheckAuth();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Show login modal when auth check fails (but only once)
-  // Twitter users can still see their network, but if a specific provider (mastodon/bluesky) needs
-  // reauth we always show the modal — skipping it only when no specific provider is at fault.
+  // Auto-open the reconnect modal ONLY when Mastodon needs reauth.
+  // Bluesky reauth is intentionally NOT auto-shown on receive — it surfaces on a
+  // user action (click → migration → the invalidTokenProviders effect below).
   useEffect(() => {
-    const hasSpecificProviderIssue = invalidProviders.length > 0;
-    if (!isCheckingAuth && requiresReauth && !hasUserDismissedModal &&
-        (!hasTwitterAccount || hasSpecificProviderIssue)) {
+    const mastodonNeedsReauth = invalidProviders.includes('mastodon');
+    if (!isCheckingAuth && requiresReauth && !hasUserDismissedModal && mastodonNeedsReauth) {
       setShowLoginModal(true);
     }
-  }, [isCheckingAuth, requiresReauth, hasUserDismissedModal, hasTwitterAccount, invalidProviders]);
+  }, [isCheckingAuth, requiresReauth, hasUserDismissedModal, invalidProviders]);
 
   // Show login modal when token validation fails during migration (from useReconnectState)
   useEffect(() => {

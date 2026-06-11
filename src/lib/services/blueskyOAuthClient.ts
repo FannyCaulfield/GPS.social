@@ -90,19 +90,34 @@ export async function createBlueskyOAuthClient(): Promise<NodeOAuthClient> {
       const redis = getRedis();
       const lockKey = `bsky:lock:${key}`;
       const lockValue = `${Date.now()}-${Math.random()}`;
-      const lockTTL = 10; // 10 seconds max lock time (short to avoid blocking)
-      
-      // Try to acquire lock (just once, don't block)
+      const lockTTL = 10; // seconds; auto-expires so a crashed holder never deadlocks
+      const maxWaitMs = 8000; // safety cap: never hang an HTTP request indefinitely
+      const pollMs = 150;
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+      // SERIALIZE concurrent refreshes (required for DPoP). If we don't actually
+      // wait for the in-flight refresh to finish, two callers rotate the same
+      // refresh token in parallel → atproto rejects the loser with
+      // "Refresh token replayed". So block until we own the lock (or until the
+      // safety cap, after which we proceed rather than deadlock).
       let acquired = false;
-      try {
-        // SET NX EX - only set if not exists, with expiry
-        const result = await redis.set(lockKey, lockValue, 'EX', lockTTL, 'NX');
-        acquired = result === 'OK';
-      } catch (e) {
-        // Redis error - proceed without lock
-        console.warn(`[BlueskyOAuth] Lock acquisition error for key: ${key}`, e);
+      const deadline = Date.now() + maxWaitMs;
+      while (Date.now() < deadline) {
+        try {
+          // SET NX EX - only set if not exists, with expiry
+          const result = await redis.set(lockKey, lockValue, 'EX', lockTTL, 'NX');
+          if (result === 'OK') { acquired = true; break; }
+        } catch (e) {
+          // Redis error - proceed without lock rather than hang
+          console.warn(`[BlueskyOAuth] Lock acquisition error for key: ${key}`, e);
+          break;
+        }
+        await sleep(pollMs); // lock held by another caller — wait and retry
       }
-      
+      if (!acquired) {
+        console.warn(`[BlueskyOAuth] Proceeding without lock for key: ${key} (timeout or redis error)`);
+      }
+
       try {
         return await fn();
       } finally {
