@@ -21,6 +21,14 @@ export class AccountService {
       || lowerMessage.includes('token has expired or been revoked');
   }
 
+  private isBlueskySessionGoneError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String(error);
+    const lowerMessage = message.toLowerCase();
+    return lowerMessage.includes('session was deleted')
+      || lowerMessage.includes('session not found')
+      || lowerMessage.includes('session missing');
+  }
+
 
   async verifyAndRefreshBlueskyToken(userId: string): Promise<RefreshResult> {
     const account = await pgAccountRepository.getProviderAccount('bluesky', userId);
@@ -136,8 +144,16 @@ export class AccountService {
           errorCode: 'BlueskyRefreshTokenInvalid',
         };
       }
-      return { 
-        success: false, 
+      if (this.isBlueskySessionGoneError(error)) {
+        return {
+          success: false,
+          error: error.message,
+          requiresReauth: true,
+          errorCode: 'BlueskySessionMissing',
+        };
+      }
+      return {
+        success: false,
         error: error.message,
         requiresReauth: false,
         errorCode: 'BlueskyRefreshAttemptFailed',
