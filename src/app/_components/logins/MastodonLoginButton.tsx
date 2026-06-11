@@ -24,6 +24,7 @@ interface MastodonLoginButtonProps {
   onClick?: () => void
   showForm?: boolean
   instances: string[]
+  defaultInstance?: string | null
 }
 
 export default function MastodonLoginButton({
@@ -34,9 +35,13 @@ export default function MastodonLoginButton({
   className = "",
   onClick = () => { },
   showForm = false,
-  instances = []
+  instances = [],
+  defaultInstance = null,
 }: MastodonLoginButtonProps) {
-  const [instanceText, setInstanceText] = useState('')
+  const [instanceText, setInstanceText] = useState(() => {
+    if (!defaultInstance) return ''
+    try { return new URL(defaultInstance).hostname } catch { return defaultInstance }
+  })
   const [instanceError, setInstanceError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [isFocused, setIsFocused] = useState(false)

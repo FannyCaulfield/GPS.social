@@ -1396,6 +1396,7 @@ export function ReconnectGraphDashboard({
         userId={session?.user?.id}
         errorCode={tokenErrorCode || authErrorCode}
         defaultBlueskyHandle={session?.user?.bluesky_username || null}
+        defaultMastodonInstance={session?.user?.mastodon_instance || null}
       />
 
       {/* Migration Success Modal - shown when migration completes */}

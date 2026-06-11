@@ -31,6 +31,7 @@ interface DashboardLoginButtonsProps {
   userId?: string // For account linking
   invalidProviders?: string[] // When set, only show buttons for these expired providers
   defaultBlueskyHandle?: string | null
+  defaultMastodonInstance?: string | null
 }
 
 const serviceConfig = {
@@ -68,6 +69,7 @@ export default function DashboardLoginButtons({
   userId,
   invalidProviders = [],
   defaultBlueskyHandle,
+  defaultMastodonInstance,
 }: DashboardLoginButtonsProps) {
   const { isDark } = useTheme()
   const [isLoading, setIsLoading] = useState(false)
@@ -209,6 +211,7 @@ export default function DashboardLoginButtons({
                           onLoadingChange={onLoadingChange}
                           showForm={true}
                           instances={mastodonInstances}
+                          defaultInstance={defaultMastodonInstance}
                         />
                       </div>
                     </motion.div>
