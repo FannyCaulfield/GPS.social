@@ -65,7 +65,7 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
   },
   '/api/migrate/lasso_found': {
     windowMs: 5 * 60 * 1000,
-    maxRequests: 50,          // Lasso selection queries
+    maxRequests: 100,          // Lasso selection queries
     identifier: 'ip',         // Public endpoint (no auth required)
     skipAuth: true,
     message: 'Too many lasso requests. Please wait before sending more.'
