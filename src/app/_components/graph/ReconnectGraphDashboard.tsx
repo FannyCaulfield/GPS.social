@@ -463,6 +463,12 @@ export function ReconnectGraphDashboard({
   // Note: On ne force plus le mode followings automatiquement
   // L'utilisateur peut rester en mode discover même s'il a un réseau personnel
 
+  // Force a fresh auth check on every mount — the module-level cache in useAuthRefresh
+  // persists across client-side navigations and would otherwise return a stale result.
+  useEffect(() => {
+    recheckAuth();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Show login modal when auth check fails (but only once)
   // Twitter users can still see their network, but if a specific provider (mastodon/bluesky) needs
   // reauth we always show the modal — skipping it only when no specific provider is at fault.
