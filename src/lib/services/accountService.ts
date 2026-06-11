@@ -43,6 +43,16 @@ export class AccountService {
     try {
       const did: string = account.provider_account_id;
 
+      // scope is already persisted in next-auth.accounts — no need to read from session object
+      if (!account.scope || !account.scope.includes('atproto')) {
+        logger.logError('Security', `Token scope invalid: ${account.scope ?? 'none'}`, userId);
+        return {
+          success: false,
+          error: 'Invalid token scope',
+          requiresReauth: true,
+        };
+      }
+
       const { createBlueskyOAuthClient } = await import('../services/blueskyOAuthClient');
       const client = await createBlueskyOAuthClient();
       const liveSession: any = await (client as any).restore(did);
@@ -58,40 +68,7 @@ export class AccountService {
         };
       }
 
-      const tokenSet = liveSession?.tokenSet || {};
-      const scope: string | undefined = tokenSet.scope;
-
-      if (!scope || !scope.includes('atproto')) {
-        logger.logError('Security', `Token scope invalid: ${scope ?? 'none'}`, userId);
-        return {
-          success: false,
-          error: 'Invalid token scope',
-          requiresReauth: true,
-        };
-      }
-
-      const sessionAccessToken = tokenSet.access_token;
-      const sessionRefreshToken = tokenSet.refresh_token;
-      const sessionExpiresAt = typeof tokenSet.expires_at === 'number'
-        ? tokenSet.expires_at
-        : typeof tokenSet.expires_in === 'number'
-          ? Math.floor(Date.now() / 1000) + tokenSet.expires_in
-          : account.expires_at;
-
-      if (sessionRefreshToken && sessionAccessToken && (sessionAccessToken !== account.access_token || sessionRefreshToken !== account.refresh_token || sessionExpiresAt !== account.expires_at)) {
-        await pgAccountRepository.updateTokens('bluesky', did, {
-          access_token: sessionAccessToken,
-          refresh_token: sessionRefreshToken,
-          expires_at: sessionExpiresAt ?? null,
-        });
-        logger.logInfo('Security', 'verifyAndRefreshBlueskyToken', 'Synchronized Bluesky tokens from session to database', userId, {
-          providerAccountId: did,
-          hasSessionAccessToken: Boolean(sessionAccessToken),
-          hasSessionRefreshToken: Boolean(sessionRefreshToken),
-          expiresAt: sessionExpiresAt ?? null,
-        });
-      }
-
+      // dpopFetch auto-refreshes access_token if expired, then calls sessionStore.set()
       const sessionResponse = await liveSession.dpopFetch('https://bsky.social/xrpc/com.atproto.server.getSession');
       if (!sessionResponse.ok) {
         const responseText = await sessionResponse.text().catch(() => '');
@@ -112,16 +89,20 @@ export class AccountService {
         };
       }
 
-      // After dpopFetch, sessionStore.set() was called — re-restore to get updated tokens
-      const refreshedSession: any = await (client as any).restore(did);
-      const refreshedTokenSet = refreshedSession?.tokenSet || liveSession?.tokenSet || {};
+      // sessionStore.set() was called during dpopFetch — read updated tokens from Redis
+      const { getRedis } = await import('../services/redisClient');
+      const redis = getRedis();
+      const refreshedRaw = await redis.get(`bsky:session:${did}`);
+      const refreshedTokenSet = refreshedRaw ? (JSON.parse(refreshedRaw)?.tokenSet ?? {}) : {};
       const refreshedAccessToken = refreshedTokenSet.access_token;
       const refreshedRefreshToken = refreshedTokenSet.refresh_token;
-      const expiresAt = typeof refreshedTokenSet.expires_at === 'number'
-        ? refreshedTokenSet.expires_at
-        : typeof refreshedTokenSet.expires_in === 'number'
-          ? Math.floor(Date.now() / 1000) + refreshedTokenSet.expires_in
-          : account.expires_at;
+      const expiresAt = typeof refreshedTokenSet.expires_at === 'string'
+        ? Math.floor(new Date(refreshedTokenSet.expires_at).getTime() / 1000)
+        : typeof refreshedTokenSet.expires_at === 'number'
+          ? refreshedTokenSet.expires_at
+          : typeof refreshedTokenSet.expires_in === 'number'
+            ? Math.floor(Date.now() / 1000) + refreshedTokenSet.expires_in
+            : account.expires_at;
 
       if (!refreshedRefreshToken) {
         return {
@@ -137,6 +118,10 @@ export class AccountService {
           access_token: refreshedAccessToken,
           refresh_token: refreshedRefreshToken,
           expires_at: expiresAt ?? null,
+        });
+        logger.logInfo('Security', 'verifyAndRefreshBlueskyToken', 'Updated Bluesky tokens in database after refresh', userId, {
+          providerAccountId: did,
+          expiresAt: expiresAt ?? null,
         });
       }
 
