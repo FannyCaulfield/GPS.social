@@ -464,13 +464,15 @@ export function ReconnectGraphDashboard({
   // L'utilisateur peut rester en mode discover même s'il a un réseau personnel
 
   // Show login modal when auth check fails (but only once)
-  // Don't show modal if user has twitter identity - they can still see their network
+  // Twitter users can still see their network, but if a specific provider (mastodon/bluesky) needs
+  // reauth we always show the modal — skipping it only when no specific provider is at fault.
   useEffect(() => {
-    const hasTwitterIdentityForModal = hasTwitterAccount;
-    if (!isCheckingAuth && requiresReauth && !hasUserDismissedModal && !hasTwitterIdentityForModal) {
+    const hasSpecificProviderIssue = invalidProviders.length > 0;
+    if (!isCheckingAuth && requiresReauth && !hasUserDismissedModal &&
+        (!hasTwitterAccount || hasSpecificProviderIssue)) {
       setShowLoginModal(true);
     }
-  }, [isCheckingAuth, requiresReauth, hasUserDismissedModal, hasTwitterAccount]);
+  }, [isCheckingAuth, requiresReauth, hasUserDismissedModal, hasTwitterAccount, invalidProviders]);
 
   // Show login modal when token validation fails during migration (from useReconnectState)
   useEffect(() => {

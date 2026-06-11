@@ -185,6 +185,12 @@ export class AccountService {
       console.warn(' [AccountService.verifyAndRefreshMastodonToken] No Mastodon instance found for user:', userId);
       return { success: false, error: 'No Mastodon instance found', requiresReauth: true };
     }
+
+    if (!account.access_token) {
+      logger.logWarning('Security', 'Missing Mastodon access token for user:', userId);
+      return { success: false, error: 'Missing Mastodon access token', requiresReauth: true, errorCode: 'MastodonAccessTokenMissing' };
+    }
+
     try {
       const response = await fetch(`${mastodonInstance}/api/v1/accounts/verify_credentials`, {
         headers: {
