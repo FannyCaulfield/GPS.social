@@ -43,22 +43,22 @@ export class AccountService {
     try {
       const did: string = account.provider_account_id;
 
-      const { getRedis } = await import('../services/redisClient');
-      const redis = getRedis();
-      const redisKey = `bsky:session:${did}`;
-      const raw = await redis.get(redisKey);
+      const { createBlueskyOAuthClient } = await import('../services/blueskyOAuthClient');
+      const client = await createBlueskyOAuthClient();
+      const liveSession: any = await (client as any).restore(did);
 
-      if (!raw) {
-        logger.logWarning('Security', `No OAuth session found in Redis for DID: ${did}`, userId);
-        return { 
-          success: false, 
-          error: 'Missing OAuth session in Redis',
-          requiresReauth: true 
+      if (!liveSession || typeof liveSession.dpopFetch !== 'function') {
+        // Session not found in Redis or Postgres — user must re-authenticate
+        logger.logWarning('Security', `No OAuth session found for DID: ${did}`, userId);
+        return {
+          success: false,
+          error: 'Bluesky OAuth session not found',
+          requiresReauth: true,
+          errorCode: 'BlueskySessionMissing',
         };
       }
 
-      const sessionData = JSON.parse(raw);
-      const tokenSet = sessionData?.tokenSet || {};
+      const tokenSet = liveSession?.tokenSet || {};
       const scope: string | undefined = tokenSet.scope;
 
       if (!scope || !scope.includes('atproto')) {
@@ -70,39 +70,26 @@ export class AccountService {
         };
       }
 
-      const redisAccessToken = tokenSet.access_token;
-      const redisRefreshToken = tokenSet.refresh_token;
-      const redisExpiresAt = typeof tokenSet.expires_at === 'number'
+      const sessionAccessToken = tokenSet.access_token;
+      const sessionRefreshToken = tokenSet.refresh_token;
+      const sessionExpiresAt = typeof tokenSet.expires_at === 'number'
         ? tokenSet.expires_at
         : typeof tokenSet.expires_in === 'number'
           ? Math.floor(Date.now() / 1000) + tokenSet.expires_in
           : account.expires_at;
 
-      if (redisRefreshToken && redisAccessToken && (redisAccessToken !== account.access_token || redisRefreshToken !== account.refresh_token || redisExpiresAt !== account.expires_at)) {
+      if (sessionRefreshToken && sessionAccessToken && (sessionAccessToken !== account.access_token || sessionRefreshToken !== account.refresh_token || sessionExpiresAt !== account.expires_at)) {
         await pgAccountRepository.updateTokens('bluesky', did, {
-          access_token: redisAccessToken,
-          refresh_token: redisRefreshToken,
-          expires_at: redisExpiresAt ?? null,
+          access_token: sessionAccessToken,
+          refresh_token: sessionRefreshToken,
+          expires_at: sessionExpiresAt ?? null,
         });
-        logger.logInfo('Security', 'verifyAndRefreshBlueskyToken', 'Synchronized Bluesky tokens from Redis session to database', userId, {
+        logger.logInfo('Security', 'verifyAndRefreshBlueskyToken', 'Synchronized Bluesky tokens from session to database', userId, {
           providerAccountId: did,
-          hasRedisAccessToken: Boolean(redisAccessToken),
-          hasRedisRefreshToken: Boolean(redisRefreshToken),
-          expiresAt: redisExpiresAt ?? null,
+          hasSessionAccessToken: Boolean(sessionAccessToken),
+          hasSessionRefreshToken: Boolean(sessionRefreshToken),
+          expiresAt: sessionExpiresAt ?? null,
         });
-      }
-
-      const { createBlueskyOAuthClient } = await import('../services/blueskyOAuthClient');
-      const client = await createBlueskyOAuthClient();
-      const liveSession: any = await (client as any).restore(did);
-
-      if (!liveSession || typeof liveSession.dpopFetch !== 'function') {
-        return {
-          success: false,
-          error: 'Failed to restore Bluesky OAuth session',
-          requiresReauth: false,
-          errorCode: 'BlueskySessionRestoreFailed',
-        };
       }
 
       const sessionResponse = await liveSession.dpopFetch('https://bsky.social/xrpc/com.atproto.server.getSession');
@@ -125,9 +112,9 @@ export class AccountService {
         };
       }
 
-      const refreshedRaw = await redis.get(redisKey);
-      const refreshedSessionData = refreshedRaw ? JSON.parse(refreshedRaw) : liveSession;
-      const refreshedTokenSet = refreshedSessionData?.tokenSet || liveSession?.tokenSet || {};
+      // After dpopFetch, sessionStore.set() was called — re-restore to get updated tokens
+      const refreshedSession: any = await (client as any).restore(did);
+      const refreshedTokenSet = refreshedSession?.tokenSet || liveSession?.tokenSet || {};
       const refreshedAccessToken = refreshedTokenSet.access_token;
       const refreshedRefreshToken = refreshedTokenSet.refresh_token;
       const expiresAt = typeof refreshedTokenSet.expires_at === 'number'
