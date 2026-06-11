@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { NodeOAuthClient } from "@atproto/oauth-client-node";
 import { JoseKey } from "@atproto/jwk-jose";
 import logger from "../log_utils";
+import { encrypt, decrypt } from "../encryption";
+import { queryNextAuth } from "../database";
 
 // Singleton cache for OAuth client (avoid recreating on every request)
 let cachedClient: NodeOAuthClient | null = null;
@@ -238,53 +240,73 @@ export async function createBlueskyOAuthClient(): Promise<NodeOAuthClient> {
         }
       },
     },
-    // Persistent sessionStore to allow token rehydration (enables sessionGetter and dpopFetch)
+    // Postgres-primary, Redis-cache session store. Survives Redis flush/eviction.
     sessionStore: {
       async set(sub: string, session: any): Promise<void> {
+        const serialized = JSON.stringify(session);
         try {
-          const { getRedis } = await import('../services/redisClient');
-          const redis = getRedis();
-          const key = `bsky:session:${sub}`;
-          // 6-day sliding TTL: aligns with the automatic-reconnect enqueue gate
-          // (`accounts.updated_at >= now() - interval '6 days'`), so a row that passes
-          // that gate is guaranteed to still have a live OAuth session in Redis.
-          // The refresh job must touch each session within every 6-day window.
-          await redis.set(key, JSON.stringify(session), 'EX', 60 * 60 * 24 * 6); // 6 days
+          const encrypted = encrypt(serialized);
+          await queryNextAuth(
+            `INSERT INTO "next-auth".bluesky_oauth_sessions (did, session_encrypted, updated_at)
+             VALUES ($1, $2, now())
+             ON CONFLICT (did) DO UPDATE
+               SET session_encrypted = EXCLUDED.session_encrypted, updated_at = now()`,
+            [sub, encrypted]
+          );
         } catch (e: any) {
-          console.warn('[BlueskyOAuthClient] sessionStore.set() failed; proceeding without persistence', { message: e?.message });
+          logger.logError("[BlueskyOAuthClient] sessionStore.set() Postgres write failed", e?.message ?? String(e), "system");
+          throw e; // PG is the source of truth; do not silently lose the session
+        }
+        // Best-effort Redis cache (6-day TTL). Failure is non-fatal.
+        try {
+          const { getRedis } = await import("../services/redisClient");
+          const redis = getRedis();
+          await redis.set(`bsky:session:${sub}`, serialized, "EX", 60 * 60 * 24 * 6);
+        } catch (e: any) {
+          logger.logWarning("[BlueskyOAuthClient] sessionStore.set() Redis cache failed", e?.message ?? String(e), "system");
         }
       },
       async get(sub: string): Promise<any | undefined> {
+        // 1) Redis cache
         try {
-          const { getRedis } = await import('../services/redisClient');
+          const { getRedis } = await import("../services/redisClient");
           const redis = getRedis();
-          const key = `bsky:session:${sub}`;
-          const raw = await redis.get(key);
-          if (!raw) return undefined;
-          try {
-            const parsed = JSON.parse(raw);
-            return parsed;
-          } catch (e: any) {
-            const errorString = e instanceof Error ? e.message : String(e);
-            logger.logWarning('[BlueskyOAuthClient] sessionStore.get() parse failed', errorString, "system");
-            return undefined;
-          }
+          const raw = await redis.get(`bsky:session:${sub}`);
+          if (raw) return JSON.parse(raw);
         } catch (e: any) {
-          const errorString = e instanceof Error ? e.message : String(e);
-          logger.logWarning('[BlueskyOAuthClient] sessionStore.get() failed; proceeding without pers src/lib/services/blueskyOAuthClient.tsistence', errorString, "system");
+          logger.logWarning("[BlueskyOAuthClient] sessionStore.get() Redis read failed", e?.message ?? String(e), "system");
+        }
+        // 2) Postgres fallback → rehydrate cache
+        try {
+          const res = await queryNextAuth<{ session_encrypted: string }>(
+            `SELECT session_encrypted FROM "next-auth".bluesky_oauth_sessions WHERE did = $1`,
+            [sub]
+          );
+          if (!res.rows[0]) return undefined;
+          const serialized = decrypt(res.rows[0].session_encrypted);
+          const session = JSON.parse(serialized);
+          try {
+            const { getRedis } = await import("../services/redisClient");
+            const redis = getRedis();
+            await redis.set(`bsky:session:${sub}`, serialized, "EX", 60 * 60 * 24 * 6);
+          } catch { /* cache repopulate best-effort */ }
+          return session;
+        } catch (e: any) {
+          logger.logError("[BlueskyOAuthClient] sessionStore.get() Postgres read failed", e?.message ?? String(e), "system");
           return undefined;
         }
       },
       async del(sub: string): Promise<void> {
         try {
-          const { getRedis } = await import('../services/redisClient');
-          const redis = getRedis();
-          const key = `bsky:session:${sub}`;
-          await redis.del(key);
+          await queryNextAuth(`DELETE FROM "next-auth".bluesky_oauth_sessions WHERE did = $1`, [sub]);
         } catch (e: any) {
-          const errorString = e instanceof Error ? e.message : String(e);
-          logger.logError('[BlueskyOAuthClient] sessionStore.del() failed', errorString, "system");
+          logger.logError("[BlueskyOAuthClient] sessionStore.del() Postgres delete failed", e?.message ?? String(e), "system");
         }
+        try {
+          const { getRedis } = await import("../services/redisClient");
+          const redis = getRedis();
+          await redis.del(`bsky:session:${sub}`);
+        } catch { /* best-effort */ }
       },
     },
   });
