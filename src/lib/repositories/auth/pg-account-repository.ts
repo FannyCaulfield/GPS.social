@@ -26,7 +26,16 @@ function decryptTokens(account: DBAccount): DBAccount {
       const decrypted = decrypt(token)
       return decrypted || null
     } catch (error) {
-      logger.logError('Repository', 'pgAccountRepository.decryptTokens', 'Failed to decrypt token (failing closed)', account.user_id, { error })
+      // Sérialiser explicitement l'erreur : les props d'un Error sont non-énumérables,
+      // donc { error } seul donne {} après JSON.stringify et masque la cause réelle.
+      // Un message GCM "Unsupported state or unable to authenticate data" = mismatch de clé.
+      const err = error instanceof Error ? error : new Error(String(error))
+      logger.logError('Repository', 'pgAccountRepository.decryptTokens', 'Failed to decrypt token (failing closed)', account.user_id, {
+        errorName: err.name,
+        errorMessage: err.message,
+        scheme: token.startsWith('v2:') ? 'v2-gcm' : 'legacy-cbc',
+        stack: err.stack,
+      })
       return null
     }
   }
