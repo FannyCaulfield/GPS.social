@@ -385,6 +385,10 @@
       "graphLabel": {
         "title": "Meinen Namen auf dem Graphen anzeigen",
         "description": "Erscheinen Sie mit Ihrem Namen auf der öffentlichen Karte des sozialen Webs (Discovery-Modus)."
+      },
+      "automaticReconnect": {
+        "title": "Automatische Wiederverbindung",
+        "description": "Verbinde die Konten, denen du folgst, automatisch wieder, sobald sie verfügbar sind."
       }
     },
     "emailLabel": "Geben Sie Ihre E-Mail-Adresse ein (erforderlich)",
@@ -490,7 +494,8 @@
       },
       "blueskyDM": "Ich möchte meine neuen Verbindungen per Direktnachricht auf Bluesky erhalten",
       "mastodonDM": "Ich möchte meine neuen Verbindungen per Direktnachricht auf Mastodon erhalten",
-      "personalizedSupport": "Ich möchte personalisierte Unterstützung über soziale Netzwerke von OpenPortability erhalten"
+      "personalizedSupport": "Ich möchte personalisierte Unterstützung über soziale Netzwerke von OpenPortability erhalten",
+      "automaticReconnect": "Ich möchte, dass meine Konten automatisch wieder verbunden werden, sobald sie verfügbar sind"
     },
     "cta": "ABSENDEN",
     "dismiss": "Durch Klicken auf 'absenden' bestätige ich, dass ich die obigen Bedingungen gelesen habe und ihnen zustimme. Sie müssen die Nutzungsbedingungen akzeptieren, um die OpenPortability-Plattform fortzusetzen"

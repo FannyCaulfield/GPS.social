@@ -385,6 +385,10 @@
       "graphLabel": {
         "title": "Mostrar meu nome no gráfico",
         "description": "Apareça com seu nome no mapa público da web social (modo Descoberta)."
+      },
+      "automaticReconnect": {
+        "title": "Reconexão automática",
+        "description": "Reconecte automaticamente as contas que você segue assim que ficarem disponíveis."
       }
     },
     "emailLabel": "Digite seu endereço de e-mail (obrigatório)",
@@ -490,7 +494,8 @@
       },
       "blueskyDM": "Desejo receber minhas novas conexões por mensagem privada no Bluesky",
       "mastodonDM": "Desejo receber minhas novas conexões por mensagem privada no Mastodon",
-      "personalizedSupport": "Desejo receber suporte personalizado via redes sociais do OpenPortability"
+      "personalizedSupport": "Desejo receber suporte personalizado via redes sociais do OpenPortability",
+      "automaticReconnect": "Quero que minhas contas sejam reconectadas automaticamente assim que ficarem disponíveis"
     },
     "cta": "ENVIAR",
     "dismiss": "Ao clicar em 'enviar', confirmo que li os termos acima e consinto com eles. Você deve aceitar os termos de serviço para continuar na plataforma OpenPortability"

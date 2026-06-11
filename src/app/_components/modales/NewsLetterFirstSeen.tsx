@@ -186,6 +186,8 @@ export default function NewsLetterFirstSeen({
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [isLanguageOpen, setIsLanguageOpen] = useState(false)
+  // Automatic reconnect (separate user field, not a consent)
+  const [automaticReconnect, setAutomaticReconnect] = useState(false)
 
   // États locaux pour les consentements
   const [localConsents, setLocalConsents] = useState({
@@ -318,6 +320,17 @@ export default function NewsLetterFirstSeen({
       consentPayload,
       localConsents.email_newsletter ? email : undefined
     )
+
+    // automatic_reconnect is a separate user field (not a consent),
+    // so it has its own save path. Fire-and-forget, doesn't block submission.
+    if (userId) {
+      await fetch('/api/users/automatic-reconnect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ automatic_reconnect: automaticReconnect }),
+      }).catch(err => console.error('Error updating automatic_reconnect:', err))
+    }
+
     onSubscribe?.()
     onClose?.()
   }
@@ -458,6 +471,13 @@ export default function NewsLetterFirstSeen({
               label={t('newsletter.personalizedSupport')}
               checked={localConsents.personalized_support}
               onChange={(value: boolean) => handleLocalConsentChange('personalized_support', value)}
+              isDark={isDark}
+            />
+
+             <ConsentToggleSimple
+              label={t('newsletter.automaticReconnect')}
+              checked={automaticReconnect}
+              onChange={(value: boolean) => setAutomaticReconnect(value)}
               isDark={isDark}
             />
           </div>

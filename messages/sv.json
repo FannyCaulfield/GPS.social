@@ -385,6 +385,10 @@
       "graphLabel": {
         "title": "Visa mitt namn på grafen",
         "description": "Visas med ditt namn på det offentliga sociala webbkartan (Discovery-läge)."
+      },
+      "automaticReconnect": {
+        "title": "Automatisk återanslutning",
+        "description": "Återanslut automatiskt kontona du följer så snart de blir tillgängliga."
       }
     },
     "emailLabel": "Ange din e-postadress (obligatorisk)",
@@ -490,7 +494,8 @@
       },
       "blueskyDM": "Jag vill ta emot mina nya anslutningar via direktmeddelande på Bluesky",
       "mastodonDM": "Jag vill ta emot mina nya anslutningar via direktmeddelande på Mastodon",
-      "personalizedSupport": "Jag vill få personligt stöd via sociala nätverk från OpenPortability"
+      "personalizedSupport": "Jag vill få personligt stöd via sociala nätverk från OpenPortability",
+      "automaticReconnect": "Jag vill att mina konton återansluts automatiskt så snart de blir tillgängliga"
     },
     "cta": "SKICKA",
     "dismiss": "Genom att klicka på \"skicka\" intygar jag att jag har läst villkoren ovan och godkänner dem. Du måste godkänna användarvillkoren för att fortsätta på OpenPortability-plattformen"

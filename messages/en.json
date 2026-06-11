@@ -391,6 +391,10 @@
       "graphLabel": {
         "title": "Display my name on the graph",
         "description": "Appear with your name on the public social web map (Discovery mode)."
+      },
+      "automaticReconnect": {
+        "title": "Automatic reconnect",
+        "description": "Automatically reconnect the accounts you follow as soon as they become available."
       }
     },
     "emailLabel": "Enter your email address (required)",
@@ -496,7 +500,8 @@
       },
       "blueskyDM": "I want to receive my new connections by private message on Bluesky",
       "mastodonDM": "I want to receive my new connections by private message on Mastodon",
-      "personalizedSupport": "I want to receive personalized support via social media by OpenPortability"
+      "personalizedSupport": "I want to receive personalized support via social media by OpenPortability",
+      "automaticReconnect": "I want my accounts to be reconnected automatically as soon as they become available"
     },
     "cta": "SUBMIT",
     "dismiss": "By clicking 'submit', I certify that I have read the above conditions and consent to them. You must accept the terms of use to continue on the OpenPortability platform"

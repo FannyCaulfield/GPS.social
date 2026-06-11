@@ -99,6 +99,52 @@ export default function SwitchSettingsSection({
     fetchGraphConsent();
   }, []);
   
+  // Automatic reconnect state (separate user field, not a consent)
+  const [automaticReconnect, setAutomaticReconnect] = useState<boolean>(false);
+
+  // Fetch current automatic reconnect setting on mount
+  useEffect(() => {
+    const fetchAutomaticReconnect = async () => {
+      try {
+        const response = await fetch('/api/users/automatic-reconnect');
+        if (response.ok) {
+          const data = await response.json();
+          setAutomaticReconnect(!!data.automatic_reconnect);
+        }
+      } catch (error) {
+        console.error('Failed to fetch automatic reconnect setting:', error);
+      }
+    };
+    fetchAutomaticReconnect();
+  }, []);
+
+  // Handle automatic reconnect change
+  const handleAutomaticReconnectChange = useCallback(async (value: boolean) => {
+    // Optimistic UI: update state immediately
+    setAutomaticReconnect(value);
+
+    try {
+      const response = await fetch('/api/users/automatic-reconnect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ automatic_reconnect: value }),
+      });
+
+      if (response.ok) {
+        toast.success(t('consentUpdate.success') ?? 'Consent updated');
+      } else {
+        // Revert on error
+        setAutomaticReconnect(!value);
+        throw new Error('Failed to update automatic reconnect');
+      }
+    } catch (error) {
+      // Revert on error
+      setAutomaticReconnect(!value);
+      console.error('Failed to update automatic reconnect:', error);
+      toast.error(t('consentUpdate.error') ?? 'Failed to update consent');
+    }
+  }, [t]);
+
   // Handle graph label consent change
   const handleGraphLabelConsentChange = useCallback(async (value: boolean) => {
     // Optimistic UI: update state immediately
@@ -373,6 +419,14 @@ export default function SwitchSettingsSection({
             t('notifications.mastodonDm.description'),
             consents?.mastodon_dm ?? false,
             (value) => handleDMConsentChange('mastodon', value)
+          )}
+
+          {renderSwitch(
+            'automatic_reconnect' as ConsentType,
+            t('notifications.automaticReconnect.title') ?? 'Automatic reconnect',
+            t('notifications.automaticReconnect.description') ?? 'Automatically reconnect the accounts you follow as soon as they become available.',
+            automaticReconnect,
+            handleAutomaticReconnectChange
           )}
         </div>
       </div>
