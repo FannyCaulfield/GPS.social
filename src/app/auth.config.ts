@@ -25,8 +25,20 @@ async function enqueueNetworkSyncJobBestEffort(userId: string, provider: Network
 
   try {
     const result = await queryJobs<{ id: string }>(
+      // Guard against orphan jobs: only enqueue when a provider account actually
+      // exists for this user_id (checked across both accounts and social_accounts,
+      // mirroring the worker's getProviderAccount lookup). Without this, canonical
+      // user remapping / unpersisted links produce jobs that fail instantly with
+      // ACCOUNT_NOT_FOUND and linger after the user is deleted.
       `INSERT INTO jobs.network_sync_jobs (user_id, provider, scope, dedupe_key, status, triggered_by)
-       VALUES ($1::uuid, $2::text, 'full_sync', $3::text, 'pending', 'auth_signin')
+       SELECT $1::uuid, $2::text, 'full_sync', $3::text, 'pending', 'auth_signin'
+       WHERE EXISTS (
+         SELECT 1 FROM "next-auth".accounts a
+         WHERE a.user_id = $1::uuid AND a.provider = $2::text
+         UNION ALL
+         SELECT 1 FROM "next-auth".social_accounts s
+         WHERE s.user_id = $1::uuid AND s.provider = $2::text
+       )
        ON CONFLICT (dedupe_key)
        WHERE status IN ('pending', 'running', 'retrying')
        DO NOTHING
@@ -35,7 +47,7 @@ async function enqueueNetworkSyncJobBestEffort(userId: string, provider: Network
     )
     const rowCount = result.rowCount ?? 0
 
-    logger.logInfo('Auth', 'signIn.enqueueNetworkSyncJob', rowCount > 0 ? 'Job enqueued' : 'Job not enqueued (likely deduped)', userId, {
+    logger.logInfo('Auth', 'signIn.enqueueNetworkSyncJob', rowCount > 0 ? 'Job enqueued' : 'Job not enqueued (deduped or no provider account)', userId, {
       provider,
       scope: 'full_sync',
       dedupeKey,
