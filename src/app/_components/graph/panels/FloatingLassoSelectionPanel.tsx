@@ -343,22 +343,37 @@ export function FloatingLassoSelectionPanel({
       try {
         const hashList = Array.from(hashes);
 
-        const response = await fetch('/api/migrate/lasso_found', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ hashes: hashList }),
-        });
+        // The API caps each request at 1000 hashes (see lasso_found route),
+        // so chunk large lasso selections and merge the results.
+        const CHUNK_SIZE = 1000;
+        const aggregatedNodes: EnrichedNode[] = [];
+        let anySuccess = false;
 
-        if (!response.ok) {
-          throw new Error(`API error: ${response.status}`);
+        for (let i = 0; i < hashList.length; i += CHUNK_SIZE) {
+          const chunk = hashList.slice(i, i + CHUNK_SIZE);
+
+          const response = await fetch('/api/migrate/lasso_found', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ hashes: chunk }),
+          });
+
+          if (!response.ok) {
+            throw new Error(`API error: ${response.status}`);
+          }
+
+          const data = await response.json();
+
+          if (data.success && data.nodes) {
+            anySuccess = true;
+            aggregatedNodes.push(...data.nodes);
+          }
         }
 
-        const data = await response.json();
-        
-        if (data.success && data.nodes) {
-          setEnrichedNodes(data.nodes);
-          if (hashList.length !== data.nodes.length) {
-            console.warn(`⚠️ [LassoPanel] MISMATCH: ${hashList.length - data.nodes.length} nodes lost between frontend and API`);
+        if (anySuccess) {
+          setEnrichedNodes(aggregatedNodes);
+          if (hashList.length !== aggregatedNodes.length) {
+            console.warn(`⚠️ [LassoPanel] MISMATCH: ${hashList.length - aggregatedNodes.length} nodes lost between frontend and API`);
           }
         } else {
           setEnrichedNodes([]);

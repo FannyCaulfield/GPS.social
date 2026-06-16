@@ -225,21 +225,36 @@ export function FloatingLassoSelectionPanelLight({
         }
         const hashList = Array.from(hashes);
 
-        // Use lasso_found API - works without auth and returns enriched nodes with handles
-        const response = await fetch('/api/migrate/lasso_found', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ hashes: hashList }),
-        });
+        // The API caps each request at 1000 hashes (see lasso_found route),
+        // so chunk large lasso selections and merge the results.
+        const CHUNK_SIZE = 1000;
+        const aggregatedNodes: EnrichedNodeLight[] = [];
+        let anySuccess = false;
 
-        if (!response.ok) {
-          throw new Error(`API error: ${response.status}`);
+        for (let i = 0; i < hashList.length; i += CHUNK_SIZE) {
+          const chunk = hashList.slice(i, i + CHUNK_SIZE);
+
+          // Use lasso_found API - works without auth and returns enriched nodes with handles
+          const response = await fetch('/api/migrate/lasso_found', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ hashes: chunk }),
+          });
+
+          if (!response.ok) {
+            throw new Error(`API error: ${response.status}`);
+          }
+
+          const data = await response.json();
+
+          if (data.success && data.nodes) {
+            anySuccess = true;
+            aggregatedNodes.push(...data.nodes);
+          }
         }
 
-        const data = await response.json();
-        
-        if (data.success && data.nodes) {
-          setEnrichedNodes(data.nodes);
+        if (anySuccess) {
+          setEnrichedNodes(aggregatedNodes);
         } else {
           // Fallback: use basic node info from lassoMembers
           const basicNodes: EnrichedNodeLight[] = lassoMembers.map(m => ({
