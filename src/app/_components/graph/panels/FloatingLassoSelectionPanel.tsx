@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { GraphNode } from '@/lib/types/graph';
 import { LassoConnection, LassoStats } from '@/hooks/usePersonalNetwork';
 import { 
@@ -185,6 +185,10 @@ export function FloatingLassoSelectionPanel({
   const [activeTab, setActiveTab] = useState<TabType>('search');
   const itemsPerPage = 50;
 
+  // Signature of the last selection we successfully fetched, to dedup
+  // repeated identical selection callbacks fired by the graph.
+  const lastFetchSignatureRef = useRef<string | null>(null);
+
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -331,63 +335,89 @@ export function FloatingLassoSelectionPanel({
     }
 
     if (hashes.size === 0) {
+      lastFetchSignatureRef.current = null;
       setEnrichedNodes([]);
       setError(null);
+      setIsLoading(false);
       return;
     }
 
-    const fetchEnrichedNodes = async () => {
-      setIsLoading(true);
-      setError(null);
+    const hashList = Array.from(hashes);
 
-      try {
-        const hashList = Array.from(hashes);
+    // Dedup: the graph fires selection callbacks repeatedly with identical
+    // selections, so skip if we already fetched this exact set (labelsVersion
+    // is part of the signature so a label refresh still re-fetches).
+    const signature = `${labelsVersion}:${hashList.slice().sort().join(',')}`;
+    if (signature === lastFetchSignatureRef.current) {
+      return;
+    }
 
-        // The API caps each request at 1000 hashes (see lasso_found route),
-        // so chunk large lasso selections and merge the results.
-        const CHUNK_SIZE = 1000;
-        const aggregatedNodes: EnrichedNode[] = [];
-        let anySuccess = false;
+    const controller = new AbortController();
 
-        for (let i = 0; i < hashList.length; i += CHUNK_SIZE) {
-          const chunk = hashList.slice(i, i + CHUNK_SIZE);
+    // Debounce: the graph fires selection callbacks continuously while the
+    // lasso is being dragged, so wait for the gesture to settle before
+    // hitting the API (avoids the per-drag request storm).
+    const timer = setTimeout(() => {
+      const fetchEnrichedNodes = async () => {
+        setIsLoading(true);
+        setError(null);
 
-          const response = await fetch('/api/migrate/lasso_found', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ hashes: chunk }),
-          });
+        try {
+          // The API caps each request at 1000 hashes (see lasso_found route),
+          // so chunk large lasso selections and merge the results.
+          const CHUNK_SIZE = 1000;
+          const aggregatedNodes: EnrichedNode[] = [];
+          let anySuccess = false;
 
-          if (!response.ok) {
-            throw new Error(`API error: ${response.status}`);
+          for (let i = 0; i < hashList.length; i += CHUNK_SIZE) {
+            const chunk = hashList.slice(i, i + CHUNK_SIZE);
+
+            const response = await fetch('/api/migrate/lasso_found', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ hashes: chunk }),
+              signal: controller.signal,
+            });
+
+            if (!response.ok) {
+              throw new Error(`API error: ${response.status}`);
+            }
+
+            const data = await response.json();
+
+            if (data.success && data.nodes) {
+              anySuccess = true;
+              aggregatedNodes.push(...data.nodes);
+            }
           }
 
-          const data = await response.json();
-
-          if (data.success && data.nodes) {
-            anySuccess = true;
-            aggregatedNodes.push(...data.nodes);
+          if (anySuccess) {
+            lastFetchSignatureRef.current = signature;
+            setEnrichedNodes(aggregatedNodes);
+            if (hashList.length !== aggregatedNodes.length) {
+              console.warn(`⚠️ [LassoPanel] MISMATCH: ${hashList.length - aggregatedNodes.length} nodes lost between frontend and API`);
+            }
+          } else {
+            setEnrichedNodes([]);
           }
-        }
-
-        if (anySuccess) {
-          setEnrichedNodes(aggregatedNodes);
-          if (hashList.length !== aggregatedNodes.length) {
-            console.warn(`⚠️ [LassoPanel] MISMATCH: ${hashList.length - aggregatedNodes.length} nodes lost between frontend and API`);
-          }
-        } else {
+        } catch (err) {
+          // Ignore aborts from a superseded selection.
+          if (controller.signal.aborted) return;
+          console.error('Failed to fetch enriched nodes:', err);
+          setError(err instanceof Error ? err.message : 'Failed to load data');
           setEnrichedNodes([]);
+        } finally {
+          if (!controller.signal.aborted) setIsLoading(false);
         }
-      } catch (err) {
-        console.error('Failed to fetch enriched nodes:', err);
-        setError(err instanceof Error ? err.message : 'Failed to load data');
-        setEnrichedNodes([]);
-      } finally {
-        setIsLoading(false);
-      }
-    };
+      };
 
-    fetchEnrichedNodes();
+      fetchEnrichedNodes();
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [lassoMembers, manualSelectedHash, labelsVersion]);
 
   // Paginate
