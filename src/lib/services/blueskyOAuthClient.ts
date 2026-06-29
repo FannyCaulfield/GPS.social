@@ -90,8 +90,10 @@ export async function createBlueskyOAuthClient(): Promise<NodeOAuthClient> {
       const redis = getRedis();
       const lockKey = `bsky:lock:${key}`;
       const lockValue = `${Date.now()}-${Math.random()}`;
-      const lockTTL = 10; // seconds; auto-expires so a crashed holder never deadlocks
-      const maxWaitMs = 8000; // safety cap: never hang an HTTP request indefinitely
+      // TTL must cover the atproto refresh (which itself times out at 30s) and stay
+      // aligned with the worker (35s) so both processes serialize on the same lock.
+      const lockTTL = 35; // seconds; auto-expires so a crashed holder never deadlocks
+      const maxWaitMs = 30000; // safety cap: never hang an HTTP request indefinitely
       const pollMs = 150;
       const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -255,7 +257,10 @@ export async function createBlueskyOAuthClient(): Promise<NodeOAuthClient> {
         }
       },
     },
-    // Postgres-primary, Redis-cache session store. Survives Redis flush/eviction.
+    // Postgres is the SINGLE source of truth. We intentionally do NOT cache the
+    // session in Redis: refresh tokens are single-use, and a stale Redis copy
+    // (diverging from Postgres after a refresh in the worker or another instance)
+    // would cause us to replay an already-rotated refresh token.
     sessionStore: {
       async set(sub: string, session: any): Promise<void> {
         const serialized = JSON.stringify(session);
@@ -272,40 +277,15 @@ export async function createBlueskyOAuthClient(): Promise<NodeOAuthClient> {
           logger.logError("[BlueskyOAuthClient] sessionStore.set() Postgres write failed", e?.message ?? String(e), "system");
           throw e; // PG is the source of truth; do not silently lose the session
         }
-        // Best-effort Redis cache (6-day TTL). Failure is non-fatal.
-        try {
-          const { getRedis } = await import("../services/redisClient");
-          const redis = getRedis();
-          await redis.set(`bsky:session:${sub}`, serialized, "EX", 60 * 60 * 24 * 6);
-        } catch (e: any) {
-          logger.logWarning("[BlueskyOAuthClient] sessionStore.set() Redis cache failed", e?.message ?? String(e), "system");
-        }
       },
       async get(sub: string): Promise<any | undefined> {
-        // 1) Redis cache
-        try {
-          const { getRedis } = await import("../services/redisClient");
-          const redis = getRedis();
-          const raw = await redis.get(`bsky:session:${sub}`);
-          if (raw) return JSON.parse(raw);
-        } catch (e: any) {
-          logger.logWarning("[BlueskyOAuthClient] sessionStore.get() Redis read failed", e?.message ?? String(e), "system");
-        }
-        // 2) Postgres fallback → rehydrate cache
         try {
           const res = await queryNextAuth<{ session_encrypted: string }>(
             `SELECT session_encrypted FROM "next-auth".bluesky_oauth_sessions WHERE did = $1`,
             [sub]
           );
           if (!res.rows[0]) return undefined;
-          const serialized = decrypt(res.rows[0].session_encrypted);
-          const session = JSON.parse(serialized);
-          try {
-            const { getRedis } = await import("../services/redisClient");
-            const redis = getRedis();
-            await redis.set(`bsky:session:${sub}`, serialized, "EX", 60 * 60 * 24 * 6);
-          } catch { /* cache repopulate best-effort */ }
-          return session;
+          return JSON.parse(decrypt(res.rows[0].session_encrypted));
         } catch (e: any) {
           logger.logError("[BlueskyOAuthClient] sessionStore.get() Postgres read failed", e?.message ?? String(e), "system");
           return undefined;
@@ -330,4 +310,22 @@ export async function createBlueskyOAuthClient(): Promise<NodeOAuthClient> {
   })();
   
   return cachedClientPromise;
+}
+
+// Reads the stored OAuth session directly from Postgres (the single source of
+// truth) and decrypts it. Use this to extract rotated tokens / scope after a
+// refresh instead of relying on a Redis cache, which can be stale and would
+// cause us to replay an already-rotated (single-use) refresh token.
+export async function getStoredBlueskySession(did: string): Promise<any | null> {
+  try {
+    const res = await queryNextAuth<{ session_encrypted: string }>(
+      `SELECT session_encrypted FROM "next-auth".bluesky_oauth_sessions WHERE did = $1`,
+      [did]
+    );
+    if (!res.rows[0]) return null;
+    return JSON.parse(decrypt(res.rows[0].session_encrypted));
+  } catch (e: any) {
+    logger.logError("[BlueskyOAuthClient] getStoredBlueskySession() Postgres read failed", e?.message ?? String(e), "system");
+    return null;
+  }
 }

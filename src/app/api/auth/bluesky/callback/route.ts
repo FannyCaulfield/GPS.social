@@ -72,7 +72,7 @@ async function callbackHandler(request: NextRequest) {
       console.error('[Bluesky OAuth Callback] Missing DID in session');
       return NextResponse.json({ error: "Invalid Bluesky session from callback" }, { status: 400 });
     }
-    // Extract tokens from Redis directly since we can see the structure
+    // Extract tokens from Postgres directly (single source of truth)
     let accessToken: string | undefined;
     let refreshToken: string | undefined;
     let tokenType: string | undefined;
@@ -80,15 +80,9 @@ async function callbackHandler(request: NextRequest) {
     let handle: string | undefined;
 
     try {
-      const { getRedis } = await import('@/lib/services/redisClient');
-      const redis = getRedis();
-      const redisKey = `bsky:session:${did}`;
-      const redisData = await redis.get(redisKey);
-      
-      if (redisData) {
-        const sessionData = JSON.parse(redisData);
-        
-        // Extract tokens from the correct location
+      const { getStoredBlueskySession } = await import('@/lib/services/blueskyOAuthClient');
+      const sessionData = await getStoredBlueskySession(did);
+      if (sessionData) {
         const tokenSet = sessionData.tokenSet;
         if (tokenSet) {
           accessToken = tokenSet.access_token;
@@ -97,10 +91,10 @@ async function callbackHandler(request: NextRequest) {
           scope = tokenSet.scope;
         }
       } else {
-        console.warn('[Token Extraction] No session data in Redis for:', redisKey);
+        console.warn('[Token Extraction] No session data in Postgres for:', did);
       }
-    } catch (redisError: any) {
-      console.error('[Token Extraction] Redis access failed:', redisError.message);
+    } catch (pgError: any) {
+      console.error('[Token Extraction] Postgres read failed:', pgError.message);
     }
 
     // Now fetch profile using dpopFetch (which handles DPoP automatically)

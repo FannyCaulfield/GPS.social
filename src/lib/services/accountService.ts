@@ -97,11 +97,10 @@ export class AccountService {
         };
       }
 
-      // sessionStore.set() was called during dpopFetch — read updated tokens from Redis
-      const { getRedis } = await import('../services/redisClient');
-      const redis = getRedis();
-      const refreshedRaw = await redis.get(`bsky:session:${did}`);
-      const refreshedTokenSet = refreshedRaw ? (JSON.parse(refreshedRaw)?.tokenSet ?? {}) : {};
+      // sessionStore.set() was called during dpopFetch — read updated tokens from Postgres
+      const { getStoredBlueskySession } = await import('../services/blueskyOAuthClient');
+      const refreshedSession = await getStoredBlueskySession(did);
+      const refreshedTokenSet = refreshedSession?.tokenSet ?? {};
       const refreshedAccessToken = refreshedTokenSet.access_token;
       const refreshedRefreshToken = refreshedTokenSet.refresh_token;
       const expiresAt = typeof refreshedTokenSet.expires_at === 'string'

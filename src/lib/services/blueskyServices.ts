@@ -127,15 +127,10 @@ export class BlueskyService implements IBlueskyService {
           let token_type: string | undefined = liveSession?.tokenSet?.token_type;
           if (!scope || !token_type) {
             try {
-              const { getRedis } = await import('../services/redisClient');
-              const redis = getRedis();
-              const key = `bsky:session:${did}`;
-              const raw = await redis.get(key);
-              if (raw) {
-                const snap = JSON.parse(raw);
-                scope = scope ?? snap?.tokenSet?.scope;
-                token_type = token_type ?? snap?.tokenSet?.token_type;
-              }
+              const { getStoredBlueskySession } = await import('../services/blueskyOAuthClient');
+              const snap = await getStoredBlueskySession(did);
+              scope = scope ?? snap?.tokenSet?.scope;
+              token_type = token_type ?? snap?.tokenSet?.token_type;
             } catch {}
           }
           return {
@@ -146,13 +141,10 @@ export class BlueskyService implements IBlueskyService {
         }
       }
 
-      // Fallback: read raw JSON from Redis. Note: dpopFetch is not serializable; will be missing here.
-      const { getRedis } = await import('../services/redisClient');
-      const redis = getRedis();
-      const key = `bsky:session:${did}`;
-      const raw = await redis.get(key);
-      if (!raw) return null;
-      const sessionData = JSON.parse(raw);
+      // Fallback: read raw JSON from Postgres. Note: dpopFetch is not serializable; will be missing here.
+      const { getStoredBlueskySession } = await import('../services/blueskyOAuthClient');
+      const sessionData = await getStoredBlueskySession(did);
+      if (!sessionData) return null;
       const tokenSet = sessionData?.tokenSet || {};
       return {
         dpopFetch: undefined,
@@ -202,20 +194,15 @@ export class BlueskyService implements IBlueskyService {
       throw new Error('Missing OAuth session (DPoP) to perform follow operations');
     }
 
-    // Determine scope/token_type (may be absent on restored session; merge from Redis snapshot)
+    // Determine scope/token_type (may be absent on restored session; merge from Postgres snapshot)
     let scope: string | undefined = liveSession?.tokenSet?.scope;
     let token_type: string | undefined = liveSession?.tokenSet?.token_type;
     if (!scope || !token_type) {
       try {
-        const { getRedis } = await import('../services/redisClient');
-        const redis = getRedis();
-        const key = `bsky:session:${userDid}`;
-        const raw = await redis.get(key);
-        if (raw) {
-          const snap = JSON.parse(raw);
-          scope = scope ?? snap?.tokenSet?.scope;
-          token_type = token_type ?? snap?.tokenSet?.token_type;
-        }
+        const { getStoredBlueskySession } = await import('../services/blueskyOAuthClient');
+        const snap = await getStoredBlueskySession(userDid);
+        scope = scope ?? snap?.tokenSet?.scope;
+        token_type = token_type ?? snap?.tokenSet?.token_type;
       } catch {}
     }
     timings['scopeCheck'] = Date.now() - t0; t0 = Date.now();
