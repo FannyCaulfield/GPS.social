@@ -179,16 +179,11 @@ export async function createBlueskyOAuthClient(): Promise<NodeOAuthClient> {
             throw new Error("Failed to set cookie with any configuration");
           }
           
-          // Also store in Redis as backup for Brave compatibility
-          try {
-            const { getRedis } = await import('../services/redisClient');
-            const redis = getRedis();
-            const redisKey = `oauth_state:${key}`;
-            await redis.set(redisKey, serialized, 'EX', 60 * 30); // 30 minutes
-            console.log(`[BlueskyOAuth] State also stored in Redis as backup for key: ${key}`);
-          } catch (redisError: any) {
-            console.warn(`[BlueskyOAuth] Failed to store state in Redis backup:`, redisError.message);
-          }
+          // Pas de copie dans Redis. Le cookie est ce qui garantit que le retour OAuth se fait dans
+          // le navigateur qui a démarré la connexion. La copie Redis (ajoutée pour Brave) permettait
+          // de terminer le flux ailleurs avec la seule URL de retour, donc de faire lier un compte
+          // Bluesky à la session d'une autre personne. Si Brave perd ce cookie, il faudra une autre
+          // solution, pas ce repli.
           
         } catch (error: any) {
           console.error(`[BlueskyOAuth] Failed to set state for key: ${key}`, error.message);
@@ -209,24 +204,8 @@ export async function createBlueskyOAuthClient(): Promise<NodeOAuthClient> {
             return parsed;
           }
           
-          // If not found in cookies, try Redis backup (for Brave compatibility)
-          console.log(`[BlueskyOAuth] No state found in cookies for key: ${key}, trying Redis backup`);
-          try {
-            const { getRedis } = await import('../services/redisClient');
-            const redis = getRedis();
-            const redisKey = `oauth_state:${key}`;
-            const redisState = await redis.get(redisKey);
-            if (redisState) {
-              console.log(`[BlueskyOAuth] State found in Redis backup for key: ${key}`);
-              const parsed = JSON.parse(redisState);
-              console.log(`[BlueskyOAuth] State parsed successfully from Redis for key: ${key}`);
-              return parsed;
-            }
-          } catch (redisError: any) {
-            console.warn(`[BlueskyOAuth] Failed to get state from Redis backup:`, redisError.message);
-          }
-          
-          console.log(`[BlueskyOAuth] No state found anywhere for key: ${key}`);
+          // Cookie seulement, jamais de repli : voir `set`.
+          console.log(`[BlueskyOAuth] No state found in cookies for key: ${key}`);
           return undefined;
         } catch (error: any) {
           console.error(`[BlueskyOAuth] Failed to get/parse state for key: ${key}`, error.message);
@@ -241,17 +220,6 @@ export async function createBlueskyOAuthClient(): Promise<NodeOAuthClient> {
           // Delete from cookies
           store.delete(name);
           console.log(`[BlueskyOAuth] State deleted successfully from cookies for key: ${key}`);
-          
-          // Also delete from Redis backup
-          try {
-            const { getRedis } = await import('../services/redisClient');
-            const redis = getRedis();
-            const redisKey = `oauth_state:${key}`;
-            await redis.del(redisKey);
-            console.log(`[BlueskyOAuth] State deleted successfully from Redis backup for key: ${key}`);
-          } catch (redisError: any) {
-            console.warn(`[BlueskyOAuth] Failed to delete state from Redis backup:`, redisError.message);
-          }
         } catch (error: any) {
           console.error(`[BlueskyOAuth] Failed to delete state for key: ${key}`, error.message);
         }
