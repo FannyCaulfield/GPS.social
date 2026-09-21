@@ -51,15 +51,14 @@ async function callbackHandler(request: NextRequest) {
     // Complete OAuth flow and get session
     const { session, state } = await client.callback(searchParams);
     
-    // Parse state to extract userId for account linking
-    let stateUserId: string | undefined;
+    // Le state ne sert QU'À la page de retour. Il vient du navigateur : un `userId` qu'il
+    // contiendrait (le vieux front en envoie un) est ignoré, voir la liaison plus bas.
     let redirectPath: string | undefined;
     if (state) {
       try {
         const stateData = JSON.parse(atob(state));
-        stateUserId = stateData.userId;
         redirectPath = stateData.redirect;
-        console.log('[Bluesky OAuth Callback] Parsed state:', { stateUserId, redirectPath });
+        console.log('[Bluesky OAuth Callback] Parsed state:', { redirectPath });
       } catch (e) {
         // Legacy state format (just the path)
         redirectPath = state;
@@ -169,13 +168,13 @@ async function callbackHandler(request: NextRequest) {
         console.warn('[Profile Fallback] Failed:', fallbackError.message);
       }
     }
-    // Continue with user account linking
-    // Priority: 1) userId from state (passed from frontend), 2) current session, 3) undefined
+    // Compte à lier : celui de la session ouverte, et lui seul. Jamais un identifiant lu dans le
+    // state : il est fourni par le client, et le prendre permettait de rattacher son propre compte
+    // Bluesky à l'utilisateur de son choix, puis d'être connecté comme lui.
     const currentSession = await auth()
-    let userId = stateUserId || currentSession?.user?.id || undefined
+    let userId = currentSession?.user?.id || undefined
     
     console.log('[Bluesky OAuth Callback] User ID resolution:', {
-      stateUserId,
       sessionUserId: currentSession?.user?.id,
       resolvedUserId: userId
     });
