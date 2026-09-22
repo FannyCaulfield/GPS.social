@@ -4,6 +4,8 @@ const withNextIntl = require('next-intl/plugin')('./src/i18n/request.ts');
 const nextConfig = {
   typescript: {
     ignoreBuildErrors: false,
+    // Sans les tests : voir tsconfig.build.json.
+    tsconfigPath: 'tsconfig.build.json',
   },
   images: {
     domains: ['pbs.twimg.com', 'abs.twimg.com', 'cdn.bsky.app'],

@@ -1,0 +1,20 @@
+{
+  // Type check du `next build` (typescript.tsconfigPath de next.config.prod.js / preprod.js) :
+  // le tsconfig de l'éditeur, sans les tests. Vitest ne type-checke pas ; des fixtures périmées
+  // (colonnes legacy de users) ne doivent pas bloquer un déploiement.
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "node_modules",
+    "embedding-atlas",
+    "worker",
+    "watcher",
+    "worker_network",
+    "e2e",
+    "src/lib/__tests__",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.spec.ts",
+    "**/*.spec.tsx",
+    "vitest.config.ts"
+  ]
+}

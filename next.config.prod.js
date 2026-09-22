@@ -5,6 +5,8 @@ const nextConfig = {
   // ✅ PRODUCTION: Vérification TypeScript activée
   typescript: {
     ignoreBuildErrors: false,
+    // Sans les tests : voir tsconfig.build.json.
+    tsconfigPath: 'tsconfig.build.json',
   },
 
   images: {
