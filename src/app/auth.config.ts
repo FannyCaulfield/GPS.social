@@ -15,6 +15,7 @@ import { queryJobs } from '@/lib/database'
 import { pgSocialAccountRepository } from '@/lib/repositories/auth/pg-social-account-repository'
 import { hydrateLegacyUserFromSocialAccounts, mapDbSocialAccount, mapSocialAccountToSessionSocialAccount } from '@/lib/types/social-account'
 import { verifyCredentialsSignature } from '@/lib/auth/credentials-signature'
+import { verifyMastodonIdentity } from '@/lib/auth/mastodon-identity'
 
 import { auth } from "./auth"
 
@@ -136,6 +137,20 @@ export const authConfig = {
     if (!account) {
         logger.logError('Auth', 'signIn', 'No account provided during sign in', user?.id);
         return false;
+      }
+
+      // Mastodon : l'instance du compte est tirée de `profile.url`, renvoyé par le serveur de
+      // connexion lui-même. Avant de s'y fier (recherche du membre, création, liaison), on la fait
+      // confirmer par l'instance annoncée ; sinon un faux serveur ouvrirait la session d'un autre.
+      if (account.provider === 'mastodon') {
+        const mastodonProfile = profile as MastodonProfile | undefined;
+        const confirmedInstance = await verifyMastodonIdentity(mastodonProfile, account.access_token);
+        if (!confirmedInstance) {
+          logger.logError('Auth', 'signIn', 'Mastodon identity not confirmed by the claimed instance', user?.id, {
+            claimedUrl: typeof mastodonProfile?.url === 'string' ? mastodonProfile.url : null,
+          });
+          return false;
+        }
       }
 
       try {
