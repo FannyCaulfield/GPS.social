@@ -7,10 +7,15 @@ import logger from '@/lib/log_utils';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
+// Les images que le front joint à un partage (src/lib/utils.ts, MigrationSuccessModal).
+const SHAREABLE_IMAGES = ['/share_image.jpeg'] as const;
+
 // Schéma de validation pour le partage sur Mastodon
 const MastodonShareSchema = z.object({
   text: z.string().min(1, "Text can't be empty").max(500, "Text can't exceed 500 characters"),
-  imageUrl: z.string().optional(), // URL de l'image à joindre (chemin relatif depuis /public)
+  // Seulement une image de /public prévue pour le partage : le chemin est lu sur le disque puis
+  // envoyé à l'instance de la personne, il ne doit jamais venir tel quel du client.
+  imageUrl: z.enum(SHAREABLE_IMAGES).optional(),
   imageAlt: z.string().max(1500).optional() // Texte alternatif pour l'image
 }).strict();
 
