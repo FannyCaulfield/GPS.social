@@ -41,9 +41,12 @@ export const POST = withValidation(
       const { hashes } = data
       const mastodonInstance = getConnectedMastodonInstance(session.user)
 
-      // Resolve hashes to accounts (twitter_id + handles) via GraphNodesService
+      // Resolve hashes to accounts (twitter_id + handles) via GraphNodesService.
+      // Même filtre que lasso_found : on ne suit que les membres qui ont consenti à être montrés.
+      // Les hashes viennent du client (coordonnées publiques des tuiles) : sans ce filtre, n'importe
+      // quel nœud membre serait suivi et son id X ↔ comptes rendu ensuite par /api/stats/lasso.
       const graphNodesService = new GraphNodesService()
-      const resolvedNodes = await graphNodesService.getNodesByHashes(hashes)
+      const resolvedNodes = await graphNodesService.getMemberNodesByHashesWithConsent(hashes)
 
       if (resolvedNodes.length === 0) {
         logger.logWarning('API', 'POST /api/migrate/send_follow_lasso', 'No nodes found for provided hashes', userId, {

@@ -38,8 +38,10 @@ export const GET = withValidation(
       if (completedRequests.length > 0) {
         const twitterIds = completedRequests.map(r => r.target_twitter_id)
         try {
-          // Get enriched data with social handles (includes coordinates for hash)
-          const enrichedNodes = await graphNodesService.getNodesByTwitterIds(twitterIds)
+          // Get enriched data with social handles (includes coordinates for hash).
+          // Membres consentants seulement : d'anciennes demandes peuvent viser des personnes qui
+          // n'ont pas consenti à être montrées (avant le filtre de send_follow_lasso).
+          const enrichedNodes = await graphNodesService.getNodesByTwitterIds(twitterIds, { withNameConsent: true })
           const enrichedMap = new Map(enrichedNodes.map(n => [n.twitter_id, n]))
           
           // Build hashes from enriched nodes (avoids duplicate DB call)
@@ -82,12 +84,15 @@ export const GET = withValidation(
       });
       
 
+      // L'id X de la cible ne sort jamais : avec les pseudos, il relierait les comptes d'une personne.
+      const withoutTwitterId = ({ target_twitter_id: _targetTwitterId, ...rest }: any) => rest
+
       return NextResponse.json({
         success: true,
         stats,
-        completed: enrichedCompleted,
-        failed: failedRequests,
-        pending: pendingRequests,
+        completed: enrichedCompleted.map(withoutTwitterId),
+        failed: failedRequests.map(withoutTwitterId),
+        pending: pendingRequests.map(withoutTwitterId),
         connectedHashes, // Array of coord_hashes for connected nodes (for graph highlighting)
       })
     } catch (error) {

@@ -29,7 +29,7 @@ export interface LassoStats {
 
 export interface LassoConnection {
   id: string;
-  target_twitter_id: string;
+  target_twitter_id?: string; // plus renvoyé par /api/stats/lasso
   platform: 'bluesky' | 'mastodon';
   status: 'pending' | 'completed' | 'failed';
   error_message?: string;

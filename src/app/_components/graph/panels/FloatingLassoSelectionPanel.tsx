@@ -1179,7 +1179,7 @@ export function FloatingLassoSelectionPanel({
                               );
                             })()
                           )}
-                          {!connection.bluesky_handle && !connection.mastodon_handle && (
+                          {!connection.bluesky_handle && !connection.mastodon_handle && connection.target_twitter_id && (
                             <span className="text-[12px] text-slate-500 font-medium">
                               ID: {connection.target_twitter_id}
                             </span>

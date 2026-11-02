@@ -126,6 +126,33 @@ export const pgGraphNodesRepository = {
     }
   },
 
+  /**
+   * Comme getNodesByTwitterIds, mais seulement les nœuds membres présents dans
+   * consent.users_with_name_consent (même filtre que getMemberNodesByHashesWithConsent).
+   */
+  async getMemberNodesByTwitterIdsWithConsent(twitterIds: string[]): Promise<GraphNodeRow[]> {
+    if (twitterIds.length === 0) return []
+
+    try {
+      const placeholders = twitterIds.map((_, i) => `$${i + 1}`).join(', ')
+
+      const result = await queryGraph(
+        `SELECT g.id::text as id, g.label, g.x, g.y, g.size, g.color, g.community, g.degree, g.tier, g.graph_label, g.node_type, g.created_at, g.updated_at
+         FROM ${GRAPH_NODES_TABLE} g
+         INNER JOIN consent.users_with_name_consent u ON g.id = u.twitter_id
+         WHERE g.node_type = 'member'
+           AND g.id IN (${placeholders})`,
+        twitterIds
+      )
+
+      return result.rows as GraphNodeRow[]
+    } catch (error) {
+      const errorString = error instanceof Error ? error.message : String(error)
+      logger.logError('Repository', 'pgGraphNodesRepository.getMemberNodesByTwitterIdsWithConsent', errorString, 'system', { twitterIdsCount: twitterIds.length })
+      throw error
+    }
+  },
+
   async getNodesByTwitterIds(twitterIds: string[]): Promise<GraphNodeRow[]> {
     if (twitterIds.length === 0) return []
 

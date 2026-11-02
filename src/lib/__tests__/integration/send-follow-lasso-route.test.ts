@@ -64,7 +64,7 @@ vi.mock('@/lib/repositories/public/pg-lasso-repository', () => ({
 
 vi.mock('@/lib/services/graphNodesService', () => ({
   GraphNodesService: class {
-    getNodesByHashes = mockGetNodesByHashes
+    getMemberNodesByHashesWithConsent = mockGetNodesByHashes
   },
 }))
 

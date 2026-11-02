@@ -154,9 +154,13 @@ export class GraphNodesService {
 
   /**
    * Récupère les nœuds du graphe par leurs twitter_ids
-   * et enrichit avec les informations de matching depuis Redis
+   * et enrichit avec les informations de matching depuis Redis.
+   * `withNameConsent` : seulement les membres de users_with_name_consent.
    */
-  async getNodesByTwitterIds(twitterIds: string[]): Promise<LassoNodeMatch[]> {
+  async getNodesByTwitterIds(
+    twitterIds: string[],
+    { withNameConsent = false }: { withNameConsent?: boolean } = {}
+  ): Promise<LassoNodeMatch[]> {
     if (twitterIds.length === 0) return []
 
     logger.logDebug(
@@ -167,7 +171,9 @@ export class GraphNodesService {
     )
 
     // 1. Récupérer les nœuds depuis PostgreSQL
-    const nodes = await pgGraphNodesRepository.getNodesByTwitterIds(twitterIds)
+    const nodes = withNameConsent
+      ? await pgGraphNodesRepository.getMemberNodesByTwitterIdsWithConsent(twitterIds)
+      : await pgGraphNodesRepository.getNodesByTwitterIds(twitterIds)
 
     if (nodes.length === 0) {
       return []
