@@ -13,7 +13,6 @@ export async function handleGlobalStatsCacheInvalidation(payload: GlobalStatsCac
       return;
     }
 
-    // Keep behavior identical to /api/internal/refresh-redis-cache
     await redis.set('stats:global', JSON.stringify(stats), 86400);
 
     // Additionally notify connected clients via SSE with FULL stats

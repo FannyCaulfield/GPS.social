@@ -1,7 +1,12 @@
 const withNextIntl = require('next-intl/plugin')('./src/i18n/request.ts');
+const analyticsProxy = require('./next.analytics-proxy.js');
+const buildVersionEnv = require('./next.build-version.js');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // La version de l'app (commit court du build), pour l'avis des beta testeurs : next.build-version.js.
+  env: buildVersionEnv,
+
   // ✅ PRODUCTION: Vérification TypeScript activée
   typescript: {
     ignoreBuildErrors: false,
@@ -23,15 +28,16 @@ const nextConfig = {
   // Active la compression gzip
   compress: true,
 
-  // Transpile embedding-atlas to avoid minification issues with its toolbar
-  transpilePackages: ['embedding-atlas'],
+  // Le pays des visiteurs pour la mesure d'audience (next.analytics-proxy.js).
+  serverExternalPackages: analyticsProxy.serverExternalPackages,
+  outputFileTracingIncludes: analyticsProxy.outputFileTracingIncludes,
 
   experimental: {
     staleTimes: {
       dynamic: 30,  // 30 secondes pour les pages dynamiques
       static: 300,  // 5 minutes pour les pages statiques
     },
-    optimizePackageImports: ['lucide-react', '@heroicons/react', 'react-icons'],
+    optimizePackageImports: ['lucide-react'],
   },
 
   turbopack: {
@@ -40,55 +46,14 @@ const nextConfig = {
     },
   },
 
-  // ✅ Webpack config pour production (embedding-atlas + duckdb)
+  // Webpack (build avec --webpack seulement ; le build par défaut passe par Turbopack)
   webpack: (config, { isServer }) => {
-    // Fix pour embedding-atlas: résout le conflit avec asset/inline modules
-    // https://github.com/vercel/next.js/discussions/36981
-    if (config.module.generator) {
-      config.module.generator['asset/resource'] = config.module.generator.asset;
-      config.module.generator['asset/source'] = config.module.generator.asset;
-      delete config.module.generator.asset;
-    }
-
     if (!isServer) {
       config.resolve = config.resolve || {};
       config.resolve.fallback = {
         ...(config.resolve.fallback || {}),
         worker_threads: false,
       };
-    }
-
-    // Fix pour embedding-atlas: isoler dans son propre chunk chargé dynamiquement
-    // et exclure ce module spécifique de la minification via Terser.
-    // https://github.com/vercel/next.js/issues/59594
-    if (!isServer) {
-      const TerserPlugin = require('terser-webpack-plugin');
-
-      // Forcer embedding-atlas dans son propre chunk pour le lazy loading
-      config.optimization.splitChunks = {
-        ...config.optimization.splitChunks,
-        cacheGroups: {
-          ...config.optimization.splitChunks?.cacheGroups,
-          embeddingAtlas: {
-            test: /[\\/]node_modules[\\/]embedding-atlas[\\/]/,
-            name: 'embedding-atlas',
-            chunks: 'async', // uniquement pour les imports dynamiques
-            priority: 50,
-            enforce: true,
-          },
-        },
-      };
-
-      // Utiliser Terser et exclure embedding-atlas de la minification
-      config.optimization.minimizer = [
-        new TerserPlugin({
-          exclude: /[\\/]node_modules[\\/]embedding-atlas[\\/]/,
-          terserOptions: {
-            compress: true,
-            mangle: true,
-          },
-        }),
-      ];
     }
 
     // Ignore les warnings de duckdb-wasm
@@ -107,7 +72,9 @@ const nextConfig = {
     return config;
   },
 
-  // Headers de sécurité
+  // Headers de sécurité : l'app en est la seule source (V3-13 ; nginx ne doit pas les poser en plus, voir
+  // docs/etat/ETAT_mise_en_prod.md § 4). La CSP, elle, est posée par src/middleware.ts (nonce par
+  // requête, src/lib/security/csp.ts), pas ici.
   headers: async () => [
     {
       source: '/:path*',
@@ -117,16 +84,19 @@ const nextConfig = {
         { key: 'X-XSS-Protection', value: '1; mode=block' },
         { key: 'X-Frame-Options', value: 'DENY' },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
-        { key: 'Referrer-Policy', value: 'origin-when-cross-origin' },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       ],
     },
   ],
 
-  // Rewrites pour les favicons avec préfixe locale (évite 404 sur /fr/favicon.svg)
+  // Rewrites pour les favicons avec préfixe locale (évite 404 sur /fr/favicon.svg), et le relais
+  // de la mesure d'audience (next.analytics-proxy.js).
   rewrites: async () => [
     { source: '/:locale/favicon.svg', destination: '/favicon.svg' },
     { source: '/:locale/favicon.ico', destination: '/favicon.ico' },
+    { source: '/:locale/apple-touch-icon.png', destination: '/apple-touch-icon.png' },
+    ...analyticsProxy,
   ],
 
   output: 'standalone',

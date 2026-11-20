@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { pgGraphNodesRepository } from '@/lib/repositories/graph/pg-graph-nodes-repository';
 import { auth } from '@/app/auth';
+import { apiError, internalErrorResponse } from '@/lib/api-errors';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ export async function GET() {
     const userId = session?.user?.id;
 
     if (!userId) {
-      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+      return apiError(401, 'ERR_AUTH_REQUIRED', 'Authentication required');
     }
 
     const consentLevel = await pgGraphNodesRepository.getNameConsent(userId);
@@ -26,6 +27,6 @@ export async function GET() {
     });
   } catch (error) {
     console.error('Error fetching user consent:', error);
-    return NextResponse.json({ error: 'Failed to fetch consent' }, { status: 500 });
+    return internalErrorResponse(error, 'Failed to fetch consent');
   }
 }

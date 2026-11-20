@@ -20,9 +20,17 @@ declare module "next-auth" {
       mastodon_username?: string | null
       mastodon_image?: string | null
       mastodon_instance?: string | null
+      /** Le dernier passage par l'OAuth de Mastodon (secondes Unix) : `/admin` l'exige récent. */
+      mastodon_auth_at?: number | null
       bluesky_id?: string | null
       bluesky_username?: string | null
       bluesky_image?: string | null
+      youtube_id?: string | null
+      youtube_username?: string | null
+      youtube_image?: string | null
+      linkedin_id?: string | null
+      linkedin_username?: string | null
+      linkedin_image?: string | null
       social_accounts?: SessionSocialAccount[]
     } & DefaultSession["user"]
   }
@@ -42,9 +50,17 @@ declare module "next-auth" {
     mastodon_username?: string | null
     mastodon_image?: string | null
     mastodon_instance?: string | null
+    /** Le dernier passage par l'OAuth de Mastodon (secondes Unix) : `/admin` l'exige récent. */
+    mastodon_auth_at?: number | null
     bluesky_id?: string | null
     bluesky_username?: string | null
     bluesky_image?: string | null
+    youtube_id?: string | null
+    youtube_username?: string | null
+    youtube_image?: string | null
+    linkedin_id?: string | null
+    linkedin_username?: string | null
+    linkedin_image?: string | null
     social_accounts?: SessionSocialAccount[]
   }
 }
@@ -65,6 +81,8 @@ declare module "next-auth/jwt" {
     mastodon_username?: string
     mastodon_image?: string
     mastodon_instance?: string | null
+    /** Le dernier passage par l'OAuth de Mastodon (secondes Unix) : `/admin` l'exige récent. */
+    mastodon_auth_at?: number | null
     bluesky_id?: string
     bluesky_username?: string
     bluesky_image?: string

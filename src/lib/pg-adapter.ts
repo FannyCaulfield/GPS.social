@@ -12,7 +12,11 @@ import { pgUserRepository } from './repositories/auth/pg-user-repository'
 import { pgAccountRepository } from './repositories/auth/pg-account-repository'
 import { pgSocialAccountRepository } from './repositories/auth/pg-social-account-repository'
 import { pgMastodonInstanceRepository } from './repositories/auth/pg-mastodon-instance-repository'
+import { pgMemberLinkedinRepository } from './repositories/network/pg-member-linkedin-repository'
+import { linkedinNameToStore } from './v3/memberLinkedin'
+import { recordAccountProfile } from './services/memberIdentityService'
 import type { DBUser } from './types/database'
+import { seedFeedConsentForNewMember } from './consent/seedFeedConsent'
 import { hydrateLegacyUserFromSocialAccounts, mapDbSocialAccount } from './types/social-account'
 
 export interface CustomAdapterUser extends Omit<AdapterUser, 'image'> {
@@ -32,6 +36,12 @@ export interface CustomAdapterUser extends Omit<AdapterUser, 'image'> {
   mastodon_username?: string | null
   mastodon_image?: string | null
   mastodon_instance?: string | null
+  youtube_id?: string | null
+  youtube_username?: string | null
+  youtube_image?: string | null
+  linkedin_id?: string | null
+  linkedin_username?: string | null
+  linkedin_image?: string | null
 }
 
 export interface TwitterData extends Profile {
@@ -45,6 +55,25 @@ export interface TwitterData extends Profile {
 
 function getMastodonInstance(profile: MastodonProfile): string {
   return new URL(profile.url).origin
+}
+
+/**
+ * Le nom de la connexion LinkedIn, pour la carte de profil v3 (28/10 ; migration 101) :
+ * gardé dans `identity.platform_accounts.metadata`, jamais l'e-mail. `username` reste l'e-mail
+ * (l'ancien front le lit). Jamais bloquant : la connexion réussit même si l'écriture échoue.
+ */
+async function recordLinkedinName(userId: string, profile: LinkedInProfile | YouTubeProfile): Promise<void> {
+  const name = linkedinNameToStore(profile)
+  if (!name || !profile.sub) return
+  try {
+    if (!(await pgMemberLinkedinRepository.recordName(userId, profile.sub, name))) {
+      logger.logWarning('Auth', 'recordLinkedinName', 'LinkedIn account row not found, name not kept', userId)
+    }
+  } catch (error) {
+    logger.logWarning('Auth', 'recordLinkedinName', 'LinkedIn name not kept', userId, {
+      reason: error instanceof Error ? error.message : String(error),
+    })
+  }
 }
 
 async function syncSocialAccountFromProfile(userId: string, provider: SocialProvider, profile: ProviderProfile, email?: string | null): Promise<void> {
@@ -75,6 +104,26 @@ async function syncSocialAccountFromProfile(userId: string, provider: SocialProv
       is_primary: true,
       last_seen_at: new Date(),
     })
+    // Le nom et la photo du compte, pour l'identité de la personne (102). Jamais bloquant.
+    await recordAccountProfile(userId, 'mastodon', { id: mastodonData.id, instance: getMastodonInstance(mastodonData) },
+      { displayName: mastodonData.display_name, avatar: mastodonData.avatar, username: mastodonData.username })
+    return
+  }
+
+  // YouTube (Google) et LinkedIn : OIDC, l'identifiant stable est `sub`.
+  if (provider === 'youtube' || provider === 'linkedin') {
+    const oidcData = profile as YouTubeProfile | LinkedInProfile
+    await pgSocialAccountRepository.upsertSocialAccount({
+      user_id: userId,
+      provider,
+      provider_account_id: oidcData.sub,
+      username: oidcData.email ?? oidcData.name ?? null,
+      instance: '',
+      email: email ?? oidcData.email ?? null,
+      is_primary: true,
+      last_seen_at: new Date(),
+    })
+    if (provider === 'linkedin') await recordLinkedinName(userId, oidcData)
     return
   }
 
@@ -89,6 +138,8 @@ async function syncSocialAccountFromProfile(userId: string, provider: SocialProv
     is_primary: true,
     last_seen_at: new Date(),
   })
+  await recordAccountProfile(userId, 'bluesky', { id: blueskyData.did || blueskyData.id },
+    { displayName: blueskyData.displayName, avatar: blueskyData.avatar, username: blueskyData.handle || blueskyData.username })
 }
 
 export interface MastodonProfile extends Profile {
@@ -110,10 +161,28 @@ export interface BlueskyProfile extends Profile {
   identifier?: string
 }
 
+export interface YouTubeProfile extends Profile {
+  sub: string
+  name?: string
+  email?: string
+  picture?: string
+  given_name?: string
+  family_name?: string
+}
 
-export type ProviderProfile = TwitterData | MastodonProfile | BlueskyProfile 
+export interface LinkedInProfile extends Profile {
+  sub: string
+  name?: string
+  given_name?: string
+  family_name?: string
+  picture?: string
+  email?: string
+  email_verified?: boolean
+}
 
-type SocialProvider = 'twitter' | 'bluesky' | 'mastodon'
+export type ProviderProfile = TwitterData | MastodonProfile | BlueskyProfile | YouTubeProfile | LinkedInProfile
+
+type SocialProvider = 'twitter' | 'bluesky' | 'mastodon' | 'youtube' | 'linkedin'
 
 export class UnlinkError extends Error {
   constructor(
@@ -154,7 +223,13 @@ async function dbUserToAdapterUser(user: DBUser): Promise<CustomAdapterUser> {
     mastodon_id: hydratedUser.mastodon_id ?? null,
     mastodon_username: hydratedUser.mastodon_username ?? null,
     mastodon_image: null,
-    mastodon_instance: hydratedUser.mastodon_instance ?? null
+    mastodon_instance: hydratedUser.mastodon_instance ?? null,
+    youtube_id: hydratedUser.youtube_id ?? null,
+    youtube_username: hydratedUser.youtube_username ?? null,
+    youtube_image: null,
+    linkedin_id: hydratedUser.linkedin_id ?? null,
+    linkedin_username: hydratedUser.linkedin_username ?? null,
+    linkedin_image: null,
   }
 }
 
@@ -260,6 +335,8 @@ export async function createUser(
     if (profile) {
       await syncSocialAccountFromProfile(newUser.id, provider, profile, newUser.email)
     }
+    // F13 : ligne `feed` d'origine `default` pour un nouveau membre (jamais bloquant).
+    await seedFeedConsentForNewMember(newUser)
     return dbUserToAdapterUser(newUser)
   }
 
@@ -276,6 +353,7 @@ export async function createUser(
   }
 
   const newUser = await pgUserRepository.createUser(userToCreate)
+  await seedFeedConsentForNewMember(newUser)
   return dbUserToAdapterUser(newUser)
 }
 
@@ -290,7 +368,7 @@ export async function getUserByEmail(email: string): Promise<CustomAdapterUser |
 }
 
 export async function getUserByAccount(
-  { providerAccountId, provider }: { providerAccountId: string; provider: 'twitter' | 'bluesky' | 'mastodon' }
+  { providerAccountId, provider }: { providerAccountId: string; provider: 'twitter' | 'bluesky' | 'mastodon' | 'youtube' | 'linkedin' }
 ): Promise<CustomAdapterUser | null> {
 
   if (provider === 'mastodon') {
@@ -307,14 +385,14 @@ export async function updateUser(user: Partial<AdapterUser> & Pick<AdapterUser, 
 export async function updateUser(
   userId: string,
   providerData?: {
-    provider: 'twitter' | 'bluesky' | 'mastodon',
+    provider: 'twitter' | 'bluesky' | 'mastodon' | 'youtube' | 'linkedin',
     profile: ProviderProfile
   }
 ): Promise<CustomAdapterUser>
 export async function updateUser(
   userOrId: (Partial<AdapterUser> & Pick<AdapterUser, "id">) | string,
   providerData?: {
-    provider: 'twitter' | 'bluesky' | 'mastodon',
+    provider: 'twitter' | 'bluesky' | 'mastodon' | 'youtube' | 'linkedin',
     profile: ProviderProfile
   }
 ): Promise<CustomAdapterUser> {
@@ -341,9 +419,18 @@ export async function updateUser(
     const blueskyData = providerData.profile as BlueskyProfile
     updates.name = blueskyData.displayName || blueskyData.name
   }
+  // YouTube, LinkedIn : liaison à un compte existant seulement. On n'écrase ni son nom ni son
+  // e-mail avec ceux du compte Google / LinkedIn : rien à changer sur la ligne users.
 
+  // Un UPDATE sans colonne serait du SQL invalide (« SET , updated_at »).
+  const updatedUser = Object.keys(updates).length > 0
+    ? await pgUserRepository.updateUser(userId, updates)
+    : await pgUserRepository.getUser(userId)
 
-  const updatedUser = await pgUserRepository.updateUser(userId, updates)
+  if (!updatedUser) {
+    logger.logError('Auth', 'updateUser', 'User not found', userId)
+    throw new Error("User not found")
+  }
 
   if (providerData?.provider && providerData.profile) {
     await syncSocialAccountFromProfile(userId, providerData.provider, providerData.profile, updatedUser.email)
@@ -392,7 +479,7 @@ export async function linkAccount(account: AdapterAccount): Promise<void> {
   })
 
   const provider = account.provider === 'piaille' ? 'mastodon' : account.provider
-  if (provider !== 'twitter' && provider !== 'bluesky' && provider !== 'mastodon') {
+  if (provider !== 'twitter' && provider !== 'bluesky' && provider !== 'mastodon' && provider !== 'youtube' && provider !== 'linkedin') {
     return
   }
 
@@ -501,13 +588,24 @@ export async function getAccountsByUserId(userId: string): Promise<AdapterAccoun
 
   }
 
+  for (const provider of ['youtube', 'linkedin'] as const) {
+    const socialAccount = socialAccounts.find((account) => account.provider === provider)
+    if (socialAccount?.provider_account_id) {
+      accounts.push({
+        provider,
+        type: 'oauth',
+        providerAccountId: socialAccount.provider_account_id,
+        userId: user.id
+      })
+    }
+  }
 
   return accounts
 }
 
 async function unlinkAccountImpl(
   userId: string,
-  provider: 'twitter' | 'bluesky' | 'mastodon'
+  provider: SocialProvider
 ): Promise<void> {
 
   const socialAccounts = await pgSocialAccountRepository.getSocialAccountsByUserId(userId)
@@ -541,7 +639,7 @@ async function unlinkAccountImpl(
   }
 
   // Delete account entry
-  await pgAccountRepository.deleteAccount(provider, matchingSocialAccount.provider_account_id)
+  await pgAccountRepository.deleteAccount(provider, matchingSocialAccount.provider_account_id, userId)
   await pgSocialAccountRepository.deleteSocialAccount(userId, dbProvider, matchingSocialAccount.provider_account_id, matchingSocialAccount.instance)
 }
 
@@ -561,7 +659,7 @@ export async function unlinkAccount(
     throw new UnlinkError("User not found", "NOT_FOUND", 404)
   }
 
-  await unlinkAccountImpl(user.id, account.provider as 'twitter' | 'bluesky' | 'mastodon')
+  await unlinkAccountImpl(user.id, account.provider as SocialProvider)
 }
 
 type CustomPgAdapter = Omit<Adapter, 'getUserByAccount' | 'updateUser' | 'createUser' | 'linkAccount'> & {
@@ -569,7 +667,7 @@ type CustomPgAdapter = Omit<Adapter, 'getUserByAccount' | 'updateUser' | 'create
   updateUser: {
     (user: Partial<AdapterUser> & Pick<AdapterUser, "id">): Promise<CustomAdapterUser>
     (userId: string, providerData?: {
-      provider: 'twitter' | 'bluesky' | 'mastodon',
+      provider: 'twitter' | 'bluesky' | 'mastodon' | 'youtube' | 'linkedin',
       profile: ProviderProfile
     }): Promise<CustomAdapterUser>
   }

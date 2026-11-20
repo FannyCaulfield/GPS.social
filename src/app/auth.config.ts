@@ -1,11 +1,12 @@
 import { NextAuthConfig } from "next-auth"
 import TwitterProvider from "next-auth/providers/twitter"
 import MastodonProvider from "next-auth/providers/mastodon"
+import LinkedInProvider from "next-auth/providers/linkedin"
 import { pgAdapter } from "@/lib/pg-adapter"
-import type { MastodonProfile } from "@/lib/pg-adapter"
+import type { MastodonProfile, YouTubeProfile, LinkedInProfile } from "@/lib/pg-adapter"
 import type { User, Account, Profile } from "next-auth"
 import type { AdapterUser } from "next-auth/adapters"
-import { isTwitterProfile, isMastodonProfile, isBlueskyProfile } from "./auth"
+import { isTwitterProfile, isMastodonProfile, isBlueskyProfile, isYouTubeProfile, isLinkedInProfile } from "./auth"
 import type { AdapterAccountType } from "next-auth/adapters"
 import type { CustomAdapterUser } from '@/lib/pg-adapter'
 import logger from '@/lib/log_utils'
@@ -16,10 +17,31 @@ import { pgSocialAccountRepository } from '@/lib/repositories/auth/pg-social-acc
 import { hydrateLegacyUserFromSocialAccounts, mapDbSocialAccount, mapSocialAccountToSessionSocialAccount } from '@/lib/types/social-account'
 import { verifyCredentialsSignature } from '@/lib/auth/credentials-signature'
 import { verifyMastodonIdentity } from '@/lib/auth/mastodon-identity'
+import { sameOriginRedirect } from '@/lib/auth/same-origin-redirect'
+import { connectionErrorPath } from '@/lib/auth/onboarding-error-redirect'
 
 import { auth } from "./auth"
 
-type NetworkProvider = 'bluesky' | 'mastodon'
+/** Le cookie où NextAuth garde la `callbackUrl` d'une connexion (nommé ci-dessous, `cookies.callbackUrl`). */
+const CALLBACK_URL_COOKIE = 'next-auth.callback-url'
+
+/**
+ * L'adresse d'un refus du callback `signIn` (compte déjà lié, YouTube ou LinkedIn sans session) : la page
+ * de retour de la connexion, lue dans le cookie de NextAuth, avec `&error=ERR_…` ; sans elle, l'aiguillage
+ * `/auth/error` (connectionErrorPath).
+ */
+async function signInErrorPath(authError: string): Promise<string> {
+  let callbackUrl: string | undefined
+  try {
+    const { cookies } = await import('next/headers')
+    callbackUrl = (await cookies()).get(CALLBACK_URL_COOKIE)?.value
+  } catch {
+    // Hors d'une requête (tests) : l'aiguillage.
+  }
+  return connectionErrorPath(authError, callbackUrl)
+}
+
+type NetworkProvider = 'bluesky' | 'mastodon' | 'youtube'
 
 async function enqueueNetworkSyncJobBestEffort(userId: string, provider: NetworkProvider): Promise<void> {
   const dedupeKey = `auth_signin:${userId}:${provider}:full_sync`
@@ -114,7 +136,7 @@ export const authConfig = {
       }
     },
     callbackUrl: {
-      name: `next-auth.callback-url`,
+      name: CALLBACK_URL_COOKIE,
       options: {
         sameSite: 'lax',
         path: '/',
@@ -171,7 +193,25 @@ export const authConfig = {
               mastodonId: mastodonProfile.id,
               instance
             });
-            return '/auth/error?error=MastodonAccountAlreadyLinked';
+            return signInErrorPath('MastodonAccountAlreadyLinked');
+          }
+
+          // Reconnexion d'un compte déjà lié à cette session : NextAuth ne rappelle pas linkAccount,
+          // le jeton resterait celui de la première liaison, sans les droits demandés depuis
+          // (`write:favourites`, F10). Jamais bloquant : la connexion aboutit même si l'écriture échoue.
+          if (existingUser && account.access_token) {
+            try {
+              const { pgAccountRepository } = await import('@/lib/repositories/auth/pg-account-repository');
+              await pgAccountRepository.replaceAccessToken('mastodon', session.user.id, mastodonProfile.id, {
+                access_token: account.access_token,
+                scope: account.scope ?? null,
+                token_type: account.token_type ?? null,
+              });
+            } catch (error) {
+              logger.logError('Auth', 'signIn', 'Failed to refresh Mastodon token on reconnection', session.user.id, {
+                error: error instanceof Error ? error.message : String(error),
+              });
+            }
           }
         }
         
@@ -193,7 +233,7 @@ export const authConfig = {
                 existingUserId: existingUser.id,
                 blueskyId: account.providerAccountId
               });
-              return '/auth/error?error=BlueskyAccountAlreadyLinked';
+              return signInErrorPath('BlueskyAccountAlreadyLinked');
             }
 
             await pgAdapter.linkAccount({
@@ -233,8 +273,58 @@ export const authConfig = {
               existingUserId: existingUser.id,
               twitterId: account.providerAccountId
             });
-            return '/auth/error?error=TwitterAccountAlreadyLinked';
+            return signInErrorPath('TwitterAccountAlreadyLinked');
           }
+        }
+
+        // YouTube et LinkedIn : liaison à un compte existant SEULEMENT (décidé le 21/09/2026).
+        // Ni inscription ni connexion par ces réseaux : sans session ouverte, on refuse ici, avant
+        // que NextAuth ne crée un utilisateur.
+        if (account.provider === 'youtube' || account.provider === 'linkedin') {
+          const label = account.provider === 'youtube' ? 'YouTube' : 'LinkedIn';
+
+          if (!session?.user?.id) {
+            logger.logWarning('Auth', 'signIn', `${label} sign-in refused: link-only provider without an open session`, undefined, {
+              provider: account.provider,
+            });
+            return signInErrorPath('LinkRequiresAccount');
+          }
+
+          const { pgUserRepository } = await import('@/lib/repositories/auth/pg-user-repository');
+          const existingUser = await pgUserRepository.getUserByProviderId(account.provider, account.providerAccountId);
+
+          if (existingUser && existingUser.id !== session.user.id) {
+            logger.logError('Auth', 'signIn', `This ${label} account is already linked to another user`, session.user.id, {
+              existingUserId: existingUser.id,
+              provider: account.provider,
+              providerAccountId: account.providerAccountId,
+            });
+            return signInErrorPath(`${label}AccountAlreadyLinked`);
+          }
+
+          // Écrit ici plutôt que laissé à NextAuth : quand le compte est déjà lié à cette session,
+          // NextAuth ne rappelle pas linkAccount et les jetons resteraient ceux de la première liaison
+          // (le worker lit l'access token YouTube dans "next-auth".accounts).
+          await pgAdapter.linkAccount({
+            userId: session.user.id,
+            type: account.type as AdapterAccountType,
+            provider: account.provider,
+            providerAccountId: account.providerAccountId,
+            refresh_token: account.refresh_token,
+            access_token: account.access_token,
+            expires_at: account.expires_at,
+            token_type: account.token_type,
+            scope: account.scope,
+            id_token: account.id_token,
+            session_state: account.session_state
+          });
+
+          logger.logInfo('Auth', 'signIn', `Linked or refreshed ${label} account tokens`, session.user.id, {
+            providerAccountId: account.providerAccountId,
+            hasAccessToken: Boolean(account.access_token),
+            hasRefreshToken: Boolean(account.refresh_token),
+            scope: account.scope ?? null,
+          });
         }
 
         let targetUserId = typeof user?.id === 'string' ? user.id : session?.user?.id
@@ -364,9 +454,27 @@ export const authConfig = {
             token.mastodon_username = profile.username
             token.mastodon_image = profile.avatar
             token.mastodon_instance = profile.url ? new URL(profile.url).origin : undefined
+            // L'heure de ce passage par l'OAuth de Mastodon : l'accès à /admin exige qu'elle soit
+            // récente (adminAccess.ts) — un cookie volé ne donne plus l'admin longtemps.
+            token.mastodon_auth_at = Math.floor(Date.now() / 1000)
             token.name = profile.display_name
           }
-          
+          else if (account.provider === 'youtube' || account.provider === 'linkedin') {
+            // Liaison seulement : signIn a refusé toute connexion sans session, `user` est donc
+            // l'utilisateur de la session et token.id son identifiant. Ni le nom ni l'e-mail du compte
+            // ne changent ; seul le compte social est écrit (username, e-mail du fournisseur).
+            const targetUserId = token.id
+            if (targetUserId && account.provider === 'youtube' && isYouTubeProfile(profile)) {
+              await pgAdapter.updateUser(targetUserId, { provider: 'youtube', profile })
+              // Après la persistance : la garde WHERE EXISTS de l'enqueue trouve le compte.
+              await enqueueNetworkSyncJobBestEffort(targetUserId, 'youtube')
+            }
+            else if (targetUserId && account.provider === 'linkedin' && isLinkedInProfile(profile)) {
+              // LinkedIn : pas de synchro par API, le réseau viendra de l'archive.
+              await pgAdapter.updateUser(targetUserId, { provider: 'linkedin', profile })
+            }
+          }
+
         } catch (error) {
           const err = error instanceof Error ? error.message : String(error);
           logger.logError('Auth', 'jwt', err, token.id || '', { provider: account.provider });
@@ -401,7 +509,7 @@ export const authConfig = {
               name: token.name || hydratedUser.name,
               
               // For Twitter and Bluesky, use token values first
-              // CORRIGÉ: Toujours utiliser la valeur DB pour twitter_id (plus fiable)
+              // twitter_id : toujours la valeur de la base (plus fiable que le jeton)
               twitter_id: hydratedUser.twitter_id || undefined,
               twitter_username: token.twitter_username || hydratedUser.twitter_username || undefined,
               twitter_image: token.twitter_image || hydratedUser.twitter_image || undefined,
@@ -411,10 +519,17 @@ export const authConfig = {
               mastodon_username: hydratedUser.mastodon_username || undefined,
               mastodon_image: hydratedUser.mastodon_image || undefined,
               mastodon_instance: hydratedUser.mastodon_instance || undefined,
+              mastodon_auth_at: typeof token.mastodon_auth_at === 'number' ? token.mastodon_auth_at : undefined,
               
               bluesky_id: token.bluesky_id || hydratedUser.bluesky_id || undefined,
               bluesky_username: token.bluesky_username || hydratedUser.bluesky_username || undefined,
               bluesky_image: token.bluesky_image || hydratedUser.bluesky_image || undefined,
+
+              // YouTube, LinkedIn : valeurs de la base, comme Mastodon
+              youtube_id: hydratedUser.youtube_id || undefined,
+              youtube_username: hydratedUser.youtube_username || undefined,
+              linkedin_id: hydratedUser.linkedin_id || undefined,
+              linkedin_username: hydratedUser.linkedin_username || undefined,
               social_accounts: sessionSocialAccounts,
             }
           }
@@ -429,9 +544,7 @@ export const authConfig = {
       
       logger.logDebug('Auth', 'redirect', 'Handling redirect after sign in', undefined, { url, baseUrl });
       
-      return url.startsWith(baseUrl) 
-        ? url
-        : (url.startsWith('/') ? `${baseUrl}${url}` : baseUrl)
+      return sameOriginRedirect(url, baseUrl)
     }
   },
   providers: [
@@ -576,7 +689,72 @@ export const authConfig = {
           logger.logError("Auth", "mastodon.profile", err, undefined, { profileId: profile?.id });
           throw error;
         }
-    }})
+    }}),
+    // YouTube : OAuth Google avec le scope YouTube en lecture. Liaison seulement (voir signIn).
+    // access_type=offline + prompt=consent : sans eux, Google ne renvoie pas de refresh token
+    // (ou seulement au premier consentement), et le worker ne peut plus rafraîchir l'accès.
+    {
+      id: 'youtube',
+      name: 'YouTube',
+      type: 'oauth',
+      issuer: 'https://accounts.google.com',
+      clientId: process.env.YOUTUBE_CLIENT_ID,
+      clientSecret: process.env.YOUTUBE_CLIENT_SECRET,
+      authorization: {
+        url: 'https://accounts.google.com/o/oauth2/v2/auth',
+        params: {
+          scope: 'openid email profile https://www.googleapis.com/auth/youtube.readonly',
+          access_type: 'offline',
+          prompt: 'consent'
+        }
+      },
+      token: 'https://oauth2.googleapis.com/token',
+      userinfo: 'https://openidconnect.googleapis.com/v1/userinfo',
+      checks: ['pkce', 'state'],
+      profile(profile: YouTubeProfile) {
+        return {
+          id: profile.sub,
+          name: profile.name,
+          email: profile.email ?? null,
+          image: profile.picture ?? null,
+          provider: 'youtube',
+          profile,
+          has_onboarded: false,
+          hqx_newsletter: false,
+          oep_accepted: false,
+          have_seen_newsletter: false,
+          research_accepted: false,
+          automatic_reconnect: false
+        }
+      }
+    },
+    // LinkedIn : « Sign In with LinkedIn using OpenID Connect ». Liaison seulement (voir signIn) ;
+    // le réseau LinkedIn vient de l'archive, pas d'une synchro par API.
+    LinkedInProvider({
+      clientId: process.env.LINKEDIN_CLIENT_ID ?? '',
+      clientSecret: process.env.LINKEDIN_CLIENT_SECRET ?? '',
+      authorization: {
+        params: {
+          scope: 'openid profile email'
+        }
+      },
+      profile(profile: LinkedInProfile) {
+        return {
+          id: profile.sub,
+          name: profile.name,
+          email: profile.email ?? null,
+          image: profile.picture ?? null,
+          provider: 'linkedin',
+          profile,
+          has_onboarded: false,
+          hqx_newsletter: false,
+          oep_accepted: false,
+          have_seen_newsletter: false,
+          research_accepted: false,
+          automatic_reconnect: false
+        }
+      }
+    })
   ],
   pages: {
     signIn: '/auth/signin',

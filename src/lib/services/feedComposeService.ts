@@ -1,0 +1,412 @@
+import { Agent, RichText, type AppBskyEmbedImages } from '@atproto/api'
+import logger from '@/lib/log_utils'
+import { ApiError } from '@/lib/api-errors'
+import { effectiveFeedConsent } from '@/lib/consent/feedConsentPolicy'
+import { redis } from '@/lib/redis'
+import { pgAccountRepository } from '@/lib/repositories/auth/pg-account-repository'
+import { pgSocialAccountRepository } from '@/lib/repositories/auth/pg-social-account-repository'
+import { pgConsentRepository } from '@/lib/repositories/consent/pg-consent-repository'
+import { pgFeedPublishedPostsRepository } from '@/lib/repositories/network/pg-feed-published-posts-repository'
+import { pgFediverseInstanceRepository } from '@/lib/repositories/instances/pg-fediverse-instance-repository'
+import { createBlueskyOAuthClient } from '@/lib/services/blueskyOAuthClient'
+import { checkRateLimit, consumeRateLimit } from '@/lib/services/rateLimitService'
+import { assertSafeMastodonHost } from '@/lib/validation/mastodon-host'
+import type { FeedPlatform } from '@/lib/types/feedActions'
+import { bareHost, isBlueskyReauthError, retryAfterSeconds } from '@/lib/v3/feedActions'
+import {
+  BLUESKY_MAX_GRAPHEMES,
+  FEED_COMPOSE_MAX_IMAGES,
+  MASTODON_DEFAULT_MAX_CHARACTERS,
+  MASTODON_DEFAULT_MAX_IMAGES,
+  MASTODON_DEFAULT_URL_LENGTH,
+  blueskyPostUrl,
+  composeLength,
+  composeMaxCharacters,
+  composeMaxImages,
+  readMastodonLimits,
+  safePostUrl,
+  type FeedComposeImageType,
+  type FeedComposeLimits,
+  type FeedPublishResponse,
+} from '@/lib/v3/feedCompose'
+import { MASTODON_MEDIA_SCOPE, MASTODON_PUBLISH_SCOPE, mastodonScopeAllows } from '@/lib/v3/mastodonScopes'
+
+/**
+ * Publier un post depuis l'onglet Feeds, avec le compte de la personne (bouton +, 04/11/2026).
+ *
+ * Un appel = UN réseau : l'écran appelle une fois par réseau coché, en parallèle, et « Réessayer »
+ * ne rejoue que le réseau en échec (même modèle que ♡ ↻, `feedActionService`). Ce qui a été repris
+ * des routes `/api/share/{bluesky,mastodon}` de l'ancien front (corrigées en prod le 02/11,
+ * `1c3f881e`) : session Bluesky par `restore(did)` (DPoP), jamais un jeton en Bearer ; instance
+ * Mastodon lue dans `social_accounts`, jamais reçue du client ; rien de ce que le client envoie
+ * n'est lu sur le disque. Ce qui change : codes `ERR_FEED_*` par cas, 429 jamais une reconnexion,
+ * droits du jeton vérifiés, quota Bluesky partagé avec le worker, limite de longueur par réseau,
+ * clé d'idempotence (un « Réessayer » après une réponse perdue ne republie pas).
+ *
+ * Ce qui est gardé d'un post publié (04/11) : une TRACE pour la recherche, sans le texte
+ * ni les images — personne, réseau, adresse du post, nombre d'images, date, clé de la rédaction
+ * (`network.feed_published_posts`, migration 119, sans purge, supprimée avec le compte). Et la
+ * réponse du réseau 24 h dans Redis sous la clé d'idempotence, pour qu'un nouvel essai la rende.
+ */
+
+const SOURCE = 'FeedCompose'
+const NETWORK_TIMEOUT_MS = 15_000
+const MEDIA_TIMEOUT_MS = 30_000
+const INSTANCE_LIMITS_TTL_SECONDS = 60 * 60
+const PUBLISHED_TTL_SECONDS = 24 * 60 * 60
+const MEDIA_POLL_ATTEMPTS = 5
+const MEDIA_POLL_DELAY_MS = 1_000
+
+export type ComposeImage = {
+  bytes: Uint8Array
+  type: FeedComposeImageType
+  alt: string
+  width: number | null
+  height: number | null
+}
+
+export type PublishInput = {
+  userId: string
+  network: FeedPlatform
+  text: string
+  images: ComposeImage[]
+  /** Clé d'idempotence de la rédaction (UUID du navigateur). */
+  key: string
+}
+
+const providerMissing = (network: FeedPlatform) =>
+  new ApiError(400, 'ERR_AUTH_PROVIDER_MISSING', `No ${network} account linked`, { network })
+
+const reauthRequired = (network: FeedPlatform) =>
+  new ApiError(401, 'ERR_AUTH_REAUTH_REQUIRED', `${network} session expired - please reconnect your account`, {
+    network,
+    requiresReauth: true,
+    providers: [network],
+  })
+
+const networkUnavailable = (network: FeedPlatform) =>
+  new ApiError(502, 'ERR_FEED_NETWORK_UNAVAILABLE', `${network} did not respond`, { network })
+
+const rateLimited = (network: FeedPlatform, retryAfter: number) =>
+  new ApiError(429, 'ERR_FEED_NETWORK_RATE_LIMITED', `${network} rate limit reached`, { network, retryAfter })
+
+const tooLong = (network: FeedPlatform, limit: number) =>
+  new ApiError(400, 'ERR_FEED_POST_TOO_LONG', `Post exceeds ${network} limit`, { network, limit })
+
+const mediaRejected = (network: FeedPlatform) =>
+  new ApiError(422, 'ERR_FEED_MEDIA_REJECTED', `${network} refused an image`, { network })
+
+const publishRejected = (network: FeedPlatform) =>
+  new ApiError(422, 'ERR_FEED_PUBLISH_REJECTED', `${network} refused the post`, { network })
+
+const publishedKey = (userId: string, key: string, network: FeedPlatform) => `feed:compose:${userId}:${key}:${network}`
+
+async function readPublished(input: PublishInput): Promise<FeedPublishResponse | null> {
+  const raw = await redis.get(publishedKey(input.userId, input.key, input.network)).catch(() => null)
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as FeedPublishResponse
+    return parsed && parsed.network === input.network && typeof parsed.uri === 'string' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+async function rememberPublished(input: PublishInput, result: FeedPublishResponse): Promise<void> {
+  // Jamais bloquant : le post est publié, la réponse part quand même.
+  await redis.set(publishedKey(input.userId, input.key, input.network), JSON.stringify(result), PUBLISHED_TTL_SECONDS).catch(() => false)
+  // La trace pour la recherche (119) : jamais le texte ni les images. Sans la table (migration pas
+  // encore appliquée) ou en panne : au journal, le post reste publié.
+  try {
+    await pgFeedPublishedPostsRepository.record(input.userId, result.network, result.uri || null, result.url, input.images.length, input.key)
+  } catch (error) {
+    logger.logError(SOURCE, 'recordPublished', error instanceof Error ? error : new Error(String(error)), input.userId, { network: result.network })
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Les limites d'une instance Mastodon
+// ---------------------------------------------------------------------------------------------
+
+type MastodonLimits = NonNullable<FeedComposeLimits['mastodon']>
+
+const DEFAULT_MASTODON_LIMITS: MastodonLimits = {
+  maxCharacters: MASTODON_DEFAULT_MAX_CHARACTERS,
+  urlLength: MASTODON_DEFAULT_URL_LENGTH,
+  maxImages: MASTODON_DEFAULT_MAX_IMAGES,
+}
+
+/**
+ * Les limites de l'instance de la personne, lues sur `/api/v2/instance` (sans jeton) après la
+ * garde SSRF, gardées 1 h dans Redis. Instance muette ou refusée : les valeurs par défaut — la
+ * rédaction ne se bloque jamais là-dessus, l'instance tranchera à la publication.
+ */
+async function mastodonInstanceLimits(host: string): Promise<MastodonLimits> {
+  const cacheKey = `feed:compose:instance:${host}`
+  const cached = await redis.get(cacheKey).catch(() => null)
+  if (cached) {
+    try {
+      return readMastodonLimits(JSON.parse(cached))
+    } catch {
+      // relu plus bas
+    }
+  }
+  try {
+    const safeHost = await assertSafeMastodonHost(host)
+    const response = await fetch(`https://${safeHost}/api/v2/instance`, {
+      headers: { Accept: 'application/json' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(5_000),
+    })
+    if (!response.ok) return DEFAULT_MASTODON_LIMITS
+    const body = (await response.json().catch(() => null)) as unknown
+    const limits = readMastodonLimits(body)
+    await redis.set(cacheKey, JSON.stringify({ configuration: { statuses: {
+      max_characters: limits.maxCharacters,
+      characters_reserved_per_url: limits.urlLength,
+      max_media_attachments: limits.maxImages,
+    } } }), INSTANCE_LIMITS_TTL_SECONDS).catch(() => false)
+    return limits
+  } catch (error) {
+    logger.logWarning(SOURCE, 'mastodonInstanceLimits', `instance limits unavailable: ${error instanceof Error ? error.message : String(error)}`, 'system', { host })
+    return DEFAULT_MASTODON_LIMITS
+  }
+}
+
+async function mastodonHost(userId: string): Promise<string | null> {
+  const socialAccounts = await pgSocialAccountRepository.getSocialAccountsByUserId(userId)
+  return bareHost(socialAccounts.find((social) => social.provider === 'mastodon')?.instance)
+}
+
+function checkLength(network: FeedPlatform, text: string, limits: FeedComposeLimits): void {
+  const max = composeMaxCharacters(network, limits)
+  if (composeLength(network, text, limits) > max) throw tooLong(network, max)
+}
+
+function checkImageCount(network: FeedPlatform, images: readonly ComposeImage[], limits: FeedComposeLimits): void {
+  if (images.length > composeMaxImages(network, limits)) {
+    throw new ApiError(400, 'ERR_SRV_VALIDATION', `Too many images for ${network}`, { network })
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bluesky
+// ---------------------------------------------------------------------------------------------
+
+function blueskyError(error: unknown, stage: 'media' | 'post'): ApiError {
+  if (error instanceof ApiError) return error
+  const status = Number((error as { status?: unknown } | null)?.status)
+  if (status === 429) {
+    return rateLimited('bluesky', retryAfterSeconds((error as { headers?: Record<string, string> }).headers))
+  }
+  if (status === 401 || isBlueskyReauthError(error)) return reauthRequired('bluesky')
+  if (status === 413) return mediaRejected('bluesky')
+  if (status === 400) return stage === 'media' ? mediaRejected('bluesky') : publishRejected('bluesky')
+  return networkUnavailable('bluesky')
+}
+
+const BLUESKY_LIMITS: FeedComposeLimits = { bluesky: { maxCharacters: BLUESKY_MAX_GRAPHEMES, maxImages: FEED_COMPOSE_MAX_IMAGES }, mastodon: null, sharesPosts: null }
+
+async function publishBluesky(input: PublishInput): Promise<FeedPublishResponse> {
+  const { userId, text, images } = input
+
+  const account = await pgAccountRepository.getProviderAccount('bluesky', userId)
+  const did = account?.provider_account_id
+  if (!did) throw providerMissing('bluesky')
+  if (!did.startsWith('did:')) throw reauthRequired('bluesky')
+
+  checkLength('bluesky', text, BLUESKY_LIMITS)
+  checkImageCount('bluesky', images, BLUESKY_LIMITS)
+
+  // Quota d'écriture partagé avec le job de follow du worker (mêmes clés Redis) : un post compte
+  // comme une création.
+  const quota = await checkRateLimit(userId, 1)
+  if (!quota.allowed) throw rateLimited('bluesky', quota.retryAfterSeconds ?? 3600)
+
+  let stage: 'media' | 'post' = 'media'
+  try {
+    const client = await createBlueskyOAuthClient()
+    const session = await client.restore(did)
+    if (!session) throw reauthRequired('bluesky')
+    const agent = new Agent(session)
+
+    const embedded: AppBskyEmbedImages.Image[] = []
+    for (const image of images) {
+      const uploaded = await agent.uploadBlob(image.bytes, { encoding: image.type })
+      embedded.push({
+        alt: image.alt,
+        image: uploaded.data.blob,
+        ...(image.width && image.height ? { aspectRatio: { width: image.width, height: image.height } } : {}),
+      })
+    }
+
+    stage = 'post'
+    // Liens, mentions et mots-dièse cliquables (facets). Une mention qui ne se résout pas reste du texte.
+    const richText = new RichText({ text })
+    try {
+      await richText.detectFacets(agent)
+    } catch {
+      richText.detectFacetsWithoutResolution()
+    }
+
+    const created = await agent.post({
+      text: richText.text,
+      ...(richText.facets?.length ? { facets: richText.facets } : {}),
+      ...(embedded.length ? { embed: { $type: 'app.bsky.embed.images', images: embedded } } : {}),
+      createdAt: new Date().toISOString(),
+    })
+    await consumeRateLimit(userId, 1)
+    return { network: 'bluesky', uri: created.uri, url: blueskyPostUrl(created.uri) }
+  } catch (error) {
+    const mapped = blueskyError(error, stage)
+    if (!(error instanceof ApiError)) {
+      logger.logWarning(SOURCE, 'bluesky', `publish failed at ${stage}: ${error instanceof Error ? error.message : String(error)}`, userId, { code: mapped.code })
+    }
+    throw mapped
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Mastodon
+// ---------------------------------------------------------------------------------------------
+
+async function mastodonFetch(url: string, init: RequestInit, timeoutMs = NETWORK_TIMEOUT_MS): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) })
+  } catch {
+    throw networkUnavailable('mastodon')
+  }
+}
+
+/** Ce qui vaut pour tout appel à l'instance de la personne. 429 = attendre, JAMAIS se reconnecter. */
+function throwForMastodonStatus(response: Response): void {
+  if (response.status === 401) throw reauthRequired('mastodon')
+  if (response.status === 429) throw rateLimited('mastodon', retryAfterSeconds(response.headers))
+  if (response.status >= 500) throw networkUnavailable('mastodon')
+}
+
+async function scopeMissing(host: string, scope: string): Promise<ApiError> {
+  // Un compte venu par la carte Fediverse (Misskey, Pixelfed…) n'a que `read`, et s'y reconnecter
+  // redonnerait `read` (même règle que ♡ ↻).
+  const fediverse = await pgFediverseInstanceRepository.getInstance(host).catch(() => null)
+  const canReconnect = !fediverse || fediverse.instance_type === 'mastodon'
+  return new ApiError(403, 'ERR_FEED_SCOPE_MISSING', `Token lacks ${scope}`, { network: 'mastodon', scope, canReconnect })
+}
+
+async function refusedForScope(response: Response, host: string, scope: string): Promise<ApiError | null> {
+  if (response.status !== 403) return null
+  const refusal = (await response.json().catch(() => null)) as { error?: unknown } | null
+  return typeof refusal?.error === 'string' && refusal.error.toLowerCase().includes('scope') ? scopeMissing(host, scope) : null
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function uploadMastodonMedia(origin: string, host: string, token: string, image: ComposeImage): Promise<string> {
+  const form = new FormData()
+  form.append('file', new Blob([image.bytes as BlobPart], { type: image.type }), `image.${image.type.split('/')[1]}`)
+  form.append('description', image.alt)
+
+  const response = await mastodonFetch(`${origin}/api/v2/media`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form }, MEDIA_TIMEOUT_MS)
+  throwForMastodonStatus(response)
+  const scope = await refusedForScope(response, host, MASTODON_MEDIA_SCOPE)
+  if (scope) throw scope
+  if (response.status === 413 || response.status === 422 || response.status === 403) throw mediaRejected('mastodon')
+  if (!response.ok) throw networkUnavailable('mastodon')
+
+  const media = (await response.json().catch(() => null)) as { id?: unknown } | null
+  const id = typeof media?.id === 'string' || typeof media?.id === 'number' ? String(media.id) : null
+  if (!id) throw networkUnavailable('mastodon')
+
+  // 202 : l'instance traite encore l'image ; un statut qui la joint trop tôt serait refusé (422).
+  if (response.status === 202) {
+    for (let attempt = 0; attempt < MEDIA_POLL_ATTEMPTS; attempt += 1) {
+      await sleep(MEDIA_POLL_DELAY_MS)
+      const check = await mastodonFetch(`${origin}/api/v1/media/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } })
+      throwForMastodonStatus(check)
+      if (check.status === 200) return id
+      if (check.status !== 206) throw mediaRejected('mastodon')
+    }
+    throw networkUnavailable('mastodon')
+  }
+  return id
+}
+
+async function publishMastodon(input: PublishInput): Promise<FeedPublishResponse> {
+  const { userId, text, images, key } = input
+
+  const account = await pgAccountRepository.getProviderAccount('mastodon', userId)
+  if (!account) throw providerMissing('mastodon')
+  const host = await mastodonHost(userId)
+  if (!host) throw providerMissing('mastodon')
+  if (!account.access_token) throw reauthRequired('mastodon')
+
+  // Les droits du jeton sont ceux de l'autorisation (accounts.scope) : `write:statuses` et
+  // `write:media` sont demandés depuis le premier jour — seul un compte Fediverse (`read`) bute ici.
+  if (!mastodonScopeAllows(account.scope, MASTODON_PUBLISH_SCOPE)) throw await scopeMissing(host, MASTODON_PUBLISH_SCOPE)
+  if (images.length > 0 && !mastodonScopeAllows(account.scope, MASTODON_MEDIA_SCOPE)) throw await scopeMissing(host, MASTODON_MEDIA_SCOPE)
+
+  const limits: FeedComposeLimits = { bluesky: null, mastodon: await mastodonInstanceLimits(host), sharesPosts: null }
+  checkLength('mastodon', text, limits)
+  checkImageCount('mastodon', images, limits)
+
+  const origin = `https://${host}`
+  const token = account.access_token
+
+  const mediaIds: string[] = []
+  for (const image of images) mediaIds.push(await uploadMastodonMedia(origin, host, token, image))
+
+  const response = await mastodonFetch(`${origin}/api/v1/statuses`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      // Mastodon garde la clé 1 h : le même envoi rejoué rend le même statut, sans doublon.
+      'Idempotency-Key': key,
+    },
+    // Public seulement en v1 (04/11).
+    body: JSON.stringify({ status: text, visibility: 'public', ...(mediaIds.length ? { media_ids: mediaIds } : {}) }),
+  })
+  throwForMastodonStatus(response)
+  const scope = await refusedForScope(response, host, MASTODON_PUBLISH_SCOPE)
+  if (scope) throw scope
+  if (response.status === 403 || response.status === 422) {
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null
+    if (typeof body?.error === 'string' && /character limit|too long/i.test(body.error)) throw tooLong('mastodon', limits.mastodon!.maxCharacters)
+    throw publishRejected('mastodon')
+  }
+  if (!response.ok) throw networkUnavailable('mastodon')
+
+  const status = (await response.json().catch(() => null)) as { uri?: unknown; url?: unknown } | null
+  const uri = typeof status?.uri === 'string' ? status.uri : null
+  const url = safePostUrl(status?.url) ?? safePostUrl(uri)
+  // Publié mais corps illisible : on le dit publié (republier ferait un doublon).
+  return { network: 'mastodon', uri: uri ?? '', url }
+}
+
+// ---------------------------------------------------------------------------------------------
+
+export const feedComposeService = {
+  /** Les limites des réseaux liés, et si la personne partage ses posts (le message de succès). */
+  async limits(userId: string): Promise<FeedComposeLimits> {
+    const [bluesky, mastodon, consent] = await Promise.all([
+      pgAccountRepository.getProviderAccount('bluesky', userId).catch(() => null),
+      mastodonHost(userId).catch(() => null),
+      pgConsentRepository.getFeedConsentState(userId).catch(() => null),
+    ])
+    return {
+      bluesky: bluesky?.provider_account_id ? { maxCharacters: BLUESKY_MAX_GRAPHEMES, maxImages: FEED_COMPOSE_MAX_IMAGES } : null,
+      mastodon: mastodon ? await mastodonInstanceLimits(mastodon) : null,
+      sharesPosts: consent ? effectiveFeedConsent(consent) : null,
+    }
+  },
+
+  /** Publie sur UN réseau ; rend le post publié ou lève une ApiError. */
+  async publish(input: PublishInput): Promise<FeedPublishResponse> {
+    const already = await readPublished(input)
+    if (already) return already
+    const result = input.network === 'bluesky' ? await publishBluesky(input) : await publishMastodon(input)
+    await rememberPublished(input, result)
+    return result
+  },
+}

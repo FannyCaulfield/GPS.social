@@ -8,12 +8,16 @@ import {
   cancelQueuedNetworkSyncJobs,
   deleteNetworkEdgesByUserId,
 } from '@/lib/repositories/jobs/networkCleanupRepository'
+import { apiError, internalErrorResponse, type ApiErrorCode } from '@/lib/api-errors'
+import { notifyFeedConsentChange, toFeedConsentAccount } from '@/lib/consent/feed-consent-notifier'
+import { recordMemberHistory } from '@/lib/services/memberHistoryService'
+import { linkedAccountLabel } from '@/lib/v3/memberHistory'
 
 // Classe d'erreur pour la déliaison de compte (interne au module)
 class UnlinkError extends Error {
   constructor(
     message: string,
-    public code: 'LAST_ACCOUNT' | 'NOT_FOUND' | 'NOT_LINKED' | 'DATABASE_ERROR',
+    public code: ApiErrorCode,
     public status: number = 400
   ) {
     super(message)
@@ -24,21 +28,21 @@ class UnlinkError extends Error {
 // Schéma de validation pour la requête de déliaison de compte
 const UnlinkSchema = z.object({
   provider: z.string().refine(
-    (val) => ['twitter', 'bluesky', 'mastodon'].includes(val),
-    { message: "Provider must be one of: twitter, bluesky, mastodon" }
+    (val) => ['twitter', 'bluesky', 'mastodon', 'youtube', 'linkedin'].includes(val),
+    { message: "Provider must be one of: twitter, bluesky, mastodon, youtube, linkedin" }
   )
 }).strict()
 
 // Type pour les données validées
 type UnlinkRequest = z.infer<typeof UnlinkSchema>
 
-type UnlinkProvider = 'twitter' | 'bluesky' | 'mastodon'
+type UnlinkProvider = 'twitter' | 'bluesky' | 'mastodon' | 'youtube' | 'linkedin'
 
 async function unlinkHandler(_req: Request, data: UnlinkRequest, session: any) {
   try {
     if (!session?.user?.id) {
       logger.logWarning('API', 'POST /api/auth/unlink', 'Unauthorized access attempt')
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return apiError(401, 'ERR_AUTH_REQUIRED', 'Unauthorized')
     }
     
     const userId = session.user.id
@@ -50,10 +54,7 @@ async function unlinkHandler(_req: Request, data: UnlinkRequest, session: any) {
     // Vérifier si le compte est lié (type-safe)
     if (!matchingSocialAccount?.provider_account_id) {
       logger.logWarning('API', 'POST /api/auth/unlink', 'Account not found for provider', userId, { provider })
-      return NextResponse.json({ 
-        error: 'Account not found', 
-        code: 'NOT_LINKED' 
-      }, { status: 400 })
+      return apiError(400, 'ERR_AUTH_NOT_LINKED', 'Account not found')
     }
     
     // Vérifier si c'est le dernier compte lié
@@ -61,7 +62,27 @@ async function unlinkHandler(_req: Request, data: UnlinkRequest, session: any) {
     
     if (linkedProviders <= 1) {
       logger.logWarning('API', 'POST /api/auth/unlink', 'Cannot unlink last account', userId, { provider })
-      throw new UnlinkError("Cannot unlink last account", "LAST_ACCOUNT", 400)
+      throw new UnlinkError('Cannot unlink last account', 'ERR_AUTH_LAST_ACCOUNT', 400)
+    }
+
+    // F13, règle 6 : un compte Bluesky / Mastodon qui part ne doit plus être servi dans les feeds.
+    // Le service est prévenu AVANT l'effacement, pour ce seul compte (les autres comptes de la
+    // personne gardent leur consentement ; la réconciliation du worker réaligne ensuite). Jamais
+    // bloquant : le notifier ne lève pas, et une lecture en échec ne bloque pas la déliaison.
+    if (provider === 'bluesky' || provider === 'mastodon') {
+      try {
+        // Le compte qui part est celui que la route efface plus bas (matchingSocialAccount), pas
+        // tous les comptes du réseau : avec deux comptes Mastodon liés, l'autre reste consentant
+        // (29/10/2026 ; avant, les posts des deux étaient supprimés côté service).
+        const leavingAccount = toFeedConsentAccount(matchingSocialAccount)
+        const leaving = leavingAccount ? [leavingAccount] : []
+        if (leaving.length > 0) await notifyFeedConsentChange(userId, false, undefined, { accounts: leaving })
+      } catch (feedErr) {
+        logger.logWarning('API', 'POST /api/auth/unlink', 'Feed service not notified of the unlink (non-blocking)', userId, {
+          provider,
+          error: feedErr instanceof Error ? feedErr.message : String(feedErr),
+        })
+      }
     }
 
     try {
@@ -74,12 +95,17 @@ async function unlinkHandler(_req: Request, data: UnlinkRequest, session: any) {
         await cancelQueuedNetworkSyncJobs(userId, 'mastodon')
         await deleteNetworkEdgesByUserId(userId, 'mastodon')
       }
+
+      if (provider === 'youtube') {
+        await cancelQueuedNetworkSyncJobs(userId, 'youtube')
+        await deleteNetworkEdgesByUserId(userId, 'youtube')
+      }
     } catch (cleanupErr) {
       logger.logError('API', 'POST /api/auth/unlink', 'Error cleaning network sync data during unlink', userId, {
         provider,
         error: cleanupErr,
       })
-      throw new UnlinkError("Database error", "DATABASE_ERROR", 500)
+      throw new UnlinkError('Database error', 'ERR_SRV_INTERNAL', 500)
     }
     
     // Vérifier si c'est une instance Piaille pour Mastodon
@@ -90,7 +116,7 @@ async function unlinkHandler(_req: Request, data: UnlinkRequest, session: any) {
       const providerForAccounts = isPiaille ? 'piaille' : provider
       const account = await pgAccountRepository.getProviderAccount(providerForAccounts, userId)
       if (account) {
-        await pgAccountRepository.deleteAccount(providerForAccounts, account.provider_account_id)
+        await pgAccountRepository.deleteAccount(providerForAccounts, account.provider_account_id, userId)
       }
       await pgSocialAccountRepository.deleteSocialAccount(
         userId,
@@ -98,6 +124,14 @@ async function unlinkHandler(_req: Request, data: UnlinkRequest, session: any) {
         matchingSocialAccount.provider_account_id,
         matchingSocialAccount.instance
       )
+      // Journal de « Votre historique » (136), après la suppression réussie ; jamais bloquant.
+      // Pas d'équivalent dans DELETE /api/delete : la cascade du compte efface le journal.
+      await recordMemberHistory({
+        userId,
+        kind: 'account_unlink',
+        platform: provider,
+        detail: { account: linkedAccountLabel(matchingSocialAccount) },
+      })
     } catch (deleteErr) {
       logger.logError('API', 'POST /api/auth/unlink', 'Error deleting account', userId, { provider, error: deleteErr })
       // Continuer même en cas d'erreur car le compte peut ne pas exister dans accounts
@@ -118,10 +152,7 @@ async function unlinkHandler(_req: Request, data: UnlinkRequest, session: any) {
       )
     }
     
-    return NextResponse.json(
-      { error: 'Failed to unlink account' },
-      { status: 500 }
-    )
+    return internalErrorResponse(error, 'Failed to unlink account')
   }
 }
 

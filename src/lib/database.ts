@@ -231,6 +231,18 @@ export const cachePool = new Proxy({} as Pool, {
   }
 })
 
+/**
+ * Les paramètres d'une requête en échec, pour le journal : 20 au plus, 200 caractères chacun (relevé du
+ * 13/11 : un import de /admin y écrivait tout le CSV, 5 000 lignes, à chaque erreur).
+ */
+export function paramsForLog(params?: unknown[]): unknown[] | undefined {
+  if (!params) return params
+  return params.slice(0, 20).map((value) => {
+    const text = typeof value === 'string' ? value : JSON.stringify(value) ?? String(value)
+    return text.length > 200 ? `${text.slice(0, 200)}… (${text.length} caractères)` : value
+  })
+}
+
 async function executeQuery<T extends QueryResultRow = any>(
   pool: Pool,
   searchPath: string,
@@ -245,7 +257,7 @@ async function executeQuery<T extends QueryResultRow = any>(
   } catch (error) {
     console.log('Database', logName, 'Query failed', undefined, {
       text,
-      params,
+      params: paramsForLog(params),
       error,
     })
     throw error

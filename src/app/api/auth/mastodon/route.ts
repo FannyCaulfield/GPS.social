@@ -4,6 +4,7 @@ import logger from '@/lib/log_utils'
 import { withValidation } from '@/lib/validation/middleware'
 import { z } from 'zod'
 import { redis } from '@/lib/redis'
+import { apiError, internalErrorResponse } from '@/lib/api-errors'
 
 // Schema vide pour GET (pas de body)
 const EmptySchema = z.object({})
@@ -80,7 +81,9 @@ export const GET = withValidation(
           context: 'Database error while fetching instances',
         })
 
-        return NextResponse.json({ error: 'Failed to fetch instances' }, { status: 500 })
+        // Redis est déjà tombé (sinon on aurait servi le cache) : la liste est indisponible,
+        // pas cassée. 503 — la personne peut réessayer.
+        return apiError(503, 'ERR_SRV_UNAVAILABLE', 'Failed to fetch instances')
       }
     } catch (error) {
       const errorString = error instanceof Error ? error.message : String(error)
@@ -88,7 +91,7 @@ export const GET = withValidation(
         context: 'Unexpected error in Mastodon instances handler',
       })
 
-      return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+      return internalErrorResponse(error, 'Internal server error')
     }
   },
   {

@@ -6,6 +6,8 @@ import { pgSocialAccountRepository } from "@/lib/repositories/auth/pg-social-acc
 import logger from '@/lib/log_utils';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { apiError, internalErrorResponse } from '@/lib/api-errors';
+import { assertSafeInstanceUrl } from '@/lib/validation/mastodon-host';
 
 // Les images que le front joint à un partage (src/lib/utils.ts, MigrationSuccessModal).
 const SHAREABLE_IMAGES = ['/share_image.jpeg'] as const;
@@ -30,20 +32,14 @@ async function mastodonShareHandler(req: Request, data: MastodonShareRequest, se
     
     if (!session?.user?.id) {
       logger.logWarning('API', 'POST /api/share/mastodon', 'User not authenticated');
-      return NextResponse.json(
-        { success: false, error: 'User not authenticated' },
-        { status: 401 }
-      );
+      return apiError(401, 'ERR_AUTH_REQUIRED', 'User not authenticated', { success: false });
     }
 
     // Récupérer le compte Mastodon
     const account = await accountService.getAccountByProviderAndUserId('mastodon', session.user.id);    
     if (!account || !account.access_token) {
       logger.logWarning('API', 'POST /api/share/mastodon', 'Not authorized to share on Mastodon', session.user.id);
-      return NextResponse.json(
-        { success: false, error: 'Not authorized to share on Mastodon' },
-        { status: 401 }
-      );
+      return apiError(401, 'ERR_AUTH_PROVIDER_MISSING', 'Not authorized to share on Mastodon', { success: false });
     }
 
     // Récupérer l'instance Mastodon de l'utilisateur
@@ -51,16 +47,15 @@ async function mastodonShareHandler(req: Request, data: MastodonShareRequest, se
     const mastodonInstance = socialAccounts.find((socialAccount) => socialAccount.provider === 'mastodon')?.instance;
     if (!mastodonInstance) {
       logger.logWarning('API', 'POST /api/share/mastodon', 'No Mastodon instance found', session.user.id);
-      return NextResponse.json(
-        { success: false, error: 'No Mastodon instance configured' },
-        { status: 400 }
-      );
+      return apiError(400, 'ERR_AUTH_PROVIDER_MISSING', 'No Mastodon instance configured', { success: false });
     }
 
     // Token is already decrypted by pgAccountRepository.getProviderAccount()
     const accessToken = account.access_token;
 
     try {
+      // Les appels portent le jeton : garde d'adresses sur l'hôte, aucune redirection suivie.
+      await assertSafeInstanceUrl(mastodonInstance);
       let mediaId: string | undefined;
 
       // Si une image est fournie, l'uploader d'abord
@@ -116,7 +111,8 @@ async function mastodonShareHandler(req: Request, data: MastodonShareRequest, se
             headers: {
               'Authorization': `Bearer ${accessToken}`
             },
-            body: formData
+            body: formData,
+            redirect: 'error',
           });
           
           if (!mediaResponse.ok) {
@@ -151,7 +147,8 @@ async function mastodonShareHandler(req: Request, data: MastodonShareRequest, se
         headers: {
           'Authorization': `Bearer ${accessToken}`
         },
-        body: statusFormData
+        body: statusFormData,
+        redirect: 'error',
       });
       
       if (!statusResponse.ok) {
@@ -176,10 +173,7 @@ async function mastodonShareHandler(req: Request, data: MastodonShareRequest, se
       logger.logError('API', 'POST /api/share/mastodon', err, session.user.id, {
         context: 'Mastodon post creation'
       });
-      return NextResponse.json(
-        { success: false, error: err.message || 'Internal server error' },
-        { status: 500 }
-      );
+      return internalErrorResponse(error, 'Failed to post on Mastodon', { success: false });
     }
   } catch (error) {
     const userId = session?.user?.id || 'unknown';
@@ -188,10 +182,7 @@ async function mastodonShareHandler(req: Request, data: MastodonShareRequest, se
     logger.logError('API', 'POST /api/share/mastodon', err, userId, {
       context: 'Unexpected error in Mastodon share process'
     });
-    return NextResponse.json(
-      { success: false, error: err.message || 'Internal server error' },
-      { status: 500 }
-    );
+    return internalErrorResponse(error, 'Failed to share on Mastodon', { success: false });
   }
 }
 

@@ -2,10 +2,11 @@ import { redis } from '../redis'
 import logger from '../log_utils'
 import { pgNewsletterListingRepository } from '../repositories/consent/pg-newsletter-listing-repository'
 import { pgPythonTasksRepository } from '../repositories/jobs/pg-python-tasks-repository'
+import { notifyFeedConsentChange } from './feed-consent-notifier'
 
 export type ConsentProcessingPayload = {
   user_id: string
-  consent_type: 'bluesky_dm' | 'mastodon_dm' | 'email_newsletter' | 'oep_newsletter' | 'research_participation'
+  consent_type: 'bluesky_dm' | 'mastodon_dm' | 'email_newsletter' | 'oep_newsletter' | 'research_participation' | 'feed'
   consent_value: boolean
   old_consent_value?: boolean | null
   handle?: string | null
@@ -35,6 +36,12 @@ export async function processConsentChange(payload: ConsentProcessingPayload): P
 
     case 'email_newsletter':
       await handleEmailNewsletterConsent(user_id, consent_value)
+      break
+
+    case 'feed':
+      // Vers le service feed (POST /ingest/consent). Ne lève jamais : un service injoignable ne
+      // fait pas échouer le traitement, le consentement est déjà enregistré.
+      await notifyFeedConsentChange(user_id, consent_value)
       break
 
     default:

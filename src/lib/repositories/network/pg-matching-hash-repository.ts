@@ -246,30 +246,52 @@ export const pgMatchingHashRepository = {
     }
   },
 
+  /**
+   * Communautés de mes abonnés : archive X + abonnés Bluesky et Mastodon dont l'identité a un
+   * compte X, une personne comptée une fois (network.get_follower_community_stats, migration 046,
+   * SECURITY DEFINER). Sans 046 (fonction absente, 42883) : l'ancien calcul, archive X seule.
+   */
   async getFollowerCommunityStats(
     sourceUuid: string
   ): Promise<{ data: { communities: Array<{ community: number; count: number; percentage: number }>; totalFollowersInGraph: number } | null; error: any }> {
     try {
-      const result = await queryPublic(
-        `SELECT 
-           gn.community,
-           COUNT(*) as count
-         FROM network.sources_followers sf
-         INNER JOIN graph.graph_nodes_03_11_25 gn ON gn.id = sf.node_id
-         WHERE sf.source_id = $1::uuid
-           AND gn.community IS NOT NULL
-         GROUP BY gn.community
-         ORDER BY count DESC`,
-        [sourceUuid]
-      )
+      let rows: Array<{ community: number | string; count: number | string }>
+      try {
+        const result = await queryNetwork(
+          `SELECT community, followers AS count FROM network.get_follower_community_stats($1::uuid)`,
+          [sourceUuid]
+        )
+        rows = result.rows
+      } catch (error) {
+        if ((error as { code?: string } | null)?.code !== '42883') throw error
+        logger.logWarning(
+          'Repository',
+          'pgMatchingHashRepository.getFollowerCommunityStats',
+          'network.get_follower_community_stats missing (046 not applied): X archive only',
+          'system'
+        )
+        const result = await queryPublic(
+          `SELECT 
+             gn.community,
+             COUNT(*) as count
+           FROM network.sources_followers sf
+           INNER JOIN graph.graph_current gn ON gn.id = sf.node_id
+           WHERE sf.source_id = $1::uuid
+             AND gn.community IS NOT NULL
+           GROUP BY gn.community
+           ORDER BY count DESC`,
+          [sourceUuid]
+        )
+        rows = result.rows
+      }
 
-      const totalFollowersInGraph = result.rows.reduce((sum: number, row: any) => sum + parseInt(row.count), 0)
+      const totalFollowersInGraph = rows.reduce((sum: number, row) => sum + Number(row.count), 0)
 
-      const communities = result.rows.map((row: any) => ({
-        community: parseInt(row.community),
-        count: parseInt(row.count),
+      const communities = rows.map((row) => ({
+        community: Number(row.community),
+        count: Number(row.count),
         percentage: totalFollowersInGraph > 0
-          ? parseFloat(((parseInt(row.count) / totalFollowersInGraph) * 100).toFixed(1))
+          ? parseFloat(((Number(row.count) / totalFollowersInGraph) * 100).toFixed(1))
           : 0,
       }))
 
@@ -284,6 +306,36 @@ export const pgMatchingHashRepository = {
         { sourceUuid }
       )
       return { data: null, error }
+    }
+  },
+
+  /**
+   * Mes abonnés présents dans le graphe, par (communauté, sous-communauté) : le même ensemble que
+   * getFollowerCommunityStats, le bruit en sous-communauté null (network.get_follower_sub_community_stats,
+   * migration 084, SECURITY DEFINER). Sans 084 (42883) ou sur une version sans sous-communautés
+   * (42703) : l'erreur remonte, la fiche d'une sous-communauté part sans la part.
+   */
+  async getFollowerSubCommunityStats(
+    sourceUuid: string
+  ): Promise<Array<{ community: number; sub: string | null; count: number }>> {
+    try {
+      const result = await queryNetwork(
+        `SELECT community, sub_community, followers AS count FROM network.get_follower_sub_community_stats($1::uuid)`,
+        [sourceUuid]
+      )
+      return result.rows.map((row: { community: number | string; sub_community: string | null; count: number | string }) => ({
+        community: Number(row.community),
+        sub: row.sub_community ?? null,
+        count: Number(row.count),
+      }))
+    } catch (error) {
+      logger.logError(
+        'Repository',
+        'pgMatchingHashRepository.getFollowerSubCommunityStats',
+        error instanceof Error ? error.message : String(error),
+        'system'
+      )
+      throw error
     }
   },
 

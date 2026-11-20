@@ -24,9 +24,15 @@ import { nextAuthPool, publicPool, closePools } from '../database'
 
 /**
  * Configuration globale des tests
+ *
+ * `TEST_SKIP_DB=1` : n'ouvre aucune connexion Postgres. Réservé aux tests entièrement
+ * mockés (routes avec middleware, repositories et Redis remplacés). Les tests qui
+ * touchent une vraie base restent inutilisables dans ce mode — c'est voulu.
  */
+const SKIP_DB = process.env.TEST_SKIP_DB === '1'
 
 beforeAll(async () => {
+  if (SKIP_DB) return
   // Test de connexion à la base de données
   console.log('🔍 Testing database connection...')
   console.log('Config:', {
@@ -49,21 +55,25 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
+  if (SKIP_DB) return
   // Démarrer une transaction pour isoler chaque test
   await nextAuthPool.query('BEGIN')
   await publicPool.query('BEGIN')
 })
 
 afterEach(async () => {
-  // Rollback de la transaction pour annuler les changements
-  await nextAuthPool.query('ROLLBACK')
-  await publicPool.query('ROLLBACK')
+  if (!SKIP_DB) {
+    // Rollback de la transaction pour annuler les changements
+    await nextAuthPool.query('ROLLBACK')
+    await publicPool.query('ROLLBACK')
+  }
   
   // Nettoyer les mocks après chaque test
   vi.clearAllMocks()
 })
 
 afterAll(async () => {
+  if (SKIP_DB) return
   // Fermer les connexions à la base de données
   try {
     const { closePools } = await import('../database')

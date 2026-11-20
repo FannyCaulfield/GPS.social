@@ -5,6 +5,7 @@ import logger from '@/lib/log_utils'
 import { withValidation } from '@/lib/validation/middleware'
 import { z } from 'zod'
 import { StatsQueryParamsSchema } from '@/lib/validation/schemas'
+import { apiError, internalErrorResponse } from '@/lib/api-errors'
 
 // Endpoint GET refactorisé avec le middleware de validation
 export const GET = withValidation(
@@ -13,7 +14,7 @@ export const GET = withValidation(
   async (request: NextRequest, data: {}, session) => {
     try {
       if (!session?.user?.id) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        return apiError(401, 'ERR_AUTH_REQUIRED', 'Unauthorized')
       }
 
       // Cas des utilisateurs non-onboarded:
@@ -48,7 +49,7 @@ export const GET = withValidation(
         context: 'Failed to retrieve user stats',
       })
 
-      return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
+      return internalErrorResponse(error, 'Internal Server Error')
     }
   },
   {

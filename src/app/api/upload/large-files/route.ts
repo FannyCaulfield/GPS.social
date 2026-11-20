@@ -4,9 +4,11 @@ import { join } from 'path';
 import logger from '@/lib/log_utils';
 import { withValidation } from '@/lib/validation/middleware';
 import { z } from 'zod';
-import { secureFileContentExtended, MAX_UPLOAD_FILE_SIZE, type FileContentData } from '@/lib/security-utils';
+import { MAX_UPLOAD_FILE_SIZE } from '@/lib/security-utils';
+import { checkTwitterArchive, twitterArchiveFileType, type TwitterArchiveType } from '@/lib/twitter_archive';
 import { redis } from '@/lib/redis';
 import { pgImportJobsRepository } from '@/lib/repositories/jobs/pg-import-jobs-repository'
+import { apiError, internalErrorResponse } from '@/lib/api-errors';
 
 // Répertoire temporaire pour les uploads - doit être accessible aux workers
 const TEMP_UPLOAD_DIR = process.env.TEMP_UPLOAD_DIR || '/app/tmp';
@@ -15,6 +17,14 @@ const TEMP_UPLOAD_DIR = process.env.TEMP_UPLOAD_DIR || '/app/tmp';
 // Comme les fichiers sont traités via FormData et non JSON,
 // nous utilisons un schéma vide pour la validation du body
 const LargeFilesUploadSchema = z.object({});
+
+// Au plus deux fichiers (follower.js, following.js) d'au plus MAX_UPLOAD_FILE_SIZE chacun, plus la
+// marge du multipart. Vérifié sur Content-Length par withValidation AVANT de lire le corps.
+const MAX_FILES = 2;
+const MAX_BODY_BYTES = MAX_FILES * MAX_UPLOAD_FILE_SIZE + 1024 * 1024;
+
+// Types MIME acceptés (le navigateur envoie application/javascript ; vide = non renseigné).
+const ACCEPTED_MIME_TYPES = new Set(['', 'application/javascript', 'text/javascript', 'application/json']);
 
 async function ensureUserTempDir(userId: string) {
   const userDir = join(TEMP_UPLOAD_DIR, userId);
@@ -28,141 +38,105 @@ async function largeFilesUploadHandler(request: Request, _validatedData: z.infer
     const user = session.user;
     if (!user) {
       logger.logError( 'API', 'POST /api/upload/large-files', 'Unauthorized access attempt', 'unknown');
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError(401, 'ERR_AUTH_REQUIRED', 'Unauthorized');
     }
 
-    if (user.has_onboarded) {
-      logger.logError('API', 'POST /api/upload/large-files', 'User already onboarded', user.id);
-      return NextResponse.json({ error: 'Operation not allowed for onboarded users' }, { status: 403 });
+    // Garde : une archive X déjà importée, et non plus `has_onboarded` (décidé le 21/09/2026). Un
+    // sync Mastodon ou Bluesky pose `has_onboarded` ; la personne doit pouvoir importer son archive
+    // X ensuite, depuis la page d'upload du parcours v3. Le code reste ERR_UPLOAD_ALREADY_ONBOARDED
+    // (stable, lu par le front) ; son sens est désormais « archive déjà importée ».
+    let alreadyImported = false
+    try {
+      alreadyImported = await pgImportJobsRepository.hasCompletedArchiveImport(user.id)
+    } catch (err) {
+      return internalErrorResponse(err, 'Failed to verify previous imports')
+    }
+    if (alreadyImported) {
+      logger.logError('API', 'POST /api/upload/large-files', 'Archive already imported', user.id);
+      return apiError(403, 'ERR_UPLOAD_ALREADY_ONBOARDED', 'An archive has already been imported for this user');
     }
 
-    // 2. Vérifier si l'utilisateur a déjà un job en cours
+    // 2. Un import d'archive X déjà en cours ? (par type : une archive LinkedIn peut tourner en même temps)
     let hasActive = false
     try {
-      hasActive = await pgImportJobsRepository.hasActiveJob(user.id)
+      hasActive = await pgImportJobsRepository.hasActiveJob(user.id, 'large_file_import')
     } catch (err) {
       const e = err instanceof Error ? err : new Error(String(err))
       logger.logError('API', 'POST /api/upload/large-files', e, user.id, { context: 'Checking existing jobs' })
-      return NextResponse.json({ error: 'Failed to verify existing jobs' }, { status: 500 })
+      return internalErrorResponse(err, 'Failed to verify existing jobs')
     }
 
     if (hasActive) {
       logger.logError('API', 'POST /api/upload/large-files', 'User has pending or processing jobs', user.id);
-      return NextResponse.json(
-        { error: 'You already have a file upload in progress' },
-        { status: 400 }
-      );
+      return apiError(400, 'ERR_UPLOAD_JOB_IN_PROGRESS', 'You already have a file upload in progress');
     }
 
-    const formData = await request.formData();
+    // Un multipart mal formé fait lever `formData()` : c'est la requête qui est en cause, pas nous.
+    let formData: FormData;
+    try {
+      formData = await request.formData();
+    } catch (formError) {
+      logger.logError('API', 'POST /api/upload/large-files', 'Unreadable form data', user.id, {
+        error: formError instanceof Error ? formError.message : String(formError),
+      });
+      return apiError(400, 'ERR_UPLOAD_INVALID_FORMAT', 'Unreadable form data');
+    }
     if (!formData)
     {
       logger.logError('API', 'POST /api/upload/large-files', 'No form data provided in request', user.id);
-      return NextResponse.json(
-        { error: 'No form data provided' },
-        { status: 400 }
-      );
+      return apiError(400, 'ERR_UPLOAD_NO_FILE', 'No form data provided');
     }
     const files = formData.getAll('files');
 
     if (!files.length) {
       logger.logError('API', 'POST /api/upload/large-files', 'No files provided in request', user.id);
-      return NextResponse.json(
-        { error: 'No files provided' },
-        { status: 400 }
-      );
+      return apiError(400, 'ERR_UPLOAD_NO_FILE', 'No files provided');
+    }
+    if (files.length > MAX_FILES) {
+      logger.logError('API', 'POST /api/upload/large-files', `Too many files: ${files.length}`, user.id);
+      return apiError(400, 'ERR_UPLOAD_INVALID_FORMAT', 'Too many files');
     }
 
-    // Vérifier la sécurité des fichiers avec la fonction centralisée
+    // Contrôle de structure de CHAQUE fichier avant d'en écrire un seul (voir src/lib/twitter_archive.ts).
+    // Plus de filtres génériques (XSS, SQL, motifs JS) : l'archive n'est jamais exécutée, et leurs
+    // regex bloquaient le processus sur un gros contenu.
+    const accepted: { type: TwitterArchiveType; content: string }[] = [];
     for (const fileEntry of files) {
-      // Vérifier que l'entrée est bien un objet File
       if (!(fileEntry instanceof File)) {
         logger.logError('API', 'POST /api/upload/large-files', 'Invalid file object', user.id);
-        return NextResponse.json(
-          { error: 'Invalid file format' },
-          { status: 400 }
-        );
+        return apiError(400, 'ERR_UPLOAD_INVALID_FORMAT', 'Invalid file format');
       }
-      
-      // Maintenant que nous savons que c'est un File, nous pouvons l'utiliser en toute sécurité
       const file = fileEntry;
 
-      // M6: rejeter les fichiers au-dessus du plafond AVANT de les lire en mémoire
-      // (file.size est disponible sans matérialiser le contenu — évite de bufferiser
-      // un fichier surdimensionné). Le plafond ~1GB reste volontairement élevé pour
-      // les archives Twitter.
+      // M6 : `file.size` se lit sans matérialiser le contenu.
       if (file.size > MAX_UPLOAD_FILE_SIZE) {
         logger.logError('Security', 'File rejected before read (too large)', `${file.size} bytes`, user.id, {
           fileName: file.name,
           fileSize: file.size,
         });
-        return NextResponse.json(
-          { error: 'File too large (max 1GB)' },
-          { status: 400 }
-        );
+        return apiError(400, 'ERR_UPLOAD_TOO_LARGE', 'File too large (max 1GB)');
       }
 
-      try {
-        const fileContent = await file.text();
-        
-        
-        // Utiliser la fonction secureFileContentExtended pour toutes les vérifications
-        const fileData: FileContentData = {
-          content: fileContent,
+      const type = twitterArchiveFileType(file.name);
+      if (!type || !ACCEPTED_MIME_TYPES.has(file.type) || accepted.some((a) => a.type === type)) {
+        logger.logError('API', 'POST /api/upload/large-files', 'Unexpected file name, type or duplicate', user.id, {
           fileName: file.name,
           fileType: file.type,
-          fileSize: file.size,
-          fileObject: file
-        };
-        
-        const securityResult = secureFileContentExtended(fileData, user.id);
-        
-        if (!securityResult.isSecure) {
-          // Construire un message d'erreur approprié selon le type de problème détecté
-          let errorMessage = 'Potentially malicious content detected in file';
-          
-          if (securityResult.securityReport.invalidFileType) {
-            errorMessage = `Invalid file type: ${file.type}. Only JS and JSON files are allowed.`;
-          } else if (securityResult.securityReport.fileTooLarge) {
-            errorMessage = 'File too large (max 1GB)';
-          } else if (securityResult.securityReport.sqlInjectionDetected) {
-            errorMessage = 'SQL injection pattern detected in file';
-          } else if (securityResult.securityReport.dangerousJsPatterns) {
-            errorMessage = 'Dangerous JavaScript patterns detected in file';
-          } else if (securityResult.securityReport.tamperingDetected) {
-            errorMessage = 'File tampering detected';
-          }
-          
-          logger.logError('Security', 'File security check failed', errorMessage, user.id, {
-            fileName: file.name,
-            fileType: file.type,
-            fileSize: file.size,
-            securityLevel: securityResult.securityReport.securityLevel
-          });
-          
-          return NextResponse.json(
-            { 
-              error: errorMessage, 
-              securityReport: {
-                securityLevel: securityResult.securityReport.securityLevel,
-                suspiciousPatterns: securityResult.securityReport.suspiciousPatterns
-              }
-            },
-            { status: 400 }
-          );
-        }
-      } catch (securityError) {
-        const err = securityError instanceof Error ? securityError : new Error(String(securityError));
-        logger.logError('Security', 'Error analyzing file content', err, user.id, {
-          context: 'File upload security check',
-          fileName: file.name
         });
-        
-        return NextResponse.json(
-          { error: 'Failed to analyze file content for security threats' },
-          { status: 500 }
-        );
+        return apiError(400, 'ERR_UPLOAD_INVALID_FORMAT', 'Expected follower.js and/or following.js');
       }
+
+      // Une seule copie en texte : la même chaîne sert au contrôle et à l'écriture.
+      const content = await file.text();
+      const check = checkTwitterArchive(content, type);
+      if (!check.ok) {
+        logger.logError('Security', 'Twitter archive rejected', check.reason, user.id, {
+          fileName: file.name,
+          fileSize: file.size,
+        });
+        return apiError(400, 'ERR_UPLOAD_INVALID_FORMAT', `Invalid ${type}.js`);
+      }
+      accepted.push({ type, content });
     }
 
     // Créer le dossier temporaire pour l'utilisateur
@@ -170,42 +144,24 @@ async function largeFilesUploadHandler(request: Request, _validatedData: z.infer
 
     // Sauvegarder les fichiers
     const savedFilePaths = [];
-    for (const fileEntry of files) {
+    for (const { type, content } of accepted) {
+      const filePath = join(userDir, `${type}.js`);
       try {
-        const file = fileEntry as File;
-        const fileName = file.name.toLowerCase().includes('following') ? 'following.js' : 'follower.js';
-        const filePath = join(userDir, fileName);
-        
-        // Vérifier si le fichier a la méthode arrayBuffer
-        if (typeof file.arrayBuffer !== 'function') {
-            logger.logError('API', 'POST /api/upload/large-files', `Invalid file object for ${fileName}`, user.id);
-          continue;
-        }
-
-        const buffer = Buffer.from(await file.arrayBuffer());
-        await writeFile(filePath, buffer);
+        await writeFile(filePath, content, 'utf8');
         savedFilePaths.push(filePath);
-
       } catch (error) {
         const err = error instanceof Error ? error : new Error(String(error));
         logger.logError('API', 'POST /api/upload/large-files', err, user.id, {
-          context: `Saving file ${(fileEntry as File).name}`
+          context: `Saving file ${type}.js`
         });
-        
-        return NextResponse.json(
-          { error: 'Failed to save uploaded file' },
-          { status: 500 }
-        );
+        return internalErrorResponse(error, 'Failed to save uploaded file');
       }
     }
 
     // Vérifier que nous avons bien sauvegardé des fichiers
     if (savedFilePaths.length === 0) {
       logger.logError('API', 'POST /api/upload/large-files', 'No files were successfully saved', user.id);
-      return NextResponse.json(
-        { error: 'Failed to save any uploaded files' },
-        { status: 500 }
-      );
+      return apiError(500, 'ERR_SRV_INTERNAL', 'Failed to save any uploaded files');
     }
 
     // Créer le job pour le traitement asynchrone
@@ -221,7 +177,7 @@ async function largeFilesUploadHandler(request: Request, _validatedData: z.infer
     } catch (err) {
       const e = err instanceof Error ? err : new Error(String(err))
       logger.logError('API', 'POST /api/upload/large-files', e, user.id, { context: 'Creating import job' })
-      return NextResponse.json({ error: 'Failed to create processing job' }, { status: 500 })
+      return internalErrorResponse(err, 'Failed to create processing job')
     }
 
     // Ajouter le job à la queue Redis pour traitement immédiat
@@ -257,10 +213,7 @@ async function largeFilesUploadHandler(request: Request, _validatedData: z.infer
     logger.logError('API', 'POST /api/upload/large-files', err, userId, {
       context: 'Processing upload'
     });
-    return NextResponse.json(
-      { error: 'Failed to process upload' },
-      { status: 500 }
-    );
+    return internalErrorResponse(error, 'Failed to process upload');
   }
 }
 
@@ -271,6 +224,7 @@ export const POST = withValidation(
     requireAuth: true,
     applySecurityChecks: true,
     expectedContentType: 'multipart/form-data',
-    skipRateLimit: false
+    skipRateLimit: false,
+    maxUploadBytes: MAX_BODY_BYTES,
   }
 );

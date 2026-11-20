@@ -9,6 +9,13 @@ import { BlueskyService } from "@/lib/services/blueskyServices"
 import { withPublicValidation } from "@/lib/validation/middleware"
 import { signCredentialsPayload } from "@/lib/auth/credentials-signature"
 import { z } from "zod"
+import { OAuthCallbackError } from "@atproto/oauth-client-node"
+import { apiError } from '@/lib/api-errors';
+import { classifyBlueskyCallbackError, redirectPathFromState } from '@/lib/auth/bluesky-oauth-errors';
+import { connectionErrorPath, onboardingErrorResponse } from '@/lib/auth/onboarding-error-redirect';
+import { isOnboardingCallbackPath } from '@/lib/onboarding/callback';
+import { seedFeedConsentForNewMember } from '@/lib/consent/seedFeedConsent';
+import { recordAccountProfile } from '@/lib/services/memberIdentityService';
 
 export const runtime = 'nodejs'
 
@@ -36,6 +43,8 @@ function isNextRedirect(err: unknown): boolean {
 async function callbackHandler(request: NextRequest) {
   // Make userPayload available outside the try/catch for the final signIn call
   let userPayload: any | undefined;
+  // Page de retour lue dans le state, utilisée par le signIn final (hors du try).
+  let redirectPath: string | undefined;
   try {
     const client = await createBlueskyOAuthClient();
     const searchParams = request.nextUrl.searchParams;
@@ -53,7 +62,6 @@ async function callbackHandler(request: NextRequest) {
     
     // Le state ne sert QU'À la page de retour. Il vient du navigateur : un `userId` qu'il
     // contiendrait (le vieux front en envoie un) est ignoré, voir la liaison plus bas.
-    let redirectPath: string | undefined;
     if (state) {
       try {
         const stateData = JSON.parse(atob(state));
@@ -69,7 +77,7 @@ async function callbackHandler(request: NextRequest) {
     const did = (session as any)?.sub;
     if (!did) {
       console.error('[Bluesky OAuth Callback] Missing DID in session');
-      return NextResponse.json({ error: "Invalid Bluesky session from callback" }, { status: 400 });
+      return apiError(400, 'ERR_BSKY_CALLBACK_INVALID', 'Invalid Bluesky session from callback');
     }
     // Extract tokens from Postgres directly (single source of truth)
     let accessToken: string | undefined;
@@ -90,7 +98,7 @@ async function callbackHandler(request: NextRequest) {
           scope = tokenSet.scope;
         }
       } else {
-        console.warn('[Token Extraction] No session data in Postgres for:', did);
+        console.warn('[Token Extraction] No session data in Postgres');
       }
     } catch (pgError: any) {
       console.error('[Token Extraction] Postgres read failed:', pgError.message);
@@ -173,22 +181,16 @@ async function callbackHandler(request: NextRequest) {
     // Bluesky à l'utilisateur de son choix, puis d'être connecté comme lui.
     const currentSession = await auth()
     let userId = currentSession?.user?.id || undefined
-    
-    console.log('[Bluesky OAuth Callback] User ID resolution:', {
-      sessionUserId: currentSession?.user?.id,
-      resolvedUserId: userId
-    });
-    
+
     const existingUser = await pgBlueskyRepository.getUserByBlueskyId(did)
 
     // Check if this Bluesky account is already linked to ANOTHER user
     if (existingUser && userId && existingUser.id !== userId) {
       console.error('[Bluesky OAuth Callback] Account already linked to another user');
-      // Redirect to error page - use NEXTAUTH_URL for correct domain
+      // Droit sur la page de retour de la connexion (réseau du state : Bluesky ou Eurosky), sinon
+      // l'aiguillage /auth/error. NEXTAUTH_URL : derrière le proxy, l'origine peut être l'hôte interne.
       const baseUrl = process.env.NEXTAUTH_URL || request.nextUrl.origin;
-      const errorUrl = new URL('/auth/error', baseUrl);
-      errorUrl.searchParams.set('error', 'BlueskyAccountAlreadyLinked');
-      return NextResponse.redirect(errorUrl);
+      return NextResponse.redirect(new URL(connectionErrorPath('BlueskyAccountAlreadyLinked', redirectPath), baseUrl));
     }
 
     if (existingUser) {
@@ -252,6 +254,9 @@ async function callbackHandler(request: NextRequest) {
         email: null,
       })
       userId = newUser.id
+      // F13 : ligne `feed` par défaut d'un nouveau membre (ce chemin ne passe pas par l'adapter
+      // NextAuth, donc pas par son createUser). Jamais bloquant.
+      await seedFeedConsentForNewMember(newUser)
       await pgSocialAccountRepository.upsertSocialAccount({
         user_id: userId,
         provider: 'bluesky',
@@ -278,6 +283,11 @@ async function callbackHandler(request: NextRequest) {
         console.warn('[Account Link] No tokens available for new user')
       }
     }
+
+    // Le nom et la photo du compte, pour l'identité de la personne (102). Jamais bloquant ; rien
+    // d'écrit si le profil n'a pas pu être lu (handle = DID, pas de nom).
+    await recordAccountProfile(userId!, 'bluesky', { id: did },
+      { displayName: profile.displayName, avatar: profile.avatar, username: profile.handle })
 
     // Prepare user payload
     userPayload = {
@@ -307,14 +317,16 @@ async function callbackHandler(request: NextRequest) {
     }
     // Pre-signIn error handling only. Let framework redirects bubble up elsewhere.
     console.error('[Bluesky OAuth] Error:', err.message);
-    return NextResponse.json({ 
-      error: err?.message || "Failed to complete Bluesky OAuth" 
-    }, { status: 500 });
+    // Navigation, pas un fetch : depuis l'onboarding v3, l'échec revient sur l'écran d'erreur de
+    // la page de retour. Quand `client.callback()` échoue, la page de retour n'a pas encore été
+    // lue : la bibliothèque la rend dans `err.state`. Le message reste dans les journaux.
+    const returnPath = redirectPath ?? (err instanceof OAuthCallbackError ? redirectPathFromState(err.state) : undefined);
+    return onboardingErrorResponse(classifyBlueskyCallbackError(err), returnPath, request.nextUrl.origin);
   }
 
   // Perform NextAuth sign-in outside the try/catch so NEXT_REDIRECT can bubble to the framework
   if (!userPayload) {
-    return NextResponse.json({ error: 'Missing user payload after OAuth callback' }, { status: 500 });
+    return apiError(500, 'ERR_SRV_INTERNAL', 'Missing user payload after OAuth callback');
   }
   // Sign the payload server-side so the `bluesky` credentials provider's authorize()
   // can prove this sign-in originated from the verified OAuth callback (H1).
@@ -322,7 +334,13 @@ async function callbackHandler(request: NextRequest) {
   return await signIn("bluesky", {
     ...userPayload,
     ...credentialsSignature,
-    redirectTo: request.nextUrl.origin,
+    // Seule la cible de l'onboarding v3 est honorée ; tout autre chemin (vieux front) garde
+    // le retour à la racine d'avant.
+    // Chemin RELATIF : le callback `redirect` d'auth.config.ts le préfixe de la base que NextAuth
+    // déduit des en-têtes du proxy. Une URL absolue bâtie sur `request.nextUrl.origin` pouvait
+    // différer de cette base derrière le proxy (http/https, hôte interne) : elle était alors
+    // refusée, et le retour tombait sur la racine, qui renvoie une session ouverte vers /reconnect.
+    redirectTo: isOnboardingCallbackPath(redirectPath) ? redirectPath : '/',
   });
 }
 

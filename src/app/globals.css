@@ -1,4 +1,180 @@
 @import "tailwindcss";
+@import "./tokens.css";
+
+/*
+ * Design tokens → classes Tailwind. Les valeurs vivent dans tokens.css.
+ * `inline reference` : les classes pointent vers les variables de tokens.css,
+ * Tailwind n'émet aucune variable de son côté.
+ * Noms choisis pour ne réveiller aucune classe shadcn dormante du projet
+ * (primary, secondary, accent, muted, destructive, input, ring…) et ne redéfinir
+ * aucune clé par défaut (font-mono, rounded-lg, shadow-md, leading-tight…).
+ */
+/*
+ * Le seuil desktop (DK1, 05/11) : `desktop:` = à partir de 1024px (64rem). La même valeur
+ * que `DESKTOP_MIN_WIDTH` (src/lib/v3/desktop.ts), qu'un test compare ; la seule largeur du v3.
+ */
+@theme {
+  --breakpoint-desktop: 64rem;
+  /* Les grands écrans (20/11) : `wide:` = à partir de 1600px (100rem), le panneau desktop s'élargit.
+     La même valeur que `DESKTOP_WIDE_MIN_WIDTH` (src/lib/v3/desktop.ts), qu'un test compare. */
+  --breakpoint-wide: 100rem;
+}
+
+@theme inline reference {
+  /* bg-*, text-*, border-*, ring-*… */
+  --color-surface: var(--color-surface);
+  --color-surface-raised: var(--color-surface-raised);
+  --color-surface-sunken: var(--color-surface-sunken);
+  --color-surface-inverse: var(--color-surface-inverse);
+  --color-brand: var(--color-brand);
+  --color-interactive: var(--color-interactive);
+  --color-interactive-soft: var(--color-interactive-soft);
+  --color-interactive-faint: var(--color-interactive-faint);
+  --color-platform-mastodon: var(--color-platform-mastodon);
+  --color-platform-bluesky: var(--color-platform-bluesky);
+  --color-platform-linkedin: var(--color-platform-linkedin);
+  --color-platform-x: var(--color-platform-x);
+  --color-platform-youtube: var(--color-platform-youtube);
+  /* bg-hue-N, border-hue-N (anneau), text-hue-N — la palette des communautés (0..17) */
+  --color-hue-0: var(--color-hue-0);
+  --color-hue-1: var(--color-hue-1);
+  --color-hue-2: var(--color-hue-2);
+  --color-hue-3: var(--color-hue-3);
+  --color-hue-4: var(--color-hue-4);
+  --color-hue-5: var(--color-hue-5);
+  --color-hue-6: var(--color-hue-6);
+  --color-hue-7: var(--color-hue-7);
+  --color-hue-8: var(--color-hue-8);
+  --color-hue-9: var(--color-hue-9);
+  --color-hue-10: var(--color-hue-10);
+  --color-hue-11: var(--color-hue-11);
+  --color-hue-12: var(--color-hue-12);
+  --color-hue-13: var(--color-hue-13);
+  --color-hue-14: var(--color-hue-14);
+  --color-hue-15: var(--color-hue-15);
+  --color-hue-16: var(--color-hue-16);
+  --color-hue-17: var(--color-hue-17);
+  --color-reconnect-on: var(--color-reconnect-on);
+  --color-success: var(--color-success);
+  --color-error: var(--color-error);
+  --color-error-soft: var(--color-error-soft);
+
+  /* bg-* uniquement */
+  --background-color-page: var(--color-bg);
+  --background-color-field: var(--color-field);
+  --background-color-glass: var(--color-glass);
+  --background-color-overlay: var(--color-overlay);
+  --background-color-overlay-strong: var(--color-overlay-strong);
+  --background-color-progress-track: var(--color-progress-track);
+  --background-color-nav: var(--color-nav);
+  --background-color-rail: var(--color-rail);
+  --background-color-panel: var(--color-panel);
+  --background-color-tint-pill: var(--color-tint-pill);
+  --background-color-tint-row: var(--color-tint-row);
+  --background-color-surface-soft: var(--color-surface-soft);
+  --background-color-search-active: var(--color-search-active);
+  --background-color-switch-on: var(--color-switch-on);
+  --background-color-switch-off: var(--color-switch-off);
+  --background-color-avatar: var(--color-avatar);
+  --background-color-map-label: var(--color-map-label);
+  --background-color-map-switch: var(--color-map-switch);
+  --background-color-map-relation-missing: var(--color-map-relation-missing);
+
+  /* text-* uniquement (text-default et non text-body : text-body est la taille 16px) */
+  --text-color-default: var(--color-text);
+  --text-color-title: var(--color-text-title);
+  --text-color-strong: var(--color-text-strong);
+  --text-color-subtle: var(--color-text-subtle);
+  --text-color-on-bg: var(--color-text-on-bg);
+  --text-color-on-bg-accent: var(--color-text-on-bg-accent);
+  --text-color-on-bg-muted: var(--color-text-on-bg-muted);
+  --text-color-on-bg-subtle: var(--color-text-on-bg-subtle);
+  --text-color-nav-active: var(--color-text-nav-active);
+  --text-color-tint: var(--color-tint-text);
+  --text-color-tint-muted: var(--color-tint-text-muted);
+  --text-color-on-brand: var(--color-text-on-brand);
+  --text-color-on-inverse: var(--color-text-on-inverse);
+  --text-color-on-inverse-subtle: var(--color-text-on-inverse-subtle);
+  --text-color-on-map-label: var(--color-text-on-map-label);
+  --text-color-on-hue-0: var(--color-text-on-hue-0);
+  --text-color-on-hue-1: var(--color-text-on-hue-1);
+  --text-color-on-hue-2: var(--color-text-on-hue-2);
+  --text-color-on-hue-3: var(--color-text-on-hue-3);
+  --text-color-on-hue-4: var(--color-text-on-hue-4);
+  --text-color-on-hue-5: var(--color-text-on-hue-5);
+  --text-color-on-hue-6: var(--color-text-on-hue-6);
+  --text-color-on-hue-7: var(--color-text-on-hue-7);
+  --text-color-on-hue-8: var(--color-text-on-hue-8);
+  --text-color-on-hue-9: var(--color-text-on-hue-9);
+  --text-color-on-hue-10: var(--color-text-on-hue-10);
+  --text-color-on-hue-11: var(--color-text-on-hue-11);
+  --text-color-on-hue-12: var(--color-text-on-hue-12);
+  --text-color-on-hue-13: var(--color-text-on-hue-13);
+  --text-color-on-hue-14: var(--color-text-on-hue-14);
+  --text-color-on-hue-15: var(--color-text-on-hue-15);
+  --text-color-on-hue-16: var(--color-text-on-hue-16);
+  --text-color-on-hue-17: var(--color-text-on-hue-17);
+
+  /* border-* uniquement */
+  --border-color-default: var(--color-border);
+  --border-color-strong: var(--color-border-strong);
+  --border-color-rule: var(--color-border-rule);
+  --border-color-glass: var(--color-glass-border);
+  --border-color-nav: var(--color-nav-border);
+  --border-color-rail: var(--color-rail-border);
+  --border-color-panel: var(--color-panel-border);
+  --border-color-reading: var(--color-reading-ring);
+  --border-color-reading-glow: var(--color-reading-glow);
+  --border-color-on-bg: var(--color-text-on-bg); /* liseré de l'avatar de l'overlay de position */
+  --border-color-tab: var(--color-tab-border); /* contour des onglets de Relations */
+  --border-color-map-control: var(--color-map-control-border); /* bouton de la carte au repos */
+  --border-color-on-bg-accent: var(--color-text-on-bg-accent); /* cadre du bloc « Connectez-vous » (violet en light, blanc en dark) */
+
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+
+  --text-figure: var(--text-figure);
+  --text-number: var(--text-number);
+  --text-card-title: var(--text-card-title);
+  --text-avatar: var(--text-avatar);
+  --text-display: var(--text-display);
+  --text-headline: var(--text-headline);
+  --text-app-title: var(--text-app-title);
+  --text-desktop-title: var(--text-desktop-title);
+  --text-stat: var(--text-stat);
+  --text-heading: var(--text-heading);
+  --text-cta: var(--text-cta);
+  --text-body: var(--text-body);
+  --text-field: var(--text-field);
+  --text-label: var(--text-label);
+  --text-caption: var(--text-caption);
+  --text-micro: var(--text-micro);
+
+  --leading-flat: var(--leading-flat);
+  --leading-copy: var(--leading-copy);
+
+  --radius-tag: var(--radius-tag);
+  --radius-tile: var(--radius-tile);
+  --radius-field: var(--radius-field);
+  --radius-card: var(--radius-card);
+  --radius-modal: var(--radius-modal);
+  --radius-panel: var(--radius-panel);
+  --radius-sheet: var(--radius-sheet);
+  --radius-pill: var(--radius-pill);
+
+  --shadow-sheet: var(--shadow-sheet);
+  --shadow-dropdown: var(--shadow-dropdown);
+  --shadow-map-switch: var(--shadow-map-switch);
+  --shadow-field-glow: var(--shadow-field-glow);
+  --shadow-modal: var(--shadow-modal);
+  --shadow-panel: var(--shadow-panel);
+  --drop-shadow-glow: var(--drop-shadow-glow);
+  --blur-glass: var(--blur-glass);
+  --blur-rail: var(--blur-rail);
+  --blur-panel: var(--blur-panel);
+
+  --border-width-control: var(--border-width-control);
+}
 
 /* Custom scrollbar for modals - Light theme */
 .modal-scrollbar-light::-webkit-scrollbar {
@@ -66,6 +242,190 @@
     --background-start-rgb: 0, 0, 0;
     --background-end-rgb: 0, 0, 0;
   }
+}
+
+/*
+ * Shell de l'app v3 (/app/…) : le document ne défile pas, seul le contenu entre l'en-tête et la
+ * NavTab défile (le <main> du shell). Sans cette règle, sur téléphone, le layout racine impose
+ * min-h-screen (100vh, la GRANDE hauteur d'écran) autour d'un shell en h-svh (la petite) : barres
+ * du navigateur visibles, le document dépassait le shell de leur hauteur et défilait tout entier,
+ * NavTab comprise, en laissant une bande vide dessous (vu sur iPhone le 13/10).
+ * Limité au shell par :has() — l'onboarding (qui défile exprès) et l'ancien front ne changent pas.
+ */
+html:has(.v3-app-shell),
+html:has(.v3-app-shell) body {
+  height: 100svh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/*
+ * Place de la NavTab en bas du shell : elle passe PAR-DESSUS le contenu (pour partir au défilement
+ * sans que la zone qui défile change de hauteur), et la zone qui défile se termine par une réserve
+ * de cette hauteur. 85px = liseré 1 + py-3 (2 × 12) + onglet h-15 (60) : NavTab.tsx ; plus la
+ * zone sûre de l'iPhone. Un `sticky bottom` de l'app se pose au-dessus avec cette variable.
+ */
+.v3-app-shell {
+  --v3-nav-space: calc(85px + env(safe-area-inset-bottom));
+}
+
+/*
+ * Desktop (DK1) : pas de NavTab, la barre latérale la remplace — aucune réserve en bas de `<main>`,
+ * les `sticky bottom` se posent sur le bord.
+ */
+@media (min-width: 64rem) {
+  .v3-app-shell {
+    --v3-nav-space: 0px;
+  }
+}
+
+/*
+ * Le panneau de l'accueil desktop (`HomePanel`, DK1) : le feed d'aujourd'hui, dans un verre dépoli.
+ * - Les posts, la fiche et la carte de profil gardent le dessin du mobile, en light comme en dark :
+ *   cartes claires sur le fond foncé (06/11, sur la beta : les posts sombres de l'esquisse
+ *   D2 v2 rendaient « tout foncé »).
+ * - L'en-tête collé (pastilles) prend un fond du panneau, presque plein, sous le flou : le fond de
+ *   page opaque ferait une bande, un fond transparent laisserait passer les posts dessous.
+ */
+[data-v3-panel] {
+  --color-bg: var(--color-panel-solid);
+}
+/*
+ * La fiche du panneau de l'accueil desktop (DK2) et sa barre réduite : le fond des posts, une bande
+ * de 4px à gauche à la couleur de la communauté (05/11, choisie sur la beta parmi trois, à la
+ * place du dégradé de l'esquisse D2 v2). La couleur vient de la teinte (`--v3-tint`, posée par le
+ * composant : `--color-hue-<teinte>`), jamais du numéro.
+ */
+.v3-fiche {
+  border-color: var(--color-panel-border);
+  border-left: 4px solid var(--v3-tint);
+  background-color: var(--color-surface-raised);
+}
+
+/*
+ * Le fond galaxie (`GalaxyBackground`) : des dégradés, pas d'image — net à toutes les tailles
+ * (13/11). Du dessus au dessous : les étoiles (taille fixe en px, placées en % : elles se
+ * répartissent sans grossir ; deux avec un halo, comme la maquette), le halo clair en bas au centre,
+ * la nuit qui descend à droite, le dégradé du haut vers le bas. Halos et nuit retombent par paliers
+ * (color-mix) : une retombée linéaire laissait un bord visible sur un grand écran. Couleurs : `--color-galaxy-*`.
+ */
+.v3-galaxy {
+  --s: var(--color-galaxy-star);
+  --h: var(--color-galaxy-star-halo);
+  background-color: var(--color-galaxy-top);
+  background-image:
+    radial-gradient(circle at 77% 20.5%, var(--s) 0 3px, var(--h) 3.5px 8px, transparent 8.5px),
+    radial-gradient(circle at 23% 57.3%, var(--s) 0 2.5px, var(--h) 3px 6px, transparent 6.5px),
+    radial-gradient(circle at 10% 13.2%, var(--s) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 68% 16.4%, var(--s) 0 0.6px, transparent 1px),
+    radial-gradient(circle at 29.5% 32.8%, var(--s) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 87.6% 35%, var(--s) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 19.4% 49.1%, var(--s) 0 0.6px, transparent 1px),
+    radial-gradient(circle at 82.8% 52.4%, var(--s) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 48.5% 65.4%, var(--s) 0 0.6px, transparent 1px),
+    radial-gradient(circle at 14.8% 76.5%, var(--s) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 92.5% 78.6%, var(--s) 0 1px, transparent 1.5px),
+    radial-gradient(ellipse 75% 32% at 52% 76%, var(--color-galaxy-glow), color-mix(in srgb, var(--color-galaxy-glow) 45%, transparent) 50%, color-mix(in srgb, var(--color-galaxy-glow) 12%, transparent) 80%, transparent),
+    radial-gradient(ellipse 70% 45% at 100% 36%, var(--color-galaxy-shade), color-mix(in srgb, var(--color-galaxy-shade) 55%, transparent) 45%, color-mix(in srgb, var(--color-galaxy-shade) 15%, transparent) 78%, transparent),
+    radial-gradient(ellipse 45% 25% at 0% 100%, color-mix(in srgb, var(--color-galaxy-top) 35%, transparent), transparent),
+    linear-gradient(180deg, var(--color-galaxy-top) 14%, var(--color-galaxy-mid) 48%, var(--color-galaxy-bottom));
+}
+
+/*
+ * La fiche du panneau sans cadre (09/11, sur la beta : pas de sheet sous la sheet) : posée sur le verre du panneau, elle en prend les couleurs — bleu nuit en light, blanc
+ * en dark —, au lieu de celles de la fiche blanche (`.v3-fiche`). Les mêmes classes (`text-tint`…).
+ */
+.v3-fiche-bare {
+  --color-tint-text: var(--color-text-on-bg);
+  --color-tint-text-muted: var(--color-text-on-bg-muted);
+  --color-tint-pill: color-mix(in srgb, var(--color-text-on-bg) 8%, transparent);
+  --color-tint-row: color-mix(in srgb, var(--color-text-on-bg) 6%, transparent);
+}
+
+/*
+ * La vue Liste desktop en mosaïque (DK10, esquisse T `159:9174`) : la tuile cliquée devient la fiche,
+ * les autres la bande — l'API View Transitions (`runMosaicTransition`, src/lib/v3/communityMosaic.ts),
+ * seule à en lancer dans le v3. Un seul mouvement de 400 ms (MOSAIC_TRANSITION_MS), accéléré puis
+ * freiné ; l'image d'une tuile garde son haut quand elle s'étire en fiche. Rien sous
+ * `prefers-reduced-motion` (le code n'en lance pas, la règle est une sûreté).
+ */
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 400ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+::view-transition-old(v3-mosaic-fiche),
+::view-transition-new(v3-mosaic-fiche) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/*
+ * Le post lu du feed du panneau (desktop, DK4 ; esquisse D3 v2 `134:9926`) : un bord rose de 2px et
+ * un halo de 16px, quand son auteur s'allume sur la carte (`useFeedMapLink` pose l'attribut ; un
+ * auteur sans place n'en a pas). La carte du post garde le dessin du mobile. Les couleurs par thème
+ * (`--color-reading-ring`, `--color-reading-glow`) : en dark, le rose à 80 % de l'esquisse ne se
+ * voyait pas sur le verre foncé (06/11).
+ */
+[data-v3-panel] [data-index] > article {
+  transition: box-shadow 200ms ease;
+}
+[data-v3-panel] [data-map-reading] > article {
+  box-shadow:
+    0 0 0 2px var(--color-reading-ring),
+    0 0 16px var(--color-reading-glow);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-v3-panel] [data-index] > article {
+    transition: none;
+  }
+}
+
+[data-v3-panel] [data-sticky-header] {
+  backdrop-filter: blur(var(--blur-panel));
+  -webkit-backdrop-filter: blur(var(--blur-panel));
+}
+
+/*
+ * Barres de défilement du front v3 (16/10) — le critère est le type de pointeur, jamais une
+ * largeur (règle v3-responsive) :
+ * - `scrollbar-hidden` : rangées qui défilent en largeur (pastilles, listes horizontales), jamais
+ *   de barre ;
+ * - `scrollbar-fine` : zones qui défilent en hauteur — aucune barre sur un écran tactile, une barre
+ *   fine avec une souris ou un pavé.
+ * `scrollbar-width` (Chrome, Firefox, Safari 18.2+) et `::-webkit-scrollbar` (Safari plus ancien,
+ * iOS compris) : les deux. L'ancien front garde ses `.modal-scrollbar-*`.
+ */
+@utility scrollbar-hidden {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility scrollbar-fine {
+  scrollbar-width: thin;
+  @media (hover: none), (pointer: coarse) {
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+}
+
+/* L'onboarding fait défiler le document (règle v3-responsive) : même règle sur la page. */
+html:has(.v3-onboarding-shell) {
+  @apply scrollbar-fine;
 }
 
 body {

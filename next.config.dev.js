@@ -1,7 +1,11 @@
 const withNextIntl = require('next-intl/plugin')('./src/i18n/request.ts');
+const buildVersionEnv = require('./next.build-version.js');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // La version de l'app (commit court du build), pour l'avis des beta testeurs : next.build-version.js.
+  env: buildVersionEnv,
+
   // ⚠️ DÉVELOPPEMENT: Ignore les erreurs TypeScript pour itérer plus vite
   typescript: {
     ignoreBuildErrors: true,
@@ -26,7 +30,7 @@ const nextConfig = {
     },
 
     // Optimise les imports de packages pour de meilleures performances
-    optimizePackageImports: ['lucide-react', '@heroicons/react', 'react-icons'],
+    optimizePackageImports: ['lucide-react'],
   },
 
   // Configuration Turbopack pour le développement
@@ -55,13 +59,6 @@ const nextConfig = {
 
   // Webpack optimisé pour Docker + développement
   webpack: (config, { dev, isServer }) => {
-    // Fix pour embedding-atlas: résout le conflit avec asset/inline modules
-    if (config.module.generator && config.module.generator.asset) {
-      config.module.generator['asset/resource'] = config.module.generator.asset;
-      config.module.generator['asset/source'] = config.module.generator.asset;
-      delete config.module.generator.asset;
-    }
-
     // Optimisations Docker pour le client en développement
     if (dev && !isServer) {
       config.watchOptions = {
@@ -87,7 +84,9 @@ const nextConfig = {
     return config;
   },
 
-  // Headers de sécurité
+  // Headers de sécurité : l'app en est la seule source (V3-13 ; nginx ne doit pas les poser en plus, voir
+  // docs/etat/ETAT_mise_en_prod.md § 4). La CSP, elle, est posée par src/middleware.ts (nonce par
+  // requête, src/lib/security/csp.ts), pas ici.
   headers: async () => [
     {
       source: '/:path*',
@@ -97,11 +96,16 @@ const nextConfig = {
         { key: 'X-XSS-Protection', value: '1; mode=block' },
         { key: 'X-Frame-Options', value: 'DENY' },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
-        { key: 'Referrer-Policy', value: 'origin-when-cross-origin' },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       ],
     },
   ],
+
+  // Le relais de la mesure d'audience, comme en production (next.analytics-proxy.js).
+  rewrites: async () => [...require('./next.analytics-proxy.js')],
+  serverExternalPackages: require('./next.analytics-proxy.js').serverExternalPackages,
+  outputFileTracingIncludes: require('./next.analytics-proxy.js').outputFileTracingIncludes,
 
   output: 'standalone',
 };

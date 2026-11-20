@@ -14,6 +14,12 @@ export interface User {
     mastodon_username?: string;
     mastodon_image?: string;
     mastodon_instance?: string;
+    youtube_id?: string;
+    youtube_username?: string;
+    youtube_image?: string;
+    linkedin_id?: string;
+    linkedin_username?: string;
+    linkedin_image?: string;
     email?: string;
     email_verified?: Date;
     image?: string;

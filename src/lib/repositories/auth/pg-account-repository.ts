@@ -4,6 +4,18 @@ import logger from '../../log_utils'
 import { encrypt, decrypt } from '../../encryption'
 
 /**
+ * Le compte (provider, provider_account_id) est déjà rattaché à un autre membre. La clé n'a pas
+ * d'instance : deux comptes Mastodon de deux instances peuvent avoir le même id. Une écriture ne
+ * déplace donc jamais une ligne d'un membre à un autre ; elle est refusée.
+ */
+export class AccountLinkedToAnotherUserError extends Error {
+  constructor(public readonly provider: string) {
+    super(`Account already linked to another user (${provider})`)
+    this.name = 'AccountLinkedToAnotherUserError'
+  }
+}
+
+/**
  * Helper pour parser expires_at qui est retourné comme string par PostgreSQL bigint
  */
 function parseAccount(account: any): DBAccount {
@@ -119,7 +131,9 @@ export const pgAccountRepository = {
   },
 
   /**
-   * Crée ou met à jour un compte (upsert)
+   * Crée ou met à jour un compte (upsert). Ne met à jour que la ligne du même membre : si
+   * (provider, provider_account_id) appartient à quelqu'un d'autre, rien n'est écrit et
+   * AccountLinkedToAnotherUserError est levée.
    */
   async upsertAccount(accountData: Partial<DBAccount>): Promise<DBAccount> {
     try {
@@ -144,19 +158,53 @@ export const pgAccountRepository = {
         VALUES (${placeholders})
         ON CONFLICT (provider, provider_account_id)
         DO UPDATE SET ${updateClauses}, updated_at = NOW()
+        WHERE "next-auth".accounts.user_id = EXCLUDED.user_id
         RETURNING *
       `
       
       const result = await queryNextAuth<DBAccount>(sql, values)
       
       if (!result.rows[0]) {
-        throw new Error('Failed to upsert account')
+        throw new AccountLinkedToAnotherUserError(String(accountData.provider))
       }
       
       return decryptTokens(parseAccount(result.rows[0]))
     } catch (error) {
+      // Jamais `accountData` entier : il porte les jetons en clair.
       logger.logError('Repository', 'pgAccountRepository.upsertAccount', 'Error upserting account', accountData.user_id, {
-        accountData,
+        provider: accountData.provider,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      throw error
+    }
+  },
+
+  /**
+   * Reconnexion d'un compte DÉJÀ lié à cette personne : remplace son jeton d'accès et les droits
+   * qu'il porte (F10 : NextAuth ne rappelle pas linkAccount pour un compte déjà lié, le jeton
+   * resterait celui de la première liaison, sans les droits demandés depuis).
+   * Filtré sur `user_id` : l'id d'un compte Mastodon n'est unique que sur son instance, un upsert
+   * sur (provider, provider_account_id) pourrait écrire sur le compte de quelqu'un d'autre.
+   * Rend false si aucune ligne ne correspond.
+   */
+  async replaceAccessToken(
+    provider: string,
+    userId: string,
+    providerAccountId: string,
+    token: { access_token: string; scope: string | null; token_type: string | null }
+  ): Promise<boolean> {
+    try {
+      const result = await queryNextAuth(
+        `UPDATE "next-auth".accounts
+         SET access_token = $4, scope = $5, token_type = $6, updated_at = NOW()
+         WHERE provider = $1 AND user_id = $2 AND provider_account_id = $3`,
+        [provider, userId, providerAccountId, encrypt(token.access_token), token.scope, token.token_type]
+      )
+      return (result.rowCount ?? 0) > 0
+    } catch (error) {
+      logger.logError('Repository', 'pgAccountRepository.replaceAccessToken', 'Error replacing access token', userId, {
+        provider,
+        providerAccountId,
         error
       })
       throw error
@@ -217,13 +265,14 @@ export const pgAccountRepository = {
   },
 
   /**
-   * Supprime un compte
+   * Supprime le compte de CE membre (filtré par `user_id` : la clé seule pourrait viser le compte
+   * d'un autre membre au même id sur une autre instance).
    */
-  async deleteAccount(provider: string, providerAccountId: string): Promise<void> {
+  async deleteAccount(provider: string, providerAccountId: string, userId: string): Promise<void> {
     try {
       await queryNextAuth(
-        'DELETE FROM "next-auth".accounts WHERE provider = $1 AND provider_account_id = $2',
-        [provider, providerAccountId]
+        'DELETE FROM "next-auth".accounts WHERE provider = $1 AND provider_account_id = $2 AND user_id = $3',
+        [provider, providerAccountId, userId]
       )
     } catch (error) {
       logger.logError('Repository', 'pgAccountRepository.deleteAccount', 'Error deleting account', undefined, {

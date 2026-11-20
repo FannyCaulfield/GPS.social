@@ -4,6 +4,7 @@ import { pgStatsRepository } from '@/lib/repositories/cache/pg-stats-repository'
 import logger from '@/lib/log_utils'
 import { withPublicValidation } from '@/lib/validation/middleware'
 import { z } from 'zod'
+import { internalErrorResponse } from '@/lib/api-errors'
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 300; // Cache for 5 minutes
@@ -17,7 +18,7 @@ export const GET = withPublicValidation(
   async (request: NextRequest) => {
     try {
       const statsService = new StatsService(pgStatsRepository)
-      const stats = await statsService.getGlobalStats()
+      const stats = await statsService.getGlobalStatsWithCommunities()
 
       logger.logInfo('API', 'GET /api/stats/public', 'Retrieved public global stats', 'anonymous', {
         context: 'Public global stats retrieved',
@@ -28,6 +29,8 @@ export const GET = withPublicValidation(
         stats: {
           users: stats.users,
           connections: stats.connections,
+          // Omis quand le nombre est inconnu (colonne absente de la base), jamais un faux 0.
+          ...(stats.communities ? { communities: stats.communities } : {}),
           updated_at: stats.updated_at,
         }
       })
@@ -38,11 +41,15 @@ export const GET = withPublicValidation(
         context: 'Failed to retrieve public global stats',
       })
 
-      return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
+      return internalErrorResponse(error, 'Internal Server Error')
     }
   },
   {
     applySecurityChecks: false,
-    skipRateLimit: false, // Keep rate limiting for public endpoint
+    // TEMPORAIRE (2026-09-18, tests de la Landing v3) : rate limit coupé. Sans entrée dédiée dans
+    // rate-limit.ts, la route prenait la limite par défaut (10 requêtes / 5 min), vite atteinte en
+    // rechargeant depuis plusieurs appareils derrière la même IP — et la Landing masque alors son
+    // bloc Stats. À REMETTRE à false avant la prod, avec une entrée '/api/stats/public' plus large.
+    skipRateLimit: true,
   }
 );

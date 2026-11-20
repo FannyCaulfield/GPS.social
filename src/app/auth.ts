@@ -1,265 +1,141 @@
 import NextAuth from "next-auth"
-import type { Profile } from "next-auth"
+import type { NextAuthConfig, Profile } from "next-auth"
+import { headers } from "next/headers"
 import { authConfig } from "./auth.config"
-import type { TwitterData, MastodonProfile, BlueskyProfile } from "@/lib/pg-adapter"
+import type { TwitterData, MastodonProfile, BlueskyProfile, YouTubeProfile, LinkedInProfile } from "@/lib/pg-adapter"
 import logger from '@/lib/log_utils'
+import { createMastodonApp, MastodonAppError, type MastodonAppCreds } from '@/lib/services/mastodonAppService'
 import { pgMastodonInstanceRepository } from '@/lib/repositories/auth/pg-mastodon-instance-repository'
-import { assertSafeMastodonHost, MastodonHostError } from '@/lib/validation/mastodon-host'
+import { MASTODON_LEGACY_SCOPES } from '@/lib/v3/mastodonScopes'
+import { MASTODON_INSTANCE_COOKIE, readMastodonInstance } from '@/lib/auth/mastodon-instance-cookie'
+import { recordSignIn } from '@/lib/services/memberHistoryService'
 
 export type { TwitterData as TwitterProfile } from "@/lib/pg-adapter"
 export type { MastodonProfile }
 export type { BlueskyProfile }
 
-type MastodonAppCreds = { instance: string; client_id: string; client_secret: string }
+export { MastodonAppError } from '@/lib/services/mastodonAppService'
+export type { MastodonErrorCode } from '@/lib/services/mastodonAppService'
 
-// Error codes for Mastodon app creation
-export type MastodonErrorCode = 
-  | 'INSTANCE_UNREACHABLE'
-  | 'INSTANCE_INVALID'
-  | 'OAUTH_CREATION_FAILED'
-  | 'UNKNOWN_ERROR'
+/**
+ * Le provider Mastodon de CETTE requête : l'instance, son application et ses droits. Une copie,
+ * jamais l'objet partagé d'`authConfig` (réécrit à chaque départ, il servait au retour de la
+ * connexion suivante, quelle que soit son instance).
+ */
+function withMastodonInstance(creds: MastodonAppCreds): typeof authConfig {
+  const issuer = `https://${creds.instance}`;
+  // Les droits demandés sont ceux de l'application enregistrée sur CETTE instance : en demander
+  // un qu'elle n'a pas fait refuser l'autorisation (invalid_scope).
+  const authParams = new URLSearchParams({ scope: creds.scopes, force_login: "true" });
+  const providers = authConfig.providers.map((prov) => {
+    if ((prov as { id?: string }).id !== "mastodon") return prov;
+    const base = prov as unknown as { client?: Record<string, unknown> };
+    return {
+      ...(prov as object),
+      issuer,
+      clientId: creds.client_id,
+      clientSecret: creds.client_secret,
+      client: { ...(base.client ?? {}), token_endpoint_auth_method: 'client_secret_post' },
+      authorization: `${issuer}/oauth/authorize?${authParams.toString()}`,
+      token: `${issuer}/oauth/token`,
+      userinfo: `${issuer}/api/v1/accounts/verify_credentials`,
+    } as unknown as typeof prov;
+  });
+  return { ...authConfig, providers } as typeof authConfig;
+}
 
-export class MastodonAppError extends Error {
-  code: MastodonErrorCode
-  instance: string
-  
-  constructor(code: MastodonErrorCode, instance: string, message: string) {
-    super(message)
-    this.name = 'MastodonAppError'
-    this.code = code
-    this.instance = instance
+/** Départ : l'instance de l'URL, son application (enregistrée au besoin). */
+async function mastodonCredsForSignIn(url: string): Promise<MastodonAppCreds | null> {
+  const instance = new URL(url).searchParams.get('instance') || "mastodon.social";
+  logger.logInfo('Auth', 'mastodonSignIn', `Demande de connexion à Mastodon (instance: ${instance})`, undefined, { instance });
+  try {
+    return await createMastodonApp(instance);
+  } catch (error) {
+    // L'écran a normalement déjà vérifié l'instance (/api/auth/mastodon/verify) : le départ
+    // échoue alors de lui-même, provider non configuré.
+    logger.logError('Auth', 'mastodonSignIn',
+      error instanceof MastodonAppError ? `Erreur Mastodon: ${error.code}` : `Erreur inattendue lors de la création de l'app Mastodon`,
+      undefined,
+      { instance, errorCode: error instanceof MastodonAppError ? error.code : undefined, error: error instanceof Error ? error.message : 'Unknown' }
+    );
+    return null;
   }
 }
 
+/** Retour : l'instance du cookie signé posé au départ, l'application gardée en base. */
+async function mastodonCredsForCallback(cookieValue: string | undefined): Promise<MastodonAppCreds | null> {
+  const instance = readMastodonInstance(cookieValue);
+  if (!instance) {
+    logger.logWarning('Auth', 'mastodonCallback', 'Instance cookie missing, expired or invalid');
+    return null;
+  }
+  const row = await pgMastodonInstanceRepository.getInstance(instance);
+  if (!row) {
+    logger.logWarning('Auth', 'mastodonCallback', 'Instance not registered', undefined, { instance });
+    return null;
+  }
+  return {
+    instance: row.instance,
+    client_id: row.client_id,
+    client_secret: row.client_secret,
+    scopes: row.scopes ?? MASTODON_LEGACY_SCOPES,
+  };
+}
 
-async function createMastodonApp(instance: string): Promise<MastodonAppCreds>{
-  logger.logInfo('Auth', 'createMastodonApp', `Vérification de l'instance ${instance}`, undefined, { instance });
-
-  // SSRF protection: validate the bare hostname and reject hosts resolving to
-  // private/loopback/link-local/reserved IP ranges before any fetch (M1).
-  let lcInstance: string
+/**
+ * « Votre historique » (139 ; 13/11/2026) : chaque connexion à GPS.social entre au journal,
+ * gardée un an — le réseau, le navigateur et l'appareil, jamais l'IP. `events.signIn` passe par
+ * toutes les connexions (X, Mastodon, YouTube, LinkedIn par NextAuth ; Bluesky et Fediverse par leur
+ * fournisseur `credentials`). Une session déjà ouverte (lier un compte, se reconnecter à un réseau)
+ * n'est pas une connexion : rien n'est écrit. Jamais bloquant : la connexion ne dépend pas du journal.
+ * Posé ici et pas dans auth.config.ts, qui ne change pas.
+ */
+async function journalSignIn(message: { user?: { id?: string | null } | null; account?: { provider?: string | null } | null }) {
   try {
-    lcInstance = await assertSafeMastodonHost(instance)
-  } catch (hostError) {
-    if (hostError instanceof MastodonHostError) {
-      throw new MastodonAppError('INSTANCE_INVALID', String(instance), hostError.message)
+    let hadSession = false
+    try {
+      hadSession = Boolean((await auth())?.user?.id)
+    } catch {
+      hadSession = false
     }
-    throw hostError
+    let userAgent: string | null = null
+    try {
+      userAgent = (await headers()).get('user-agent')
+    } catch {
+      userAgent = null
+    }
+    await recordSignIn({ userId: message.user?.id, provider: message.account?.provider, userAgent, hadSession })
+  } catch (error) {
+    logger.logWarning('Auth', 'journalSignIn', 'Sign-in not kept in the history', message.user?.id ?? undefined, {
+      reason: error instanceof Error ? error.message : String(error),
+    })
   }
+}
 
-  const existing = await pgMastodonInstanceRepository.getInstance(lcInstance)
-  let cachedAppData: MastodonAppCreds | null = existing 
-    ? { instance: existing.instance, client_id: existing.client_id, client_secret: existing.client_secret }
-    : null
-  
-  if (!cachedAppData) {
-    logger.logInfo('Auth', 'createMastodonApp', `Nouvelle instance Mastodon détectée: ${lcInstance}`, undefined, { 
-      instance: lcInstance 
-    });
-    
-    const url = `https://${lcInstance}/api/v1/apps`;
-    const formData = {
-      "client_name": "OpenPortability",
-      "redirect_uris": `${process.env.NEXTAUTH_URL}/api/auth/callback/mastodon`,
-      // https://docs.joinmastodon.org/api/oauth-scopes/#granular
-      // read: profil, write:follows: follow/unfollow, write:statuses: poster, write:media: images
-      "scopes": "read write:follows write:statuses write:media",
-      "website": "https://openportability.org/"
-    };
-    
-    logger.logInfo('Auth', 'createMastodonApp', `Création d'une app OAuth pour ${lcInstance}`, undefined, { 
-      instance: lcInstance, 
-      redirectUri: formData.redirect_uris 
-    });
-    
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: 'POST',
-        body: JSON.stringify(formData),
-        headers: {"Content-Type": "application/json"},
-        signal: AbortSignal.timeout(10000) // 10s timeout
-      });
-    } catch (fetchError) {
-      const errorMessage = fetchError instanceof Error ? fetchError.message : 'Unknown fetch error';
-      logger.logError('Auth', 'createMastodonApp', 
-        `Instance ${lcInstance} injoignable: ${errorMessage}`, 
-        undefined, 
-        { instance: lcInstance, error: errorMessage }
-      );
-      throw new MastodonAppError(
-        'INSTANCE_UNREACHABLE',
-        lcInstance,
-        `L'instance ${lcInstance} est injoignable. Vérifiez l'URL.`
-      );
-    }
-    
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => 'Unknown error');
-      logger.logError('Auth', 'createMastodonApp', 
-        `Erreur lors de la création de l'app OAuth Mastodon (${response.status})`, 
-        undefined, 
-        { 
-          instance: lcInstance, 
-          status: response.status, 
-          statusText: response.statusText,
-          errorText
-        }
-      );
-      
-      // 404 = instance doesn't exist or doesn't support Mastodon API
-      if (response.status === 404) {
-        throw new MastodonAppError(
-          'INSTANCE_INVALID',
-          lcInstance,
-          `L'instance ${lcInstance} n'existe pas ou n'est pas une instance Mastodon valide.`
-        );
-      }
-      
-      throw new MastodonAppError(
-        'OAUTH_CREATION_FAILED',
-        lcInstance,
-        `Erreur lors de la création de l'app OAuth (${response.status}): ${errorText}`
-      );
-    }
-    
-    const json = await response.json();
-    cachedAppData = {
-      instance: lcInstance,
-      client_id: json.client_id,
-      client_secret: json.client_secret
-    };
-    
-    logger.logInfo('Auth', 'createMastodonApp', `App OAuth créée avec succès pour ${lcInstance}`, undefined, { 
-      instance: lcInstance, 
-      clientId: json.client_id 
-    });
-    
-    // Save to database (non-blocking, errors logged but not thrown)
-    try {
-      await pgMastodonInstanceRepository.createInstance({
-        instance: lcInstance,
-        client_id: json.client_id,
-        client_secret: json.client_secret,
-      })
-      logger.logInfo('Auth', 'createMastodonApp', 
-        `Instance ${lcInstance} enregistrée avec succès`, 
-        undefined, 
-        { instance: lcInstance }
-      );
-    } catch (dbError: unknown) {
-      const errorMessage = dbError instanceof Error ? dbError.message : 'Unknown error';
-      logger.logError('Auth', 'createMastodonApp', 
-        `Erreur lors de l'enregistrement des informations d'OAuth`,
-        undefined, 
-        { instance: lcInstance, error: errorMessage }
-      );
-    }
-  } else {
-    logger.logDebug('Auth', 'createMastodonApp', `Instance ${lcInstance} déjà enregistrée`, undefined, { 
-      instance: lcInstance 
-    });
+function withSignInJournal(config: NextAuthConfig): NextAuthConfig {
+  const previous = config.events?.signIn
+  return {
+    ...config,
+    events: {
+      ...config.events,
+      signIn: async (message) => {
+        await previous?.(message)
+        await journalSignIn(message)
+      },
+    },
   }
-  
-  return cachedAppData!
 }
 
 // https://authjs.dev/reference/nextjs#lazy-initialization
-export const { auth, signIn, signOut, handlers } = NextAuth(async req => { 
-  if (req?.url.includes("api/auth/signin/mastodon")) {
-    const { searchParams } = new URL(req.url);
-    const instance = searchParams.get('instance') || "mastodon.social";
-    
-    logger.logInfo('Auth', 'mastodonSignIn', 
-      `Demande de connexion à Mastodon (instance: ${instance})`,
-      undefined, 
-      { instance }
-    );
-    
-    let res: MastodonAppCreds | null = null;
-    let mastodonError: MastodonAppError | null = null;
-    
-    try {
-      res = await createMastodonApp(instance);
-    } catch (error) {
-      if (error instanceof MastodonAppError) {
-        mastodonError = error;
-        logger.logError('Auth', 'mastodonSignIn', 
-          `Erreur Mastodon: ${error.code} - ${error.message}`,
-          undefined, 
-          { instance, errorCode: error.code }
-        );
-      } else {
-        mastodonError = new MastodonAppError(
-          'UNKNOWN_ERROR',
-          instance,
-          error instanceof Error ? error.message : 'Erreur inconnue'
-        );
-        logger.logError('Auth', 'mastodonSignIn', 
-          `Erreur inattendue lors de la création de l'app Mastodon`,
-          undefined, 
-          { instance, error: error instanceof Error ? error.message : 'Unknown' }
-        );
-      }
-    }
-    
-    const mastodonProvider = authConfig.providers.find(prov => prov.id === "mastodon");
-    
-    if (mastodonProvider && res) {     
-      const issuer = `https://${instance}`;
-      // Narrow to an OAuth-like provider before mutation to satisfy TypeScript
-      const oauthProv = (mastodonProvider as unknown) as {
-        id: string;
-        type?: string;
-        issuer?: string;
-        clientId?: string;
-        clientSecret?: string;
-        client?: { token_endpoint_auth_method?: string };
-        authorization?: string | { url: string; params?: Record<string, any> };
-        token?: string | { url: string };
-        userinfo?: string | { url: string };
-      };
-      oauthProv.issuer = issuer;
-      oauthProv.clientId = res.client_id;
-      oauthProv.clientSecret = res.client_secret;
-      oauthProv.client = {
-        ...(oauthProv.client ?? {}),
-        token_endpoint_auth_method: 'client_secret_post',
-      };
-      const authParams = new URLSearchParams({
-        scope: "read write:follows write:statuses write:media",
-        force_login: "true",
-      });
-      oauthProv.authorization = `${issuer}/oauth/authorize?${authParams.toString()}`;
-      oauthProv.token = `${issuer}/oauth/token`;
-      oauthProv.userinfo = `${issuer}/api/v1/accounts/verify_credentials`;
-      
-      logger.logInfo('Auth', 'mastodonSignIn', 
-        `Configuration du provider Mastodon pour l'instance ${instance}`,
-        undefined, 
-        { 
-          instance,
-          authorization: oauthProv.authorization,
-          tokenEndpointAuthMethod: oauthProv.client?.token_endpoint_auth_method
-        }
-      );
-    } else if (mastodonError) {
-      // Fallback error handling - client should have caught this via /api/auth/mastodon/verify
-      // Log the error but let OAuth fail naturally (will show generic error)
-      logger.logError('Auth', 'mastodonSignIn', 
-        `Erreur Mastodon non interceptée côté client: ${mastodonError.code}`,
-        undefined, 
-        { errorCode: mastodonError.code, instance: mastodonError.instance }
-      );
-    } else {
-      logger.logError('Auth', 'mastodonSignIn', 
-        'Provider Mastodon non trouvé dans la configuration',
-        undefined, 
-        { instance }
-      );
-    }
+export const { auth, signIn, signOut, handlers } = NextAuth(async req => {
+  const url = req?.url ?? '';
+  let creds: MastodonAppCreds | null = null;
+  if (url.includes("api/auth/signin/mastodon")) {
+    creds = await mastodonCredsForSignIn(url);
+  } else if (url.includes("api/auth/callback/mastodon")) {
+    creds = await mastodonCredsForCallback(req?.cookies.get(MASTODON_INSTANCE_COOKIE)?.value);
   }
-  return authConfig;
+  return withSignInJournal(creds ? withMastodonInstance(creds) : authConfig);
 });
 
 // Type guards
@@ -275,13 +151,15 @@ export function isBlueskyProfile(profile: Profile): profile is BlueskyProfile {
     return profile && 'handle' in profile;
 }
 
-// export function isYouTubeProfile(profile: Profile): profile is YouTubeProfile {
-//     return profile && 'sub' in profile;
-// }
+// YouTube et LinkedIn sont OIDC : leurs profils ne se distinguent pas par la forme, seulement par
+// `account.provider`. Ces gardes ne valent qu'accompagnées de ce test.
+export function isYouTubeProfile(profile: Profile): profile is YouTubeProfile {
+    return profile && 'sub' in profile;
+}
 
-// export function isLinkedInProfile(profile: Profile): profile is LinkedInProfile {
-//     return profile && 'sub' in profile;
-// }
+export function isLinkedInProfile(profile: Profile): profile is LinkedInProfile {
+    return profile && 'sub' in profile;
+}
 
 // export function isFacebookProfile(profile: Profile): profile is FacebookProfile {
 //   return profile && 'id' in profile && 'name' in profile;

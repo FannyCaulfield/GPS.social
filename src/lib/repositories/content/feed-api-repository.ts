@@ -1,0 +1,203 @@
+/**
+ * Client HTTP, en lecture seule, du service feed (ISCPIF) : `GET ${FEED_API_URL}/feed`,
+ * `Authorization: Bearer <FEED_READ_SECRET>` (secret de LECTURE, distinct de FEED_INGEST_SECRET).
+ * Contrat : NOTE_feeds_F4_2026-10-06.md. Repris de `feature/content-algo-lab`, sans `sub_community`.
+ *
+ * - Serveur seulement. Sans URL ou sans secret : aucun appel, erreur `not_configured`.
+ * - Le secret n'est jamais journalisé : seuls un statut HTTP ou le nom d'une erreur le sont.
+ * - `viewer` ne doit JAMAIS venir du navigateur : l'appelant le fixe à l'id de la session.
+ * - `viewer` part dans l'en-tête de requête `X-Feed-Viewer-Id`, jamais dans l'URL (F15 C1 : une URL
+ *   finit dans un journal d'accès). `X-Feed-Viewer`, lui, est un en-tête de RÉPONSE.
+ */
+import logger from '@/lib/log_utils'
+import type { FeedApiHeaders } from '@/lib/v3/feed'
+
+/** Le Personnel le plus lourd répond en 250 ms (relevé du 06/10) : au-delà de 5 s, c'est une panne. */
+export const FEED_API_TIMEOUT_MS = 5_000
+
+/** En-tête de requête qui porte l'id de la lectrice (feed Personnel). */
+export const FEED_VIEWER_ID_HEADER = 'X-Feed-Viewer-Id'
+
+export type FeedApiErrorKind =
+  /** FEED_API_URL ou FEED_READ_SECRET absent. */
+  | 'not_configured'
+  /** 401 / 403 : le Bearer est refusé. */
+  | 'unauthorized'
+  /** Délai dépassé, coupure, 5xx (dont 503 `feed_unavailable`), 429, corps illisible. */
+  | 'unavailable'
+  /** Autre 4xx : le service refuse notre appel (422…), réessayer n'y changerait rien. */
+  | 'rejected'
+
+export class FeedApiError extends Error {
+  constructor(
+    public readonly kind: FeedApiErrorKind,
+    message: string,
+    public readonly status: number | null = null,
+  ) {
+    super(message)
+    this.name = 'FeedApiError'
+  }
+}
+
+export interface FetchFeedParams {
+  limit: number
+  /** `"next-auth".users.id` de la personne CONNECTÉE (feed Personnel). */
+  viewer?: string
+  community?: number
+  /** Personnel vide : servir le Global plutôt qu'une liste vide. */
+  fallback?: boolean
+}
+
+export interface FeedApiResult {
+  /** Les posts tels que le service les rend (forme vérifiée par `toFeedPost`). */
+  posts: unknown[]
+  headers: FeedApiHeaders
+}
+
+function readConfig(): { baseUrl: string; secret: string } {
+  const baseUrl = (process.env.FEED_API_URL || '').trim().replace(/\/+$/, '')
+  const secret = (process.env.FEED_READ_SECRET || '').trim()
+  if (!baseUrl || !secret) {
+    throw new FeedApiError(
+      'not_configured',
+      `Feed read disabled: ${!baseUrl ? 'FEED_API_URL' : 'FEED_READ_SECRET'} is not set`,
+    )
+  }
+  return { baseUrl, secret }
+}
+
+function kindOfStatus(status: number): FeedApiErrorKind {
+  if (status === 401 || status === 403) return 'unauthorized'
+  if (status >= 500 || status === 429 || status === 408) return 'unavailable'
+  return 'rejected'
+}
+
+export const feedApiRepository = {
+  async fetchFeed(params: FetchFeedParams): Promise<FeedApiResult> {
+    const { baseUrl, secret } = readConfig()
+
+    const url = new URL(`${baseUrl}/feed`)
+    url.searchParams.set('limit', String(params.limit))
+    if (typeof params.community === 'number') url.searchParams.set('community', String(params.community))
+    if (params.fallback) url.searchParams.set('fallback', '1')
+
+    const context = { hasViewer: Boolean(params.viewer), community: params.community ?? null }
+    const headers: Record<string, string> = { Authorization: `Bearer ${secret}`, Accept: 'application/json' }
+    if (params.viewer) headers[FEED_VIEWER_ID_HEADER] = params.viewer
+
+    let response: Response
+    try {
+      response = await fetch(url.toString(), {
+        method: 'GET',
+        headers,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(FEED_API_TIMEOUT_MS),
+      })
+    } catch (error) {
+      // Le nom seulement (TimeoutError, TypeError…) : jamais l'erreur entière, ni l'URL ni l'en-tête.
+      const name = error instanceof Error ? error.name : 'unknown'
+      logger.logWarning('FeedApi', 'fetchFeed', `Feed service unreachable (${name})`, 'system', context)
+      throw new FeedApiError('unavailable', `Feed service unreachable (${name})`)
+    }
+
+    if (!response.ok) {
+      const kind = kindOfStatus(response.status)
+      const message = `Feed service responded with status ${response.status}`
+      if (kind === 'unavailable') {
+        logger.logWarning('FeedApi', 'fetchFeed', message, 'system', context)
+      } else {
+        logger.logError(
+          'FeedApi',
+          'fetchFeed',
+          kind === 'unauthorized' ? `${message}: FEED_READ_SECRET refused by the service` : message,
+          'system',
+          context,
+        )
+      }
+      throw new FeedApiError(kind, message, response.status)
+    }
+
+    let body: unknown
+    try {
+      body = await response.json()
+    } catch {
+      body = null
+    }
+    if (!Array.isArray(body)) {
+      logger.logWarning('FeedApi', 'fetchFeed', 'Feed service body is not a JSON array', 'system', context)
+      throw new FeedApiError('unavailable', 'Feed service body is not a JSON array', response.status)
+    }
+
+    return {
+      posts: body,
+      headers: {
+        viewer: response.headers.get('x-feed-viewer'),
+        fallback: response.headers.get('x-feed-fallback'),
+        community: response.headers.get('x-feed-community'),
+        computedAt: response.headers.get('x-feed-computed-at'),
+        windowPosts: response.headers.get('x-feed-window-posts'),
+        source: response.headers.get('x-feed-source'),
+      },
+    }
+  },
+
+  /**
+   * Le dernier post d'une personne : `GET /feed/author?owner=<users.id>` → `{ post }` (F8-b,
+   * PROMPT_feeds_F8b_service_dernier_post.md). `owner` vient de la base (identité → personne
+   * consentante), jamais du navigateur. Rend le post tel que le service le sert (forme vérifiée
+   * par `toFeedPost`), ou null : personne sans post montrable — ou service qui ne connaît pas
+   * encore cette route (404), ce qui n'est pas une panne.
+   */
+  async fetchAuthorPost(owner: string): Promise<unknown | null> {
+    const { baseUrl, secret } = readConfig()
+
+    const url = new URL(`${baseUrl}/feed/author`)
+    url.searchParams.set('owner', owner)
+
+    let response: Response
+    try {
+      response = await fetch(url.toString(), {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json' },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(FEED_API_TIMEOUT_MS),
+      })
+    } catch (error) {
+      const name = error instanceof Error ? error.name : 'unknown'
+      logger.logWarning('FeedApi', 'fetchAuthorPost', `Feed service unreachable (${name})`, 'system')
+      throw new FeedApiError('unavailable', `Feed service unreachable (${name})`)
+    }
+
+    if (response.status === 404) {
+      logger.logWarning('FeedApi', 'fetchAuthorPost', 'Feed service has no /feed/author route yet (404)', 'system')
+      return null
+    }
+    if (!response.ok) {
+      const kind = kindOfStatus(response.status)
+      const message = `Feed service responded with status ${response.status}`
+      if (kind === 'unavailable') {
+        logger.logWarning('FeedApi', 'fetchAuthorPost', message, 'system')
+      } else {
+        logger.logError(
+          'FeedApi',
+          'fetchAuthorPost',
+          kind === 'unauthorized' ? `${message}: FEED_READ_SECRET refused by the service` : message,
+          'system',
+        )
+      }
+      throw new FeedApiError(kind, message, response.status)
+    }
+
+    let body: unknown
+    try {
+      body = await response.json()
+    } catch {
+      body = null
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      logger.logWarning('FeedApi', 'fetchAuthorPost', 'Feed service body is not a JSON object', 'system')
+      throw new FeedApiError('unavailable', 'Feed service body is not a JSON object', response.status)
+    }
+    return (body as { post?: unknown }).post ?? null
+  },
+}

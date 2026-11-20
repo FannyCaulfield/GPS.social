@@ -90,5 +90,7 @@ export interface DBMastodonInstance {
   instance: string
   client_id: string
   client_secret: string
+  /** Droits de l'application enregistrée (migration 058). Absent tant que 058 n'est pas appliquée. */
+  scopes?: string
   created_at: Date
 }

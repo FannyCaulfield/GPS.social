@@ -18,7 +18,8 @@ export const ConsentTypeSchema = z.enum([
   'personalized_support',
   'dm_consent',
   'bluesky_dm',
-  'mastodon_dm'
+  'mastodon_dm',
+  'feed'
 ]);
 
 // Schémas pour /api/support
@@ -31,16 +32,32 @@ export const SupportRequestSchema = z.object({
 });
 
 // Schémas pour /api/newsletter/request
+/**
+ * Origine d'un consentement écrit depuis le navigateur (F13, 060) : `sheet` = « Continuer » sur
+ * la sheet de l'onglet Feeds (vaut « sheet vue »), `settings` = Réglages (défaut). `default`
+ * (ligne semée à la création du compte) ne vient jamais du navigateur : refusé ici.
+ */
+export const ConsentOriginSchema = z.enum(['sheet', 'settings']);
+
+/**
+ * Les types qu'écrit POST /api/newsletter/request. Pas `automatic_reconnect` :
+ * sa ligne d'historique ne s'écrit qu'avec la valeur de `"next-auth".users`, dans la même
+ * transaction, par POST /api/users/automatic-reconnect — une ligne écrite seule mentirait.
+ */
+export const NewsletterConsentTypeSchema = ConsentTypeSchema.exclude(['automatic_reconnect']);
+
 export const ConsentUpdateSchema = z.object({
-  type: ConsentTypeSchema,
-  value: z.boolean()
+  type: NewsletterConsentTypeSchema,
+  value: z.boolean(),
+  origin: ConsentOriginSchema.optional()
 });
 
 export const NewsletterRequestSchema = z.union([
   // Format 1: Consentement unique directement dans l'objet racine
   z.object({
-    type: ConsentTypeSchema,
+    type: NewsletterConsentTypeSchema,
     value: z.boolean(),
+    origin: ConsentOriginSchema.optional(),
     email: EmailSchema.optional()
   }),
   // Format 2: Tableau de consentements
@@ -49,6 +66,11 @@ export const NewsletterRequestSchema = z.union([
       .min(1, 'At least one consent is required')
       .max(10, 'Too many consents'),
     email: EmailSchema.optional()
+  }),
+  // Format 3 (131, 10/11/2026) : la sheet d'information du partage des posts a été vue — aucun
+  // consentement écrit.
+  z.object({
+    feedNoticeSeen: z.literal(true)
   })
 ]);
 
@@ -135,6 +157,7 @@ export const StatsQueryParamsSchema = z.object({}).strict();
 // Type exports pour TypeScript
 export type SupportRequest = z.infer<typeof SupportRequestSchema>;
 export type NewsletterRequest = z.infer<typeof NewsletterRequestSchema>;
+export type ConsentOrigin = z.infer<typeof ConsentOriginSchema>;
 export type ShareEvent = z.infer<typeof ShareEventSchema>;
 export type AuthCredentials = z.infer<typeof AuthCredentialsSchema>;
 export type SendFollowRequest = z.infer<typeof SendFollowRequestSchema>;

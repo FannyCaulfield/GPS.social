@@ -1,0 +1,227 @@
+import logger from '../log_utils'
+import { redis } from '../redis'
+import { feedApiRepository } from '../repositories/content/feed-api-repository'
+import { pgViewerCommunityRepository } from '../repositories/graph/pg-viewer-community-repository'
+import { pgVideoAuthorRepository } from '../repositories/network/pg-video-author-repository'
+import { communityCatalogService } from './communityCatalogService'
+import { graphMapService } from './graphMapService'
+import type { FeedActionState } from '../types/feedActions'
+import type { FeedAuthorPositions, FeedCommunitiesResponse, FeedMode, FeedPost, FeedResponse } from '../types/feed'
+import {
+  buildFeedMeta,
+  feedActionUris,
+  feedApiParams,
+  publicAccountIdOf,
+  toFeedPost,
+  videoAuthorKey,
+  videoAuthorUsername,
+  withActionStates,
+  withPublicAccountAuthorKeys,
+  withVideoAuthorKeys,
+  type FeedRequestKind,
+} from '../v3/feed'
+import { feedReportUris, withoutReportedPosts } from '../v3/feedReport'
+import { feedActionService } from './feedActionService'
+import { withAuthorProofs } from './feedAuthorProof'
+import { feedReportService } from './feedReportService'
+import { postIdentitiesOf } from './memberIdentityService'
+import { withPostIdentities } from '../v3/feedIdentity'
+
+/** 10 min : la communauté d'une personne ne change que si elle lie ou délie un compte. */
+const VIEWER_COMMUNITY_TTL_SECONDS = 600
+/** Par version du graphe (C6) : après un recalcul, le numéro de ma communauté change. */
+const viewerCommunityKey = (version: number | null, userId: string) => `feed:community:${version ?? 'none'}:${userId}`
+
+/** Jamais bloquant : sans l'état, les posts sont servis avec des boutons vides. */
+async function actionStates(userId: string, posts: FeedPost[]): Promise<Record<string, FeedActionState>> {
+  const uris = feedActionUris(posts)
+  if (uris.length === 0) return {}
+  try {
+    return await feedActionService.statesFor(userId, uris)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    logger.logWarning('Service', 'feedService.getFeed', `Feed action states unavailable: ${message}`, userId)
+    return {}
+  }
+}
+
+/**
+ * Les posts que la personne a signalés (F15 C2a), pour les lui cacher. Jamais bloquant : sans la
+ * réponse (061 pas appliquée, base lente), le feed est servi entier.
+ */
+async function reportedUris(userId: string, posts: FeedPost[]): Promise<Set<string>> {
+  const uris = feedReportUris(posts)
+  if (uris.length === 0) return new Set()
+  try {
+    return await feedReportService.reportedAmong(userId, uris)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    logger.logWarning('Service', 'feedService.getFeed', `Feed reports unavailable: ${message}`, userId)
+    return new Set()
+  }
+}
+
+/**
+ * La carte de la personne morale derrière chaque vidéo (Y3, 27/10) : pseudo X → clé de la
+ * carte de la recherche. Jamais bloquant : sans la réponse, les vidéos sont servies sans clé (leur
+ * en-tête n'ouvre rien, le tap ouvre toujours la vidéo).
+ */
+async function videoAuthorKeys(userId: string, posts: FeedPost[]): Promise<Map<string, string>> {
+  const usernames = [
+    ...new Set(
+      posts
+        // Une vidéo de membre (022) n'a pas de personne morale : son `handle` est celui de son compte.
+        .flatMap(post => (post.platform === 'youtube' && !post.author ? [videoAuthorUsername(post.handle)] : []))
+        .filter((u): u is string => u !== null),
+    ),
+  ]
+  if (usernames.length === 0) return new Map()
+  try {
+    const keys = new Map<string, string>()
+    for (const row of await pgVideoAuthorRepository.findByXUsernames(usernames)) {
+      const key = videoAuthorKey(row)
+      if (key) keys.set(row.username, key)
+    }
+    return keys
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    logger.logWarning('Service', 'feedService.getFeed', `Video authors unavailable: ${message}`, userId)
+    return new Map()
+  }
+}
+
+/**
+ * La carte de la personne morale derrière ses posts Bluesky et Mastodon (13/11 ; le service pose son
+ * id, migration 029) : id → clé de la carte de la recherche. Jamais bloquant : sans la réponse, ses
+ * posts sont servis sans clé (l'en-tête ouvre la carte d'auteur, vide).
+ */
+async function publicAccountAuthorKeys(userId: string, ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  try {
+    const keys = new Map<string, string>()
+    for (const row of await pgVideoAuthorRepository.findPublicAccountsByIds(ids)) {
+      const key = videoAuthorKey(row)
+      if (key) keys.set(row.id, key)
+    }
+    return keys
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    logger.logWarning('Service', 'feedService.getFeed', `Public account authors unavailable: ${message}`, userId)
+    return new Map()
+  }
+}
+
+/**
+ * Desktop DK4 : la place sur la carte des auteurs des posts servis (121). Jamais bloquant : sans la
+ * réponse (121 absente, base lente au-delà de 3 s, erreur), le feed est servi avec `positions: null`
+ * — la carte n'allume rien.
+ */
+async function authorPositions(userId: string, posts: FeedPost[]): Promise<FeedAuthorPositions | null> {
+  try {
+    return await graphMapService.feedAuthors(userId, posts)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    logger.logWarning('Service', 'feedService.getFeed', `Feed author positions unavailable: ${message}`, userId)
+    return null
+  }
+}
+
+export const feedService = {
+  /** Ma communauté dans le graphe, ou null sans pont vers lui. Cache Redis 10 min par personne. */
+  async getViewerCommunity(userId: string): Promise<number | null> {
+    const key = viewerCommunityKey((await graphMapService.currentVersion())?.id ?? null, userId)
+    const cached = await redis.get(key)
+    if (cached) {
+      try {
+        const value = (JSON.parse(cached) as { community?: unknown }).community
+        if (value === null || Number.isInteger(value)) return value as number | null
+      } catch {
+        // Entrée illisible : on relit la base.
+      }
+    }
+
+    const community = await pgViewerCommunityRepository.resolveViewerCommunity(userId)
+    await redis.set(key, JSON.stringify({ community }), VIEWER_COMMUNITY_TTL_SECONDS)
+    return community
+  },
+
+  /**
+   * Les pastilles : les communautés de la version en cours (le catalogue, C6 : `graph.communities`,
+   * Redis par version), la mienne d'abord. Aucun numéro codé : la liste suit un recalcul.
+   */
+  async listCommunities(userId: string): Promise<FeedCommunitiesResponse> {
+    const [mine, ids] = await Promise.all([this.getViewerCommunity(userId), this.graphCommunities()])
+    const ordered = mine !== null && ids.includes(mine) ? [mine, ...ids.filter(id => id !== mine)] : ids
+    return { mine, communities: ordered.map(id => ({ id, mine: id === mine })) }
+  },
+
+  /** Les numéros de la version en cours. Catalogue illisible : une erreur (la route rend 500). */
+  async graphCommunities(): Promise<number[]> {
+    const catalog = await communityCatalogService.current()
+    if (!catalog) throw new Error('Community catalog unavailable')
+    return catalog.communities.map(c => c.id)
+  },
+
+  /**
+   * Un feed, prêt pour l'écran. `userId` vient de la session : c'est lui, et lui seul, qui est
+   * envoyé au service comme `viewer`.
+   * - Personnel : `viewer` + `fallback=1` ; vide → le Global, `meta.fallbackReason` dit pourquoi.
+   * - Communauté : l'id demandé, sinon la mienne ; sans communauté → le Global (`no_community`).
+   *   Une communauté demandée sans post récent n'est PAS remplacée : liste vide et son état.
+   * Les posts que la personne a signalés sont retirés (F15 C2a).
+   * Lève `FeedApiError` (repository) : c'est la route qui la traduit.
+   */
+  async getFeed(userId: string, mode: FeedMode, community?: number, options: { positions?: boolean } = {}): Promise<FeedResponse> {
+    let request: FeedRequestKind
+    if (mode === 'community') {
+      request = { mode, community: community ?? (await this.getViewerCommunity(userId)) }
+    } else {
+      request = { mode }
+    }
+
+    const result = await feedApiRepository.fetchFeed(feedApiParams(request, userId))
+
+    const posts: FeedPost[] = []
+    // Le post d'une personne morale (service, 029) : son id, gardé côté serveur (jamais servi).
+    const publicAccountByUri = new Map<string, string>()
+    for (const raw of result.posts) {
+      const post = toFeedPost(raw)
+      if (!post) continue
+      posts.push(post)
+      const publicAccountId = publicAccountIdOf(raw)
+      if (publicAccountId) publicAccountByUri.set(post.uri, publicAccountId)
+    }
+    if (posts.length < result.posts.length) {
+      logger.logWarning(
+        'Service',
+        'feedService.getFeed',
+        `${result.posts.length - posts.length} of ${result.posts.length} feed posts dropped (unknown platform, no uri or no date)`,
+        userId,
+      )
+    }
+
+    // Un post signalé par la personne (ou dont le jumeau l'est) lui est caché, à elle seule.
+    // L'auteur membre : son nom et sa photo partout les mêmes (identité, 29/10 ; 102).
+    const [states, reported, authors, publicAuthors, identities] = await Promise.all([
+      actionStates(userId, posts),
+      reportedUris(userId, posts),
+      videoAuthorKeys(userId, posts),
+      publicAccountAuthorKeys(userId, [...new Set(publicAccountByUri.values())]),
+      postIdentitiesOf(userId, posts, 'feedService.getFeed'),
+    ])
+    const shown = withoutReportedPosts(posts, reported)
+    // La preuve de chaque auteur servi : sa carte ne s'ouvre qu'avec elle.
+    const keyed = withPublicAccountAuthorKeys(withVideoAuthorKeys(withActionStates(shown, states), authors), publicAccountByUri, publicAuthors)
+    const served = withAuthorProofs(userId, withPostIdentities(keyed, identities))
+
+    const response: FeedResponse = {
+      mode,
+      posts: served,
+      meta: buildFeedMeta(request, result.headers, posts.length),
+    }
+    // Desktop (DK4) : seulement les auteurs des posts servis à cette personne, après les clés des
+    // personnes morales des vidéos ; le mobile ne le demande pas (aucune lecture de plus).
+    if (options.positions) response.positions = await authorPositions(userId, served)
+    return response
+  },
+}

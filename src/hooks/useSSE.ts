@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useCallback, useState } from 'react';
+import type { FollowJobEventData } from '@/lib/types/followJob';
+import type { UnfollowJobEventData } from '@/lib/types/unfollowJob';
 
 /**
  * SSE Event Types (must match server-side types)
@@ -14,6 +16,8 @@ export type SSEEventType =
   | 'stats:user'    // User-specific stats updated
   | 'importJob'     // Import job progress update (from worker)
   | 'networkSync'   // Network sync progress update (from worker_network)
+  | 'followJob'     // Follow job state (from worker) — sheet « C'est fait ! »
+  | 'unfollowJob'   // « Ne plus suivre » job state (from worker, 089)
   | 'connected';    // Initial connection event
 
 export interface SSEEvent {
@@ -114,6 +118,8 @@ export interface SSEHandlers {
   onUserStats?: (data: SSEUserStatsData) => void;
   onImportJob?: (data: SSEImportJobData) => void;
   onNetworkSync?: (data: SSENetworkSyncData) => void;
+  onFollowJob?: (data: FollowJobEventData) => void;
+  onUnfollowJob?: (data: UnfollowJobEventData) => void;
   onConnected?: (data: { userId: string | null; timestamp: number }) => void;
   onError?: (error: Error) => void;
 }
@@ -202,6 +208,12 @@ export function useSSE(handlers: SSEHandlers, enabled: boolean = true) {
               break;
             case 'networkSync':
               handlersRef.current.onNetworkSync?.(sseEvent.data);
+              break;
+            case 'followJob':
+              handlersRef.current.onFollowJob?.(sseEvent.data);
+              break;
+            case 'unfollowJob':
+              handlersRef.current.onUnfollowJob?.(sseEvent.data);
               break;
             default:
               console.warn('🔌 [SSE] Unknown event type:', (sseEvent as any).type);

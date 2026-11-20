@@ -13,6 +13,11 @@ export async function register() {
     const { startPgNotifyListener, isPgNotifyListenerRunning } = await import('@/lib/pg-notify-listener');
     const { startLabelsFlushScheduler } = await import('@/lib/sse-publisher');
     const logger = (await import('@/lib/log_utils')).default;
+    const { installApiRequestLog } = await import('@/lib/api-request-log');
+
+    if (installApiRequestLog()) {
+      logger.logInfo('Instrumentation', 'API request log enabled', '', 'system');
+    }
 
     // Check if listener is already running (handles HMR in development)
     if (!isPgNotifyListenerRunning()) {
@@ -23,7 +28,7 @@ export async function register() {
       if (started) {
         logger.logInfo('Instrumentation', 'PgNotify listener started successfully', '', 'system');
       } else {
-        logger.logError('Instrumentation', 'Failed to start PgNotify listener', 'Will retry on first API call', 'system');
+        logger.logError('Instrumentation', 'Failed to start PgNotify listener', 'Retrying in the background (5 s, then up to 60 s)', 'system');
       }
     } else {
       logger.logInfo('Instrumentation', 'PgNotify listener already running', '', 'system');

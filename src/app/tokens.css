@@ -1,0 +1,295 @@
+/*
+ * Design tokens — onboarding v1
+ * Source : Figma kJkLML7HU3it5iJ2aT2yQP (relevé du 2026-09-18).
+ *
+ * Seule source de vérité pour les valeurs. Les classes Tailwind (bg-surface,
+ * text-subtle, rounded-sheet…) sont branchées dans globals.css via
+ * `@theme inline reference` et ne font que pointer vers ces variables.
+ *
+ * Light = :root. Dark = [data-theme="dark"], posable sur n'importe quel élément.
+ * Ce mécanisme est indépendant de `useTheme()` / `prefers-color-scheme` utilisés
+ * par l'ancien front : rien ici ne s'applique tant qu'une classe de token n'est
+ * pas écrite.
+ *
+ * Aperçu : /dev/tokens (hors production).
+ */
+
+:root,
+[data-theme="light"] {
+  /* ── Fonds et surfaces ─────────────────────────────────────────────── */
+  --color-bg: #f5f5f7; /* fond de page */
+  --color-surface: #f3f0fe; /* bottom sheet, modale, champ en saisie */
+  --color-surface-raised: #ffffff; /* cartes, liste de suggestions, champ rempli */
+  --color-surface-sunken: #f4f4f4; /* tuile d'icône — identique en dark (la maquette dark la rendait invisible) */
+  --color-surface-inverse: #180f40; /* toasts : toujours sombres, dans les deux thèmes */
+  --color-field: #e0e0e0; /* fond du champ vide */
+  --color-glass: rgba(255, 255, 255, 0.6); /* bloc Stats translucide */
+  --color-glass-border: rgba(105, 73, 246, 0.1);
+  --color-overlay: rgba(24, 15, 64, 0.6); /* voile derrière la modale — absent de la maquette, dérivé du fond dark */
+  --color-overlay-strong: rgba(12, 7, 34, 0.82); /* voile appuyé : la sheet de rédaction d'un post, qui doit se détacher nettement du fil (05/11) */
+  --color-progress-track: #180f40; /* piste de la barre de progression */
+  --color-nav: #ffffff; /* barre d'onglets de l'app (NavTab, Figma 1:9444 light / 1:1420 dark) */
+  --color-nav-border: #e5e7eb; /* liseré haut de la NavTab ; séparateurs des lignes de Réglages */
+  /* Desktop (DK1, à partir de 1024px) : barre latérale et panneau flottant de l'accueil. Dark :
+     esquisse D2 v2 (134:8980, 134:9011) ; light : déduit. */
+  --color-rail: rgba(255, 255, 255, 0.92); /* barre latérale, verre */
+  --color-rail-border: rgba(33, 22, 82, 0.08); /* son liseré droit */
+  --color-panel: rgba(255, 255, 255, 0.55); /* panneau de l'accueil, verre dépoli */
+  --color-panel-border: rgba(33, 22, 82, 0.08);
+  --color-reading-ring: rgba(214, 52, 111, 0.8); /* desktop DK4 : bord du post lu du panneau (esquisse D3 v2, --color-brand à 80 %) */
+  --color-reading-glow: rgba(214, 52, 111, 0.35); /* desktop DK4 : halo du post lu */
+  --color-panel-solid: rgba(245, 245, 247, 0.88); /* en-tête collé dans le panneau (pastilles), sous le flou */
+  /* Desktop (DK2) : les textes de la fiche du panneau (esquisse D2 v2 134:9012, dark : blancs) ; en
+     light, déduit : bleu nuit. Son fond : `.v3-fiche` (globals.css). */
+  --color-tint-text: #211652; /* titre, chiffres, pseudos */
+  --color-tint-text-muted: rgba(33, 22, 82, 0.7); /* « COMMUNAUTÉ », libellés, « suivi par … » */
+  --color-tint-pill: var(--color-surface-sunken); /* pilule d'une sous-communauté (fiche blanche en light et en dark, 06/11) */
+  --color-tint-row: var(--color-surface-sunken); /* ligne d'un compte influent */
+  --color-surface-soft: #f3f0fe; /* cartes des sous-pages de Réglages, sélecteur de thème (Figma 36:12821, 36:12836) */
+  --color-search-active: #f3f0fe; /* fond de la loupe de l'en-tête sur l'écran de recherche (BtnRecherche « active », Figma 93:8188) */
+  --color-switch-on: rgba(214, 52, 111, 0.2); /* piste du toggle activé (pastille --color-brand) */
+  --color-switch-off: #dcd4ff; /* piste du toggle désactivé (pastille --color-interactive) */
+  --color-avatar: #00bfa5; /* fond de l'avatar à initiale (Réglages, Mon compte, Figma 36:8695 / 36:11886) — identique en dark */
+
+  /* ── Texte ─────────────────────────────────────────────────────────── */
+  --color-text-on-bg: #211652; /* texte posé directement sur le fond de page */
+  --color-text-on-bg-accent: #5257f9; /* étape cochée de l'overlay de position (= --color-interactive en light) ; blanc en dark, le violet ne se lisait pas sur la galaxie */
+  --color-text-on-bg-muted: #787878; /* titres de section, sous-textes et icônes d'action des Réglages ; blanc atténué en dark */
+  --color-text-on-bg-subtle: #787878; /* étape à venir de l'overlay « Calcul de votre position » — blanc en dark, comme la maquette */
+  --color-text-nav-active: #ffffff; /* libellé et icône de l'onglet actif (fond --color-brand) */
+  --color-text-title: #211652; /* titres sur surface, bouton secondaire, titre de modale */
+  --color-text: #4a5568; /* texte courant (la maquette l'affiche à 90 % d'opacité, non repris) */
+  --color-text-strong: #2c2c2c; /* texte des champs, paragraphe d'info en gras */
+  --color-text-subtle: #787878; /* texte atténué, descriptions (regroupe #2c2c2c à 60 %) */
+  --color-text-on-brand: #ffffff; /* libellé du bouton primaire */
+  --color-text-on-inverse: #ffffff; /* titre de toast */
+  --color-text-on-inverse-subtle: #cdcdcd; /* corps de toast */
+
+  /* ── Marque et interaction ─────────────────────────────────────────── */
+  --color-brand: #d6346f; /* bouton primaire, libellé d'étape, badge check */
+  --color-interactive: #5257f9; /* liens, bordure des cartes, focus, puces, progression (regroupe #6949f6) */
+  --color-interactive-soft: rgba(105, 73, 246, 0.3); /* fond du bouton secondaire */
+  --color-interactive-faint: rgba(105, 73, 246, 0.08); /* capsule d'un compte influent, fiche de communauté : la valeur exacte de la maquette (Figma CardCategorySheet 93:6859). Très pâle : un écran externe peu contrasté peut la rendre blanche (vu le 13/10) — ne pas la foncer pour autant */
+
+  /* ── Plateformes ───────────────────────────────────────────────────── */
+  /* Couleurs de marque tierces, identiques dans les deux thèmes. La tuile du logo
+     les reprend en fond à 8 % (12 % pour LinkedIn) via le modificateur d'opacité.
+     Fediverse et Eurosky n'ont pas de couleur propre : --color-interactive. */
+  --color-platform-mastodon: #6364ff;
+  --color-platform-bluesky: #0085ff;
+  --color-platform-linkedin: #0077b5;
+
+  --color-platform-youtube: #ff0000; /* pastille YouTube des icônes réseau (réservé, hors périmètre le 24/09) */
+  --color-platform-x: #000000; /* pastille X des icônes réseau (RS relations, Relations) */
+
+  /* ── Communautés du graphe (Relations) — TABLE PROVISOIRE (29/09) ──── */
+  /* Palette des communautés : dix-huit teintes. La teinte d'une communauté est écrite en base
+     (graph.communities.hue, migration 076), attribuée pour que deux communautés voisines diffèrent ;
+     le front ne connaît que des numéros de teinte (src/lib/v3/communities.ts, HUE_COUNT). Anneau
+     d'avatar, étiquette, pastille de « Communautés de vos followers », bulles et points de la carte.
+     Identiques dans les deux thèmes, comme les tokens Colors/Category de la maquette. 0 à 9 = les
+     couleurs des dix communautés du graphe du 03/11/2025 (teinte N = communauté N, 076) : 7 viennent
+     de Category 1-7 (Figma kJkLML7HU3it5iJ2aT2yQP) ; 1, 2 et 8 choisies pour ne pas reprendre
+     --color-error / --color-success (29/09) ; 4 éclaircie (#e91e8c → #f0288f) pour qu'un texte
+     sombre y passe 4,5:1. 10 et 11 : choix de la session (16/10, C6), pour un recalcul qui donnerait
+     plus de dix communautés. 12 à 17 : provisoires (session du 19/10, M2 du graphe du 22/07, qui a
+     dix-huit communautés), choisies loin des douze autres et de --color-error / --color-success /
+     --color-brand, lisibles sur les deux fonds.
+     --color-text-on-hue-N : texte de l'étiquette pleine, blanc ou sombre selon le contraste
+     (≥ 4,5:1 partout). */
+  --color-hue-0: #2196f3; /* Gaming → Jeux vidéo (Category 5) */
+  --color-hue-1: #2e7d32; /* Climate & Science → Climat & science */
+  --color-hue-2: #f4511e; /* Business & Tech → Économie & tech */
+  --color-hue-3: #ffb300; /* News & Politics → Actualité & politique (Category 3) */
+  --color-hue-4: #f0288f; /* LGBTQIA+ (Category 7, éclaircie) */
+  --color-hue-5: #00acc1; /* Spanish Media → Médias hispanophones */
+  --color-hue-6: #8bc34a; /* French Media → Médias français (Category 2) */
+  --color-hue-7: #9c27b0; /* Research → Recherche (Category 4) */
+  --color-hue-8: #8d6e63; /* Adult Content → Contenus adultes */
+  --color-hue-9: #6642b9; /* Music & Arts → Musique & arts (Category 6) */
+  --color-hue-10: #c0ca33; /* lime (C6, choisie) */
+  --color-hue-11: #546e7a; /* bleu-gris (C6, choisie) */
+  --color-hue-12: #827717; /* olive (M2, provisoire) */
+  --color-hue-13: #d4a76a; /* sable (M2, provisoire) */
+  --color-hue-14: #ce93d8; /* lilas (M2, provisoire) */
+  --color-hue-15: #7a1f3d; /* bordeaux (M2, provisoire) */
+  --color-hue-16: #b0bec5; /* gris perle (M2, provisoire) */
+  --color-hue-17: #a0522d; /* terre de Sienne (M2, provisoire) */
+  --color-text-on-hue-0: #180f40;
+  --color-text-on-hue-1: #ffffff;
+  --color-text-on-hue-2: #180f40;
+  --color-text-on-hue-3: #180f40;
+  --color-text-on-hue-4: #180f40;
+  --color-text-on-hue-5: #180f40;
+  --color-text-on-hue-6: #180f40;
+  --color-text-on-hue-7: #ffffff;
+  --color-text-on-hue-8: #ffffff;
+  --color-text-on-hue-9: #ffffff;
+  --color-text-on-hue-10: #180f40;
+  --color-text-on-hue-11: #ffffff;
+  --color-text-on-hue-12: #ffffff;
+  --color-text-on-hue-13: #180f40;
+  --color-text-on-hue-14: #180f40;
+  --color-text-on-hue-15: #ffffff;
+  --color-text-on-hue-16: #180f40;
+  --color-text-on-hue-17: #ffffff;
+
+  /* ── Relations ─────────────────────────────────────────────────────── */
+  --color-tab-border: rgba(33, 22, 82, 0.6); /* contour des onglets de Relations (Figma BG/BG-loader) */
+  --color-reconnect-on: #8bc34a; /* prise « branchée » de l'en-tête de Relations (reconnexion automatique active) */
+  /* Carte des communautés (contrôles posés sur la carte, Figma Composants 93:6851) */
+  --color-map-control-border: rgba(43, 43, 43, 0.12); /* bouton de la carte au repos (ActionDegreeSelector 93:6984), identique en dark */
+  --color-map-label: #dcd4ff; /* bulle de l'échelle choisie (« Carte », « Réseau »), identique en dark */
+  --color-text-on-map-label: #211652; /* texte de cette bulle */
+  --color-map-switch: #ffffff; /* fond d'ActionSwitchView (93:6852) ; #180f40 en dark */
+  --color-map-relation-missing: #6b6966; /* relation pas encore retrouvée sur Bluesky / Mastodon (gris de la maquette Réseau 93:14083) ; plus clair en dark */
+
+  /* ── Bordures ──────────────────────────────────────────────────────── */
+  /* À revoir : #e5e7eb sur un champ #e0e0e0 est quasi invisible. Valeurs de la
+     maquette conservées telles quelles pour l'instant. */
+  --color-border: #e5e7eb; /* bordure du champ vide */
+  --color-border-strong: #cdcdcd; /* bordure du champ rempli */
+  --color-border-rule: rgba(0, 0, 0, 0.4); /* filets de la fiche de communauté (noir à 20 % dans la maquette 93:6859, doublé le 13/10 — invisibles à l'écran) */
+
+  /* ── États ─────────────────────────────────────────────────────────── */
+  --color-success: #0c8c77; /* ToastSuccess — hors maquette (elle le bordait en rose) */
+  --color-error: #ff6b6b; /* ToastError et ModalError */
+  --color-error-soft: rgba(255, 107, 107, 0.12); /* pastille derrière l'icône d'erreur */
+
+  /* ── Typographie ───────────────────────────────────────────────────── */
+  /* --font-fragment-mono et --font-general-sans sont posées sur <html> par
+     next/font (src/app/fonts/tokens.ts). */
+  --font-display: var(--font-fragment-mono), ui-monospace, monospace; /* titres, boutons, labels, liens, champs */
+  --font-body: var(--font-general-sans), ui-sans-serif, system-ui, sans-serif; /* texte courant, 400 à 700 */
+
+  --text-figure: 40px; /* « 16 % » de l'écran Résultat (General Sans semibold) */
+  --text-number: 20px; /* chiffres de l'en-tête de Relations (Fragment Mono, Figma number-highlight) */
+  --text-card-title: 18px; /* titre des cartes des sous-pages de Réglages (Fragment Mono) */
+  --text-avatar: 18px; /* initiale de l'avatar (Réglages, Mon compte) */
+  --text-display: 32px; /* « Prêt à explorer le web social ? » */
+  --text-headline: 28px; /* titre d'écran */
+  --text-app-title: 24px; /* titre d'un onglet de l'app (Relations, Réglages), taille max — 28px jugé trop gros le 29/09 */
+  --text-desktop-title: 36px; /* titre d'une page desktop (Réglages, esquisse D10 146:10253 ; DK8) */
+  --text-stat: 24px; /* chiffres du bloc Stats */
+  --text-heading: 22px; /* titre de modale */
+  --text-cta: 20px; /* bouton primaire */
+  --text-body: 16px; /* texte courant, bouton secondaire, titre de carte */
+  --text-field: 15px; /* champ, corps de modale */
+  --text-label: 14px; /* libellé d'étape, liens */
+  --text-caption: 13px; /* descriptions, corps de toast */
+  --text-micro: 12px; /* « 1 COMPTE TROUVÉ » */
+
+  --leading-flat: 1; /* toute la maquette est à 100 % */
+  --leading-copy: 1.4; /* corps de toast et de modale (regroupe 1.45) */
+
+  /* ── Radius ────────────────────────────────────────────────────────── */
+  --radius-tag: 4px; /* étiquette de communauté (Relations) */
+  --radius-tile: 8px; /* tuile d'icône */
+  --radius-field: 12px; /* champ, toast, puce, liste de suggestions (regroupe 14px) */
+  --radius-card: 16px; /* cartes, bloc Stats */
+  --radius-modal: 20px;
+  --radius-panel: 24px; /* panneau de l'accueil desktop (D2 v2 134:9011) */
+  --radius-sheet: 32px; /* haut de la bottom sheet */
+  --radius-pill: 9999px; /* boutons, avatar, badge, barre de progression */
+
+  /* ── Ombres et effets ──────────────────────────────────────────────── */
+  --shadow-sheet: 0 0 20px rgba(0, 0, 0, 0.15); /* bottom sheet, dans les deux thèmes */
+  --shadow-dropdown: 0 6px 16px rgba(0, 0, 0, 0.25); /* liste de suggestions */
+  --shadow-field-glow: 0 0 20px rgba(105, 73, 246, 0.45); /* halo du champ de recherche en saisie (SearchField « active », Figma 93:8196 ; valeur lue sur la capture, à vérifier) */
+  --shadow-modal: 0 16px 40px rgba(0, 0, 0, 0.22);
+  --shadow-map-switch: inset 0 1px 16px 0 rgba(37, 19, 117, 0.3); /* creux de la bascule carte / liste (ActionSwitchView 93:6852) */
+  --drop-shadow-glow: 0 0 10px rgba(239, 231, 253, 0.25); /* halo du logo */
+  --blur-glass: 6px; /* flou d'arrière-plan du bloc Stats */
+  --blur-rail: 10px; /* barre latérale desktop (D2 v2 134:8980) */
+  --blur-panel: 14px; /* panneau de l'accueil desktop (D2 v2 134:9011) */
+  --shadow-panel: 0 16px 40px rgba(0, 0, 0, 0.35); /* panneau de l'accueil desktop (D2 v2) */
+
+  /* ── Bordures : épaisseur ──────────────────────────────────────────── */
+  --border-width-control: 1.5px; /* champ, bouton secondaire */
+}
+
+[data-theme="dark"] {
+  --color-bg: #180f40;
+  --color-surface: #ffffff;
+  --color-glass: rgba(5, 130, 239, 0.2);
+  --color-glass-border: rgba(255, 255, 255, 0.2);
+  --color-progress-track: #ffffff;
+  --color-text-on-bg: #ffffff;
+  --color-text-on-bg-accent: #ffffff;
+  --color-text-on-bg-subtle: #ffffff;
+  --color-text-nav-active: #dcd4ff;
+  --color-nav: #180f40;
+  --color-nav-border: rgba(255, 255, 255, 0.1);
+  --color-rail: rgba(18, 11, 51, 0.92);
+  --color-rail-border: rgba(255, 255, 255, 0.06);
+  --color-panel: rgba(24, 15, 64, 0.5);
+  --color-panel-border: rgba(255, 255, 255, 0.08);
+  --color-reading-ring: #d6346f; /* dark : --color-brand plein (à 80 %, il se perdait sur le verre foncé, 06/11) */
+  --color-reading-glow: rgba(214, 52, 111, 0.7);
+  --color-panel-solid: rgba(24, 15, 64, 0.85);
+  --color-surface-soft: rgba(105, 73, 246, 0.3);
+  --color-search-active: #d3c9fd;
+  --color-switch-on: #dcd4ff;
+  --color-switch-off: rgba(105, 73, 246, 0.3);
+  --color-text-on-bg-muted: rgba(255, 255, 255, 0.6);
+  --color-tab-border: rgba(255, 255, 255, 0.15);
+  --color-map-switch: #180f40;
+  --color-map-relation-missing: #8d88a6;
+}
+
+/*
+ * La famille de sheets Publier / Signaler / Contacter (`BottomSheet dialog`, 10/11, esquisse
+ * de la session : maquettes, page 178:9020, section 181:9020). Les tokens d'aujourd'hui, redéfinis
+ * dans la sheet seulement :
+ * - light : sheet blanche, champs lavande ;
+ * - dark : sheet violet nuit (au lieu du blanc des autres sheets), champs en verre, textes clairs,
+ *   violet éclairci pour les liens, coches et focus (#5257f9 ne se lit pas sur #1e1550).
+ * Une carte de post rappelée dans la sheet repose `data-theme="light"` : elle reste claire.
+ */
+.v3-sheet {
+  --color-surface: #ffffff;
+  --color-field: #f3f0fe;
+  --color-surface-soft: #f3f0fe; /* bouton ✕, tuile */
+}
+[data-theme="dark"] .v3-sheet {
+  color-scheme: dark;
+  --color-surface: #1e1550;
+  --color-surface-raised: rgba(255, 255, 255, 0.08);
+  --color-surface-soft: rgba(255, 255, 255, 0.08);
+  --color-field: rgba(255, 255, 255, 0.06);
+  --color-border: rgba(220, 212, 255, 0.2);
+  --color-border-strong: rgba(220, 212, 255, 0.28);
+  --color-border-rule: rgba(220, 212, 255, 0.14);
+  --color-text-title: #ffffff;
+  --color-text: rgba(255, 255, 255, 0.78);
+  --color-text-strong: #ffffff;
+  --color-text-subtle: rgba(255, 255, 255, 0.6);
+  --color-interactive: #8f93ff;
+  --color-interactive-soft: rgba(255, 255, 255, 0.1);
+  --color-interactive-faint: rgba(105, 73, 246, 0.28);
+}
+
+/*
+ * Le fond galaxie (`GalaxyBackground`), en dégradés CSS depuis le 13/11 (l'image de la
+ * maquette, 412 × 917, s'étirait et se pixelisait sur un grand écran). Couleurs relevées sur les
+ * exports Figma Galaxy_Background (1:3401 dark, 1:6912 light) ; rendu proche, pas au pixel près.
+ */
+:root,
+[data-theme="light"] {
+  --color-galaxy-top: #fefefe; /* le haut, uni */
+  --color-galaxy-mid: #eef0fa;
+  --color-galaxy-bottom: #e6ebfe;
+  --color-galaxy-glow: rgba(222, 230, 255, 0.9); /* le halo, en bas au centre */
+  --color-galaxy-shade: rgba(250, 250, 250, 0.85); /* la nuit qui descend à droite */
+  --color-galaxy-star: rgba(255, 255, 255, 0.95);
+  --color-galaxy-star-halo: rgba(255, 255, 255, 0.5);
+}
+[data-theme="dark"] {
+  --color-galaxy-top: #0a1020;
+  --color-galaxy-mid: #5b4c99;
+  --color-galaxy-bottom: #6a50b0;
+  --color-galaxy-glow: rgba(166, 138, 250, 0.9);
+  --color-galaxy-shade: rgba(15, 18, 44, 0.95);
+  --color-galaxy-star: rgba(255, 255, 255, 0.9);
+  --color-galaxy-star-halo: rgba(255, 255, 255, 0.22);
+}

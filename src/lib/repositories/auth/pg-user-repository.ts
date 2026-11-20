@@ -2,7 +2,7 @@ import { queryNextAuth } from '../../database'
 import type { DBUser } from '../../types/database'
 import logger from '../../log_utils'
 
-type SupportedProvider = 'twitter' | 'bluesky' | 'mastodon'
+type SupportedProvider = 'twitter' | 'bluesky' | 'mastodon' | 'youtube' | 'linkedin'
 
 /**
  * Repository pour les opérations sur les utilisateurs (schéma next-auth)
@@ -145,8 +145,15 @@ export const pgUserRepository = {
   async touchLastSeen(userId: string, throttleMinutes = 15): Promise<boolean> {
     try {
       const result = await queryNextAuth<{ id: string }>(
+        // previous_seen_at (052) : une nouvelle visite commence après 30 min sans appel ; la visite
+        // précédente est alors l'ancien last_seen_at (frontière « Nouveaux depuis votre dernière
+        // visite » d'À suivre). Les deux dans le même UPDATE : pas de course.
         `UPDATE "next-auth".users
-         SET last_seen_at = NOW(), updated_at = NOW()
+         SET previous_seen_at = CASE
+               WHEN last_seen_at IS NOT NULL AND last_seen_at < NOW() - interval '30 minutes' THEN last_seen_at
+               ELSE previous_seen_at
+             END,
+             last_seen_at = NOW(), updated_at = NOW()
          WHERE id = $1
            AND (
              last_seen_at IS NULL
@@ -162,6 +169,31 @@ export const pgUserRepository = {
         throttleMinutes,
         error,
       })
+      throw error
+    }
+  },
+
+  /**
+   * Passe `has_onboarded` à true, une seule fois. Renvoie true si la ligne a basculé.
+   *
+   * Le `AND has_onboarded = false` compte : c'est la bascule false → true qui déclenche
+   * `handle_waiting_tasks_on_onboard` (tâches en attente relancées, cache de stats rafraîchi).
+   * Un second appel ne touche rien, pas même `updated_at`.
+   */
+  async markOnboarded(userId: string): Promise<boolean> {
+    try {
+      const result = await queryNextAuth<{ id: string }>(
+        `UPDATE "next-auth".users
+         SET has_onboarded = true, updated_at = NOW()
+         WHERE id = $1
+           AND has_onboarded = false
+         RETURNING id`,
+        [userId]
+      )
+
+      return Boolean(result.rows[0])
+    } catch (error) {
+      logger.logError('Repository', 'pgUserRepository.markOnboarded', 'Error marking user as onboarded', userId, { error })
       throw error
     }
   },

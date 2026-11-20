@@ -35,14 +35,24 @@ export const pgMastodonInstanceRepository = {
     instance: string
     client_id: string
     client_secret: string
+    /** Droits de l'application enregistrée (migration 058). Omis : la valeur par défaut de la colonne. */
+    scopes?: string
   }): Promise<DBMastodonInstance> {
     try {
-      const result = await queryInstances<DBMastodonInstance>(
-        `INSERT INTO instances.mastodon_instances (instance, client_id, client_secret)
-         VALUES ($1, $2, $3)
-         RETURNING *`,
-        [instanceData.instance.toLowerCase(), instanceData.client_id, instanceData.client_secret]
-      )
+      const values = [instanceData.instance.toLowerCase(), instanceData.client_id, instanceData.client_secret]
+      const result = instanceData.scopes === undefined
+        ? await queryInstances<DBMastodonInstance>(
+            `INSERT INTO instances.mastodon_instances (instance, client_id, client_secret)
+             VALUES ($1, $2, $3)
+             RETURNING *`,
+            values
+          )
+        : await queryInstances<DBMastodonInstance>(
+            `INSERT INTO instances.mastodon_instances (instance, client_id, client_secret, scopes)
+             VALUES ($1, $2, $3, $4)
+             RETURNING *`,
+            [...values, instanceData.scopes]
+          )
 
       if (!result.rows[0]) {
         throw new Error('Failed to create instance')
@@ -63,6 +73,7 @@ export const pgMastodonInstanceRepository = {
     updates: {
       client_id?: string
       client_secret?: string
+      scopes?: string
     }
   ): Promise<DBMastodonInstance> {
     try {
@@ -108,7 +119,7 @@ export const pgMastodonInstanceRepository = {
 
   async getOrCreateInstance(
     instance: string,
-    creator: () => Promise<{ client_id: string; client_secret: string }>
+    creator: () => Promise<{ client_id: string; client_secret: string; scopes?: string }>
   ): Promise<DBMastodonInstance> {
     try {
       const existing = await this.getInstance(instance)
@@ -121,6 +132,7 @@ export const pgMastodonInstanceRepository = {
         instance,
         client_id: credentials.client_id,
         client_secret: credentials.client_secret,
+        scopes: credentials.scopes,
       })
     } catch (error) {
       logger.logError('Repository', 'pgMastodonInstanceRepository.getOrCreateInstance', 'Error in getOrCreate', undefined, {

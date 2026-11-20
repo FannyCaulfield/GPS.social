@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { pgMatchingHashRepository } from '@/lib/repositories/network/pg-matching-hash-repository';
+import { getOwnFollowerCommunityStats } from '@/lib/services/followerCommunityStats';
 import { withValidation } from "@/lib/validation/middleware"
 import { z } from "zod"
+import { apiError, internalErrorResponse } from '@/lib/api-errors';
 
 // Community labels - same as in FloatingFollowersCommunityPanel
 const COMMUNITY_LABELS: Record<number, string> = {
@@ -46,7 +48,7 @@ async function getFollowersCommunityStatsHandler(_request: Request, _data: z.inf
   try {
     if (!session?.user?.id) {
       console.log('📊 [followers-community-stats] Unauthorized access attempt');
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError(401, 'ERR_AUTH_REQUIRED', 'Unauthorized');
     }
 
     const userId = session.user.id;
@@ -60,10 +62,10 @@ async function getFollowersCommunityStatsHandler(_request: Request, _data: z.inf
 
     if (hasOnboarded) {
       // Onboarded user: get follower community stats using user UUID
-      const { data, error } = await pgMatchingHashRepository.getFollowerCommunityStats(userId);
+      const { data, error } = await getOwnFollowerCommunityStats(userId);
       if (error) {
         console.error('📊 [followers-community-stats] Error fetching stats:', error);
-        return NextResponse.json({ error: 'Failed to fetch community stats' }, { status: 500 });
+        return internalErrorResponse(error, 'Failed to fetch community stats');
       }
       if (data) {
         totalFollowersInGraph = data.totalFollowersInGraph;
@@ -78,7 +80,7 @@ async function getFollowersCommunityStatsHandler(_request: Request, _data: z.inf
       const { data, error } = await pgMatchingHashRepository.getFollowerCommunityStatsForTarget(twitterId);
       if (error) {
         console.error('📊 [followers-community-stats] Error fetching stats for target:', error);
-        return NextResponse.json({ error: 'Failed to fetch community stats' }, { status: 500 });
+        return internalErrorResponse(error, 'Failed to fetch community stats');
       }
       if (data) {
         totalFollowersInGraph = data.totalFollowersInGraph;
@@ -106,7 +108,7 @@ async function getFollowersCommunityStatsHandler(_request: Request, _data: z.inf
     const userId = session?.user?.id || 'unknown';
     const err = error instanceof Error ? error : new Error(String(error))
     console.error('📊 [followers-community-stats] Error:', err, userId);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return internalErrorResponse(error, 'Internal server error');
   }
 }
 

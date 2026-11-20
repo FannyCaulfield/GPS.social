@@ -5,6 +5,7 @@ import logger from '@/lib/log_utils';
 import { secureSupportContentExtended, type SupportFormData } from '@/lib/security-utils';
 import { withValidation } from '@/lib/validation/middleware';
 import { SupportRequestSchema, type SupportRequest } from '@/lib/validation/schemas';
+import { apiError, internalErrorResponse } from '@/lib/api-errors';
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
@@ -43,10 +44,7 @@ export const POST = withValidation(
           errorMessage = 'Invalid request format detected.';
         }
         
-        return NextResponse.json(
-          { error: errorMessage },
-          { status: 400 }
-        );
+        return apiError(400, 'ERR_SRV_SECURITY_REJECTED', errorMessage);
       }
 
       // Construire le sujet avec le statut d'authentification
@@ -102,10 +100,7 @@ Niveau de sécurité: ${securityResult.securityReport.securityLevel}
           securityLevel: securityResult.securityReport.securityLevel
         });
         
-        return NextResponse.json(
-          { error: 'Failed to send email' },
-          { status: 500 }
-        );
+        return internalErrorResponse(mailError, 'Failed to send email');
       }
     } catch (error) {
       const session = await auth();
@@ -113,10 +108,7 @@ Niveau de sécurité: ${securityResult.securityReport.securityLevel}
       logger.logError('API', 'POST /api/support', err, session?.user?.id || 'anonymous', {
         context: 'Unexpected error in support handler'
       });
-      return NextResponse.json(
-        { error: 'Failed to send email' },
-        { status: 500 }
-      );
+      return internalErrorResponse(error, 'Failed to send email');
     }
   },
   {

@@ -1,6 +1,8 @@
 import createMiddleware from 'next-intl/middleware';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { CSP_HEADER, NONCE_HEADER, buildContentSecurityPolicy, generateNonce } from '@/lib/security/csp';
+import { legacyFrontPath, V3_APP_PATH } from '@/lib/v3/routes';
 
 const locales = ['fr', 'en', 'es', 'it', 'de', 'sv', 'pt'];
 const defaultLocale = 'en';
@@ -38,8 +40,28 @@ export default function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Anciennes adresses de l'ancien front (retiré) : renvoi sur l'app, dont la garde aiguille.
+  if (legacyFrontPath(pathname, locales)) {
+    const first = pathname.split('/').filter(Boolean)[0];
+    const locale = first && locales.includes(first) ? first : defaultLocale;
+    const url = request.nextUrl.clone();
+    url.pathname = `/${locale}${V3_APP_PATH}`;
+    return NextResponse.redirect(url);
+  }
+
+  // CSP en observation (src/lib/security/csp.ts) : un nonce par requête. Posé aussi sur la requête,
+  // que next-intl recopie dans celle qu'il transmet : Next y lit le nonce de ses scripts, le layout
+  // le lit dans `x-nonce`.
+  const nonce = generateNonce();
+  const csp = buildContentSecurityPolicy(nonce, { dev: process.env.NODE_ENV === 'development' });
+  // Next lit d'abord `content-security-policy` : celui qu'enverrait le navigateur est retiré.
+  request.headers.delete('content-security-policy');
+  request.headers.set(NONCE_HEADER, nonce);
+  request.headers.set(CSP_HEADER, csp);
+
   // Get response from intl middleware
   const response = intlMiddleware(request);
+  response.headers.set(CSP_HEADER, csp);
 
   // Delete deprecated cookies by setting them with expired date
   for (const cookieName of DEPRECATED_COOKIES) {

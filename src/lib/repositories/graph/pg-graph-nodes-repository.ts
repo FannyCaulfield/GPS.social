@@ -3,7 +3,7 @@
  * Gère la récupération des nœuds du graphe depuis la table graph_nodes_03_11_25
  */
 
-import { queryGraph } from '../../database'
+import { queryGraph, transactionGraph } from '../../database'
 import logger from '../../log_utils'
 
 const GRAPH_NODES_TABLE = 'graph.graph_nodes_03_11_25'
@@ -399,24 +399,47 @@ export const pgGraphNodesRepository = {
         }
       }
 
-      await queryGraph<{ id: string }>(
-        `INSERT INTO consent.consent_names(
-          user_id, consent_value, ip_address, user_agent, ip_address_full, is_active, consent_timestamp, created_at, updated_at
+      // Une ligne par changement (« Votre historique », H2, 13/11/2026) : l'ancienne ligne active est
+      // désactivée, une nouvelle ajoutée, comme pgConsentRepository.updateConsent. Renvoyer la valeur
+      // en place n'écrit rien. Tous les lecteurs filtrent `is_active` (relu le 13/11 : getNameConsent,
+      // network.showable_identities 064 / 131, le worker feedIngest/payload.ts, et
+      // consent.users_with_name_consent tenue par le déclencheur handle_name_consent_update).
+      // Le déclencheur BEFORE INSERT deactivate_previous_name_consents (dump de prod) désactivait
+      // déjà l'ancienne ligne avant l'insertion : ce code ne dépend plus de lui.
+      const changed = await transactionGraph(async (client) => {
+        const current = await client.query<{ consent_value: string | null }>(
+          `SELECT consent_value FROM consent.consent_names
+           WHERE user_id = $1 AND is_active = true
+           FOR UPDATE`,
+          [userId]
         )
-        VALUES ($1, $2, $3, $4, $5, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-        ON CONFLICT (user_id) WHERE is_active = true
-        DO UPDATE SET
-          consent_value = EXCLUDED.consent_value,
-          ip_address = EXCLUDED.ip_address,
-          user_agent = EXCLUDED.user_agent,
-          ip_address_full = EXCLUDED.ip_address_full,
-          consent_timestamp = CURRENT_TIMESTAMP,
-          updated_at = CURRENT_TIMESTAMP
-        RETURNING id`,
-        [userId, consentValue, firstIpAddress, metadata?.user_agent || null, fullIpAddressChain]
-      )
+        if (current.rows.length === 1 && current.rows[0].consent_value === consentValue) return false
 
-      logger.logInfo('Repository', 'pgGraphNodesRepository.updateNameConsent', `Updated name consent to ${consentValue}`, userId)
+        await client.query(
+          `UPDATE consent.consent_names
+           SET is_active = false, updated_at = CURRENT_TIMESTAMP
+           WHERE user_id = $1 AND is_active = true`,
+          [userId]
+        )
+        await client.query(
+          `INSERT INTO consent.consent_names(
+            user_id, consent_value, ip_address, user_agent, ip_address_full, is_active, consent_timestamp, created_at, updated_at
+          )
+          VALUES ($1, $2, $3, $4, $5, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+          [userId, consentValue, firstIpAddress, metadata?.user_agent || null, fullIpAddressChain]
+        )
+        return true
+      }).catch((error: any) => {
+        // Deux envois simultanés sans ligne active : l'un des deux a écrit, l'autre bute sur
+        // unique_active_name_consent — la valeur demandée est en place.
+        if (error?.code === '23505') {
+          logger.logWarning('Repository', 'pgGraphNodesRepository.updateNameConsent', 'Concurrent name consent update ignored', userId)
+          return false
+        }
+        throw error
+      })
+
+      logger.logInfo('Repository', 'pgGraphNodesRepository.updateNameConsent', changed ? `Updated name consent to ${consentValue}` : `Name consent already ${consentValue}`, userId)
 
       return { success: true, consent_level: consentValue }
     } catch (error) {

@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { redis } from '@/lib/redis';
 import logger from '@/lib/log_utils';
 import { auth } from '@/app/auth';
+import { apiError, internalErrorResponse } from '@/lib/api-errors';
+import { checkRateLimit, rateLimitResponse, RATE_LIMIT_CONFIGS } from '@/lib/validation/rate-limit';
 
 // Redis cache keys
 const CACHE_KEY = 'graph:labels:public';
 const VERSION_KEY = 'graph:labels:version';
+const RATE_LIMIT_ENDPOINT = '/api/graph/refresh-labels-cache';
 
 /**
  * GET /api/graph/refresh-labels-cache
@@ -30,10 +33,7 @@ export async function GET(): Promise<NextResponse> {
       errorString,
       'system'
     );
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    return internalErrorResponse(error, 'Internal server error');
   }
 }
 
@@ -51,10 +51,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // Require authentication to prevent abuse
     const session = await auth();
     if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      );
+      return apiError(401, 'ERR_AUTH_REQUIRED', 'Unauthorized');
+    }
+
+    // Une limite par personne : chaque appel vide le cache des noms et change sa version pour tous.
+    const rateLimitResult = await checkRateLimit(RATE_LIMIT_ENDPOINT, session.user.id);
+    if (!rateLimitResult.allowed) {
+      return rateLimitResponse(rateLimitResult, RATE_LIMIT_CONFIGS[RATE_LIMIT_ENDPOINT]);
     }
 
     const now = Date.now();
@@ -87,9 +90,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       errorString,
       'system'
     );
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    return internalErrorResponse(error, 'Internal server error');
   }
 }

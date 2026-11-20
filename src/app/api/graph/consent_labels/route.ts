@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { auth } from '@/app/auth';
 import { redis } from '@/lib/redis';
 import { queueLabelChange, publishNodeTypeChanges } from '@/lib/sse-publisher';
+import { apiError, internalErrorResponse } from '@/lib/api-errors';
+import { clientIp, UNKNOWN_CLIENT_IP } from '@/lib/clientIp';
 
 // Redis keys for node_type changes sync
 const NODE_TYPE_CHANGES_KEY = 'graph:node-type-changes';
@@ -125,7 +127,7 @@ async function getConsentLabelsHandler() {
     logger.logError('API', 'GET /api/graph/consent_labels', err, 'system', {
       context: 'Error fetching consent labels'
     });
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return internalErrorResponse(error, 'Internal server error');
   }
 }
 
@@ -160,11 +162,12 @@ async function updateConsentLabelsHandler(
     const twitterId = session?.user?.twitter_id;
 
     if (!userId) {
-      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+      return apiError(401, 'ERR_AUTH_REQUIRED', 'Authentication required');
     }
 
     // Get metadata for audit
-    const ip_address = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || undefined;
+    const ip = clientIp(request);
+    const ip_address = ip === UNKNOWN_CLIENT_IP ? undefined : ip;
     const user_agent = request.headers.get('user-agent') || undefined;
 
     logger.logInfo(
@@ -261,7 +264,7 @@ async function updateConsentLabelsHandler(
     logger.logError('API', 'POST /api/graph/consent_labels', err, 'system', {
       context: 'Error updating consent labels'
     });
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return internalErrorResponse(error, 'Internal server error');
   }
 }
 

@@ -18,7 +18,7 @@ export interface ConsentChangePayload {
 export interface ConsentProcessingNotifyPayload {
   operation: 'INSERT' | 'UPDATE';
   user_id: string;
-  consent_type: 'bluesky_dm' | 'mastodon_dm' | 'email_newsletter' | 'oep_newsletter' | 'research_participation';
+  consent_type: 'bluesky_dm' | 'mastodon_dm' | 'email_newsletter' | 'oep_newsletter' | 'research_participation' | 'feed';
   consent_value: boolean;
   old_consent_value?: boolean | null;
   handle?: string | null;

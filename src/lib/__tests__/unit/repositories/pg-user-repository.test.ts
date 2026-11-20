@@ -177,6 +177,23 @@ describe('PgUserRepository', () => {
     })
   })
 
+  describe('markOnboarded', () => {
+    it('bascule false → true une seule fois', async () => {
+      const created = await pgUserRepository.createUser(mockTwitterUser)
+      expect(created.has_onboarded).toBe(false)
+
+      expect(await pgUserRepository.markOnboarded(created.id)).toBe(true)
+      expect((await pgUserRepository.getUser(created.id))?.has_onboarded).toBe(true)
+
+      // second appel : rien à basculer, donc pas de nouveau passage dans le trigger
+      expect(await pgUserRepository.markOnboarded(created.id)).toBe(false)
+    })
+
+    it('renvoie false pour un utilisateur inconnu, sans lever', async () => {
+      expect(await pgUserRepository.markOnboarded('00000000-0000-0000-0000-000000000000')).toBe(false)
+    })
+  })
+
   describe('deleteUser', () => {
     it('should delete a user', async () => {
       const created = await pgUserRepository.createUser(mockTwitterUser)

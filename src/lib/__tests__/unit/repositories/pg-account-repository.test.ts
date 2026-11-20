@@ -240,10 +240,40 @@ describe('PgAccountRepository', () => {
       
       await pgAccountRepository.upsertAccount(accountData)
       
-      await pgAccountRepository.deleteAccount('twitter', accountData.provider_account_id!)
+      await pgAccountRepository.deleteAccount('twitter', accountData.provider_account_id!, user.id)
       
       const retrieved = await pgAccountRepository.getAccount('twitter', accountData.provider_account_id!)
       expect(retrieved).toBeNull()
+    })
+
+    it("ne supprime pas la ligne d'un autre membre au même id", async () => {
+      const owner = await pgUserRepository.createUser(mockTwitterUser)
+      const other = await pgUserRepository.createUser({ ...mockTwitterUser, email: null })
+      const accountData = mockMastodonAccount(owner.id)
+      await pgAccountRepository.upsertAccount(accountData)
+
+      await pgAccountRepository.deleteAccount('mastodon', accountData.provider_account_id!, other.id)
+
+      const retrieved = await pgAccountRepository.getAccount('mastodon', accountData.provider_account_id!)
+      expect(retrieved?.user_id).toBe(owner.id)
+    })
+  })
+
+  describe("upsertAccount : jamais d'un membre à un autre", () => {
+    it("refuse d'écrire sur la ligne d'un autre membre au même id, et la laisse intacte", async () => {
+      const owner = await pgUserRepository.createUser(mockTwitterUser)
+      const other = await pgUserRepository.createUser({ ...mockTwitterUser, email: null })
+      const accountData = mockMastodonAccount(owner.id)
+      await pgAccountRepository.upsertAccount(accountData)
+
+      const { AccountLinkedToAnotherUserError } = await import('../../../repositories/auth/pg-account-repository')
+      await expect(
+        pgAccountRepository.upsertAccount({ ...mockMastodonAccount(other.id), access_token: 'jeton-de-l-autre' })
+      ).rejects.toBeInstanceOf(AccountLinkedToAnotherUserError)
+
+      const retrieved = await pgAccountRepository.getAccount('mastodon', accountData.provider_account_id!)
+      expect(retrieved?.user_id).toBe(owner.id)
+      expect(retrieved?.access_token).toBe(accountData.access_token)
     })
   })
 

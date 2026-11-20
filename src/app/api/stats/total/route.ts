@@ -5,6 +5,7 @@ import logger from '@/lib/log_utils'
 import { withValidation } from '@/lib/validation/middleware'
 import { z } from 'zod'
 import { StatsQueryParamsSchema } from '@/lib/validation/schemas'
+import { apiError, internalErrorResponse } from '@/lib/api-errors'
 
 // Endpoint GET refactorisé avec le middleware de validation
 export const GET = withValidation(
@@ -13,12 +14,12 @@ export const GET = withValidation(
   async (request: NextRequest, data: {}, session) => {
     try {
       if (!session) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        return apiError(401, 'ERR_AUTH_REQUIRED', 'Unauthorized')
       }
 
       const statsService = new StatsService(pgStatsRepository)
 
-      const stats = await statsService.getGlobalStats()
+      const stats = await statsService.getGlobalStatsWithNewRelations()
 
       logger.logInfo('API', 'GET /api/stats/total', 'Retrieved global stats', session.user?.id || 'anonymous', {
         context: 'Global stats retrieved',
@@ -32,7 +33,7 @@ export const GET = withValidation(
         context: 'Failed to retrieve global stats',
       })
 
-      return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
+      return internalErrorResponse(error, 'Internal Server Error')
     }
   },
   {

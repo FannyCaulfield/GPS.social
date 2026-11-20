@@ -14,9 +14,11 @@ export const SSE_HEARTBEAT_INTERVAL_MS = 30000;
  * - stats:user: User-specific stats updated (after user action)
  * - importJob: import worker progress updates
  * - networkSync: network worker progress updates
+ * - followJob: follow job state (worker), always user-specific — sheet « C'est fait ! »
+ * - unfollowJob: « Ne plus suivre » job state (worker, 089), always user-specific
  */
 export interface SSEEvent {
-  type: 'labels' | 'nodeTypes' | 'followers' | 'followings' | 'stats:global' | 'stats:user' | 'importJob' | 'networkSync';
+  type: 'labels' | 'nodeTypes' | 'followers' | 'followings' | 'stats:global' | 'stats:user' | 'importJob' | 'networkSync' | 'followJob' | 'unfollowJob';
   data: any;
   // Optional: target specific user (null = broadcast to all)
   userId?: string | null;

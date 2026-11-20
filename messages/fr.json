@@ -1,1007 +1,1920 @@
 {
-  "header": {
-    "logout": "Déconnexion",
-    "profile": {
-      "username": "@{username}"
-    },
-    "returnToDashboard": "Dashboard",
-    "reconnect": "Carte sociale",
-    "settings": "Réglages et notifications"
-  },
-  "connectedAccounts": {
-    "connectedWith": "Vous êtes connecté avec {services} ",
-    "and": "et",
-    "connected": "Connecté",
-    "connect": "Connecter",
-    "services": {
-      "twitter": "X/Twitter",
-      "bluesky": "BlueSky",
-      "mastodon": "Mastodon"
-    },
-    "yourAccounts": "Vos comptes connectés",
-    "unlinkButton": "Déconnecter {provider}",
-    "errors": {
-      "lastAccount": "Vous devez conserver au moins un compte connecté"
-    }
-  },
-  "blueskyLogin": {
-    "title": "Connectez-vous à BlueSky",
-    "form": {
-      "identifier": {
-        "label": "Identifiant BlueSky",
-        "placeholder": "nomdutilisateur.bsky.social"
-      },
-      "submit": "Se connecter",
-      "errors": {
-        "missingFields": "Veuillez remplir tous les champs",
-        "default": "Une erreur est survenue"
-      },
-      "password": {
-        "help": "Créez un mot de passe d'application sur",
-        "placeholder": "••••••••",
-        "label": "Mot de passe d'application"
-      }
-    },
-    "tooltip": {
-      "info": "Nous n'avons jamais accès à votre mot de passe. Nous utilisons uniquement les tokens d'authentification sécurisés fournis par BlueSky.",
-      "createAccount": "Créez-en un ici",
-      "noAccount": "Pas encore de compte BlueSky ?"
-    },
-    "description": "Connectez votre compte BlueSky pour synchroniser vos données et profiter d'une expérience complète."
-  },
-  "consentModal": {
-    "title": "Confirmation d'upload",
-    "description": "Vos données d'abonnements/abonnés sur X/Twitter sont déjà publiques sur X. En les téléversant sur OpenPortability, vous confirmez que :",
-    "conditions": {
-      "ownership": "Vous êtes le propriétaire légitime de ces données.",
-      "cnrsUsage": "Vous acceptez que les données fournies soient utilisées par le Centre Nationale de la Recherche Scientifique (CNRS) pour fournir le service OpenPortability.",
-      "profileCreation": "Vous comprenez que ces données seront utilisées pour créer votre profil sur OpenPortability."
-    },
-    "buttons": {
-      "cancel": "Annuler",
-      "accept": "Accepter et continuer"
-    }
-  },
-  "dashboardLoginButtons": {
-    "importTwitter": "Importer mon archive",
-    "addSocialNetwork": "Ajoutez un autre réseau social",
-    "services": {
-      "twitter": "X/Twitter",
-      "mastodon": {
-        "title": "Mastodon",
-        "instance": "Où est hébergé votre compte ? (ex. piaille.fr)",
-        "connect": "Se connecter",
-        "error": {
-          "required": "Le nom de votre serveur est requis. ",
-          "unreachable": "L'instance est inaccessible. Veuillez vérifier l'URL et réessayer.",
-          "fetch_instances": "Erreur lors de la récupération des instances.",
-          "invalid_format": "Format d'instance invalide. Exemple: piaille.fr",
-          "special_chars": "L'instance ne peut pas contenir de caractères spéciaux",
-          "too_long": "Le nom d'instance est trop long",
-          "unreachable_instance": "L'instance \"{instance}\" est inaccessible. Veuillez vérifier l'URL et réessayer.",
-          "invalid_instance": "L'instance \"{instance}\" n'existe pas ou n'est pas un serveur Mastodon valide.",
-          "oauth_failed": "Échec de connexion à \"{instance}\". Le serveur est peut-être temporairement indisponible.",
-          "unknown": "Une erreur inattendue s'est produite lors de la connexion à \"{instance}\". Veuillez réessayer."
-        }
-      },
-      "bluesky": "BlueSky",
-      "connect": "Connectez-vous pour commencer",
-      "connect_bluesky_before": "J'associe mon compte Bluesky : ",
-      "connect_bluesky_after": " comptes à reconnecter.",
-      "connect_mastodon_before": "J'associe mon compte Mastodon",
-      "connect_mastodon_after": " comptes à reconnecter.",
-      "refresh": "Reconnectez-vous",
-      "reconnect": {
-        "bluesky": "(!) Votre session BlueSky a expiré. Les jetons d'accès fournis par BlueSky ont une durée de vie de 120 minutes et doivent être renouvelés régulièrement pour continuer à gagner des abonnés et utiliser le service.",
-        "mastodon": "(!) Nous avons besoin de permissions supplémentaires pour permettre la reconnexion avec vos abdonnements. Veuillez vous reconnecter pour autoriser ces nouvelles fonctionnalités."
-      }
-    },
-    "connectedDashboard": {
-      "twitter": "J'associe mon compte X/Twitter",
-      "bluesky": "J'associe mon compte Bluesky",
-      "mastodon": "J'associe mon compte Mastodon"
-    }
-  },
-  "footer": {
-    "hosted": {
-      "text": "Cette plateforme est ouverte et utilisable par toutes et tous. Elle fait partie du projet de recherche {openPortability} de l'ISC-PIF (CNRS). Elle est hébergée par {cnrs}",
-      "cnrs": "CNRS/ISC-PIF",
-      "openPortability": "OpenPortability"
-    },
-    "copyright": " {year} OpenPortability. Tous droits réservés.",
-    "privacy": "Politique de confidentialité"
-  },
-  "loginButtons": {
-    "twitter": {
-      "continue": "Continuer avec X/Twitter",
-      "notDeleted": "J'ai un compte X/Twitter"
-    },
-    "bluesky": {
-      "connect": "Se connecter avec BlueSky"
-    },
-    "mastodon": {
-      "connect": "Se connecter avec Mastodon"
-    },
-    "deleteAccount": "J'ai déjà supprimé mon compte X/Twitter"
-  },
-  "partageButton": {
-    "share": "Partager",
-    "shareOn": "Je partage sur {platform}"
-  },
-  "uploadButton": {
-    "dropHere": "Déposez votre fichier ici",
-    "uploadInProgress": "Nous extrayons de votre archive les listes abonnements/abonnés, veuillez patienter ...",
-    "clickOrDrop": "Cliquez ou glissez votre archive ici",
-    "error": {
-      "uploadFailed": "Le téléchargement a échoué après plusieurs tentatives. Veuillez réessayer."
-    }
-  },
-  "signin": {
-    "title": "Prêt à explorer de nouveaux horizons ?",
-    "subtitle": "Commencez par vous connecter avec X/Twitter pour vous référencer dans le GPS social",
-    "embark": "Uploadez votre archive pour embarquer votre communauté ",
-    "embarkOrLogin": "Uploadez votre archive ou connectez-vous avec X/Twitter pour référencer votre communauté",
-    "loading": "Chargement des informations…",
-    "welcome": "Bienvenue",
-    "logo": {
-      "alt": "OpenPortability Logo"
-    },
-    "logoCNRS": {
-      "alt": "CNRS, Centre national de la recherche scientifique"
-    },
-    "discoverLink": {
-      "prefix": "Juste curieux ?",
-      "link": "Explorez le paysage social",
-      "suffix": "sans vous connecter"
-    }
-  },
-  "dashboard": {
-    "loading": "Chargement de vos données...",
-    "addSocialNetwork": "Ajouter un réseau social",
-    "addSocialNetworkDescription": "Appariez vos autres comptes de réseaux sociaux pour enrichir votre expérience",
-    "migrationStep": {
-      "completed1": "Bravo ! Vous avez terminé la première des deux étapes de la migration.",
-      "completed2": "N'oubliez par d'inviter vos abonnés à s’inscrire sur OpenPortability. En 1min ils pourront être reconnectés à votre compte, même sans leur archive.\nLa phase 2 de la reconnexion interviendra dans quelques jours. Selon vos préférences, vous recevrez une notification par e-mail ou pourrez suivre le lancement sur nos comptes X, BlueSky et Mastodon.\nRestez à l’affût, de belles surprises vous attendent !",
-      "nextSteps": "Effectuez les étapes suivantes pour voguer vers de nouveaux horizons !"
-    },
-    "importButton": "Importer mon archive X/Twitter",
-    "no_archive_yet": "Je n'ai pas encore mon archive",
-    "no_archive_description": "Retrouvez certains de vos abonnements parmi les comptes que vous suiviez a priori sur X/Twitter",
-    "import_description": "Importez votre archive pour profiter pleinement de l'expérience OpenPortability",
-    "continue_to_reconnect": "Continuer vers la reconnexion",
-    "continue_to_reconnect_description": "Accédez à la page de reconnexion pour retrouver vos contacts sur BlueSky et Mastodon",
-    "shareModal": {
-      "title": "Partager votre expérience",
-      "shareOn": "Partager sur {platform}",
-      "shareText": "Je viens de me référencer dans le GPS social qui m'a reconnecté en un clic ! Faites de même et vous pourrez : ✅ cartographier vos abonnés ✅ booster la visibilité de votre compte ✅ retrouver ici vos abonnés de X ⏱️ Tout cela en moins d’une minute ! ➡️ https://OpenPortability.org"
-    },
-    "newsletter": {
-      "title": "Restez informé.e",
-      "description": "Resté.e informé.e des évolutions d'OpenPortability.",
-      "subscribe": "Rester informé.e des évolutions d'OpenPortability",
-      "subscribed": "Vous êtes inscrit.e à la newsletter !",
-      "emailLabel": "Votre adresse email",
-      "emailPlaceholder": "exemple@email.com",
-      "acceptHQX": "Je veux rester informé.e des évolutions d'OpenPortability",
-      "acceptOEP": "Je souhaite contribuer à la mobilisation autour d'OpenPortability avec {link_oep} et rester informé.e de leurs futurs actions",
-      "subscribing": "Inscription en cours...",
-      "confirmSubscribe": "Confirmer l'inscription",
-      "cancel": "Annuler",
-      "save": "M'inscrire à la newsletter",
-      "errors": {
-        "invalidEmail": "Email invalide"
-      }
-    },
-    "tutorial": {
-      "title": "Explication des étapes dans notre tutoriel",
-      "description": "Découvrez comment étendre votre audience de X/Twitter vers Mastodon et Bluesky",
-      "watchVideo": "Regarder la vidéo",
-      "videoTitle": "Comprenez le processus de duplication de l'audience en moins de 4 minutes.",
-      "videoSubtitle": "Tutoriel enregistré par l'équipe — inclut les pièges à éviter, conseils vérifiés et scripts.",
-      "videoDuration": "03:42",
-      "videoFeatures": "Chapitres • Sous-titres auto"
-    },
-    "followersPanel": {
-      "title": "Followers",
-      "foundInGraph": "{count} followers found in graph",
-      "openPortabilityMembers": "{count} OpenPortability members"
-    },
-    "globalStats": {
-      "title": "OPENPORTABILITY",
-      "totalUsers": "Utilisateurs totaux",
-      "totalConnections": "Connexions totales",
-      "totalReconnections": "Reconnexions totales"
-    },
-    "bluesky": {
-      "testDM": "Tester les messages directs Bluesky"
-    }
-  },
-  "upload": {
-    "title": "Importez votre archive X/Twitter pour poursuivre votre voyage",
-    "action": "Déposez ou selectionnez votre archive X/Twitter ici",
-    "description": "Trois formats de données sont acceptés :\n- votre archive X originale si <1Go (au format Zip)\n- les fichiers following.js et follower.js ENSEMBLE et non zippés,\n- les versions fractionnées de ces fichiers pour les grosses archives (following-part*.js + follower-part*.js).\n Dans tous les cas, seules les listes abonnements/abonnés sont transmises",
-    "loading": {
-      "default": "Chargement...",
-      "uploading": "Ne quittez pas la page, l'importation est en cours"
-    },
-    "helpButton": "Aide pour obtenir votre archive X/Twitter",
-    "loading-indic": "Chargement de vos données...",
-    "loading-uploading": "Restez sur la page, importation en cours",
-    "logo": {
-      "alt": "OpenPortability Logo"
-    },
-    "logoCNRS": {
-      "alt": "CNRS, Centre national de la recherche scientifique"
-    },
-    "helpModal": {
-      "title": "Comment obtenir votre archive X/Twitter ?",
-      "description": "Pour obtenir votre archive X/Twitter, suivez ces étapes :",
-      "steps": [
-        "Connectez-vous à votre compte X/Twitter",
-        "Allez dans \"Plus\" dans le menu de gauche",
-        "Cliquez sur \"Paramètres et support\" puis \"Paramètres et confidentialité\"",
-        "Dans \"Votre compte\", sélectionnez \"Télécharger une archive de vos données\"",
-        "Confirmez votre mot de passe si demandé",
-        "Cliquez sur \"Demander l'archive\"",
-        "X/Twitter vous enverra un e-mail lorsque votre archive sera prête à être téléchargée",
-        "Une fois téléchargée, vous pourrez importer le fichier .zip ici"
-      ],
-      "note": "Note : La préparation de l'archive par X/Twitter peut prendre jusqu'à 24 heures."
-    },
-    "errors": {
-      "fileSize": "La taille du fichier dépasse la limite de 1 Go",
-      "fileType": "Type de fichier invalide. Veuillez téléverser un fichier ZIP ou les fichiers following.js et follower.js",
-      "noFiles": "Aucun fichier sélectionné",
-      "invalidCombination": "Veuillez téléverser soit un fichier ZIP, les fichiers following.js + follower.js  ENSEMBLE, ou leurs versions fractionnées (following-part*.js/follower-part*.js)",
-      "fetchStats": "Impossible de récupérer les statistiques totales"
-    }
-  },
-  "largeFiles": {
-    "logo": {
-      "alt": "OpenPortability Logo"
-    },
-    "logoCNRS": {
-      "alt": "CNRS, Centre national de la recherche scientifique"
-    },
-    "downloadingContacts": "Vos contacts sont en train d'être importés. Il vous faudra ensuite valider la reconnexion pour que vos comptes Bluesky ou Mastodon gagnent des abonnements.",
-    "phase": {
-      "pending": "Préparation",
-      "nodes": "Recréation de votre réseau",
-      "edges": "Recréation de vos connexions",
-      "completed": "Terminé",
-      "failed": "Échec"
-    },
-    "status": {
-      "title": "Statut",
-      "pending": "En attente",
-      "processing": "En cours",
-      "completed": "Terminé",
-      "failed": "Échec"
-    },
-    "button": {
-      "dashboard": "Aller à la reconnexion",
-      "retryUpload": "Retour à l'import"
-    },
-    "redirecting": "Redirection automatique dans"
-  },
-  "profile": {
-    "unlinkConfirmation": "Êtes-vous sûr de vouloir délier votre compte {provider} ?",
-    "unlinkSuccess": "Votre compte {provider} a été délié avec succès",
-    "unlinkError": "Une erreur est survenue lors de la déliaison de votre compte {provider}",
-    "unlinkButton": "Délier le compte {provider}",
-    "connected": "Connecté",
-    "providers": {
-      "twitter": "X/Twitter",
-      "bluesky": "Bluesky",
-      "mastodon": "Mastodon"
-    },
-    "errors": {
-      "lastAccount": "Impossible de délier votre dernier compte connecté",
-      "notLinked": "Aucun compte {provider} n'est lié"
-    }
-  },
-  "settings": {
-    "title": "Paramètres",
-    "active": "Actif",
-    "disabled": "Désactivé",
-    "loadingSettings": "Chargement des paramètres...",
-    "logout": "Déconnexion",
-    "invalidEmail": "Email invalide",
-    "updateSuccess": "Préférences mises à jour",
-    "importArchive": "Importer votre archive",
-    "importArchiveDescription": "Téléchargez votre archive Twitter/X pour retrouver vos connexions sur d'autres plateformes.",
-    "importArchiveButton": "Importer l'archive",
-    "deleteAccount": "Supprimer mon compte",
-    "deleteConfirm": {
-      "title": "Supprimer le compte",
-      "message1": "Cette action est irréversible et entraînera la suppression de :",
-      "message2": "• Toutes vos données importées",
-      "message3": "• Tous vos comptes liés (X/Twitter, BlueSky, Mastodon)",
-      "message4": "• Votre profil OpenPortability",
-      "cancel": "Annuler",
-      "message": "Êtes-vous sûr.e de vouloir supprimer votre compte OpenPortability ?",
-      "confirm": "Oui, supprimer mon compte",
-      "gdprNotice": "Conformément au RGPD (Règlement Général sur la Protection des Données), toutes vos données personnelles seront définitivement et intégralement supprimées de nos serveurs. Nous ne conservons aucune sauvegarde ni copie de vos données après suppression. Cette suppression est définitive et irréversible."
-    },
-    "newsletter": {
-      "title": "Newsletter OpenPortability",
-      "description": "Recevoir les updates de OpenPortability"
-    },
-    "research": {
-      "title": "Programme de recherche CNRS",
-      "description": "J'accepte que mes données soient utilisées à des fins de recherche"
-    },
-    "oepNewsletter": {
-      "title": "Newsletter On Est Prêts",
-      "description": "Être informé.e des initiatives de On est prêt"
-    },
-    "dmConsent": "Autoriser les DM sur Bluesky",
-    "mastodonConsent": "Autoriser les DM sur Mastodon",
-    "emailConsent": "Recevoir par email",
-    "dmDescription": "Recevoir les informations et notifications par message direct",
-    "emailDescription": "Recevoir les informations et notifications par email",
-    "preferencesUpdated": "Préférences mises à jour",
-    "hqxNewsletter": {
-      "title": "Newsletter OpenPortability",
-      "description": "Recevoir les nouveautés de OpenPortability"
-    },
-    "notificationOptions": "Options de notification",
-    "notificationOptionsDescription": "Gérez comment vous recevez les mises à jour et notifications",
-    "loading": "chargement",
-    "accountSettings": "Paramètres du compte",
-    "testDmSection": "Tester les messages directs (DM)",
-    "testDmDescription": "Vous pouvez tester la réception de messages directs sur Bluesky pour vérifier que tout fonctionne correctement.",
-    "notifications": {
-      "title": "Notifications",
-      "columnTitles": {
-        "notifications": "Notifications",
-        "automations": "Recommandations automatiques",
-        "consents": "Consentements"
-      },
-      "hqxNewsletter": {
-        "title": "Newsletter OpenPortability",
-        "description": "Être informé.e des dernières mises à jour et nouvelles fonctionnalités de la plateforme OpenPortability"
-      },
-      "personalizedSupport": {
-        "title": "Accompagnement personnalisé",
-        "description": "Je souhaite qu'OpenPortability me notifie par message privé sur les réseaux sociaux dès qu'il y a un grand nombre d'abonnements en attente de reconnection à mon compte"
-      },
-      "blueskyDm": {
-        "title": "Messages Privés Bluesky",
-        "description": "Recevoir des recommandations personnalisées via DM sur Bluesky.",
-        "connectRequired": "Compte Bluesky non connecté",
-        "connectRequiredDescription": "Vous devez d'abord connecter votre compte Bluesky pour activer cette fonctionnalité. Rendez-vous sur le tableau de bord pour vous connecter.",
-        "goToDashboard": "Aller au tableau de bord"
-      },
-      "mastodonDm": {
-        "title": "Messages Privés Mastodon",
-        "description": "Recevoir des recommandations personnalisées via DM sur Mastodon.",
-        "connectRequired": "Compte Mastodon non connecté",
-        "connectRequiredDescription": "Vous devez d'abord connecter votre compte Mastodon pour activer cette fonctionnalité. Rendez-vous sur le tableau de bord pour vous connecter.",
-        "goToDashboard": "Aller au tableau de bord"
-      },
-      "oepNewsletter": {
-        "title": "Newsletter On Est Prêts",
-        "description": "Être informé.e des initiatives de On est prêt"
-      },
-      "research": {
-        "title": "Programme de recherche CNRS",
-        "description": "Je souhaite partager avec le CNRS mon graphe de connexions à des fins de recherche. Il sera traité de manière aggrégée. Aucune donnée personnelle ne sera rendue publique."
-      },
-      "graphLabel": {
-        "title": "Afficher mon nom sur le graphe",
-        "description": "Apparaissez avec votre nom sur la carte publique du web social (mode Découverte)."
-      },
-      "automaticReconnect": {
-        "title": "Reconnexion automatique",
-        "description": "Reconnecter automatiquement les comptes que vous suivez dès qu'ils deviennent disponibles."
-      }
-    },
-    "emailLabel": "Entrez votre adresse email (obligatoire)",
-    "emailPlaceholder": "Votre adresse email",
-    "cancel": "Close",
-    "save": "Enregistrer",
-    "consentUpdate": {
-      "title": "Mise à jour de vos préférences",
-      "description": "Votre application OpenPortability évolue et vous propose désormais le support personnalisé : veuillez accepter ou refuser et considérer vos précédents consentements.",
-      "currentConsents": "Vos consentements actuels",
-      "newConsents": "Nouveaux consentements",
-      "dmLinkWarning": "Pour recevoir des messages directs, vous devrez lier votre compte Bluesky ou Mastodon après avoir validé vos préférences.",
-      "validateAnyway": "Vous devez tout de même valider vos préférences actuelles.",
-      "confirmButton": "Confirmer mes préférences",
-      "blueskyDmWarning": "Pour recevoir nos messages, vérifiez que vous avez autorisé les DMs dans vos paramètres Bluesky et/ou que vous suivez le compte",
-      "mastodonDmWarning": "Pour recevoir nos messages, vérifiez que vous avez autorisé les DMs dans vos paramètres Mastodon et/ou que vous suivez le compte",
-      "success": "Vos préférences ont été mises à jour avec succès",
-      "error": "Une erreur est survenue lors de la mise à jour de vos préférences"
-    }
-  },
-  "NewsletterConsent": {
-    "title": "Newsletter de OpenPortability",
-    "description": "Pour recevoir nos notifications, nous pouvons vous envoyer des messages directs sur BlueSky afin de vous informer des nouvelles fonctionnalités et des mises à jour.",
-    "testDM": "Tester la messagerie directe",
-    "testing": "Test en cours...",
-    "followPlatform": "Suivre OpenPortability",
-    "followMessageError": "Pour recevoir nos messages, vous devez d'abord suivre notre compte OpenPortability sur BlueSky.",
-    "messagesDisabledError": "Vous avez désactivé les messages entrants sur BlueSky. Vous pouvez vous abonner par email ci-dessous.",
-    "subscribeByEmail": "S'abonner par email",
-    "subscribeByEmailDescription": "Recevez nos mises à jour directement dans votre boîte de réception.",
-    "emailLabel": "Adresse email",
-    "emailPlaceholder": "votre@email.com",
-    "emailInvalid": "Veuillez entrer une adresse email valide",
-    "newsLetterSwitch": "Je souhaite recevoir la newsletter OpenPortability",
-    "oepConsent": "J'accepte de recevoir des informations sur OpenPortability",
-    "researchConsent": "J'accepte que mes données soient utilisées à des fins de recherche",
-    "subscribe": "S'abonner",
-    "submitting": "Traitement en cours...",
-    "subscriptionSuccess": "Merci ! Votre inscription à la newsletter a été confirmée.",
-    "dmSuccess": "Super ! Nous pouvons maintenant communiquer avec vous sur BlueSky via DM. Nous resterons discret !",
-    "close": "Fermer"
-  },
-  "support": {
-    "modal": {
-      "title": "Vous avez un problème ?",
-      "description": "Envoyez-nous un message et nous vous répondrons dès que possible.",
-      "form": {
-        "email": {
-          "label": "Votre email",
-          "placeholder": "exemple@email.com"
-        },
-        "message": {
-          "label": "Votre message",
-          "placeholder": "Décrivez votre problème..."
-        },
-        "submit": "Envoyer le message",
-        "cancel": "Cancel"
-      },
-      "success": "Message envoyé avec succès !",
-      "success2": "Nous vous répondrons bientôt pour vous aider dans votre parcours.",
-      "error": "Une erreur s'est produite lors de l'envoi de votre message."
-    }
-  },
-  "errorModal": {
-    "title": "Erreur",
-    "close": "Fermer",
-    "extractArchive": {
-      "title": "Comment extraire votre archive X/Twitter",
-      "windows": "Windows",
-      "steps": {
-        "windows": {
-          "step1": "Clic droit sur le fichier .zip",
-          "step2": "Sélectionnez \"Extraire tout...\"",
-          "step3": "Choisissez un dossier de destination",
-          "step4": "Cliquez sur \"Extraire\""
-        },
-        "mac": {
-          "step1": "Double-cliquez sur le fichier .zip",
-          "step2": "L'archive sera automatiquement extraite"
-        },
-        "linux": {
-          "step1": "Ouvrez un terminal",
-          "step2": "Naviguez vers le dossier contenant le .zip",
-          "step3": "Tapez : unzip nom-du-fichier.zip"
-        }
-      },
-      "mac": "Mac",
-      "linux": "Linux"
-    }
-  },
-  "firstSeen": {
-    "title": "Bienvenue !",
-    "description": "Vous êtes sur le point de vous référencer dans le GPS du web social et d'exercer votre droit à la portabilité de vos données depuis X vers BlueSky et/ou Mastodon tout en participant à un projet de recherche sur les réseaux sociaux. Cela vous prendra 5min.\n\nOpenPortability va référencer vos identités numériques et vous permettre de recréer progressivement votre communauté sur BlueSky et/ou Mastodon, sans impact sur votre compte X.\n\nAu fur et à mesure que d'autres utilisateurs s'inscriront sur OpenPortability les liens référencés sur X seront recréés sur BlueSky ou Mastodon avec leur accord. N'hésitez pas à encourager vos abonnés à faire de même !\n\nCette \"copie\" de votre réseau social peut prendre plusieurs jours.\nSi vous choisissez d'apparaître dans le GPS du web social (cf. préférences), nos utilisateurs pourront découvrir votre compte et s'y abonner.\n\nEn utilisant OpenPortability, vous acceptez que vos données soient traitées conformément à {lien} et consentez au transfert éventuel de vos données en dehors de l'Union européenne (ex. serveurs BlueSky).",
-    "privacyPolicyLink": "la note d'information sur la protection des données",
-    "newsletter": {
-      "subtitle": "Je souhaite être accompagné.e et informé.e par OpenPortability par mail.",
-      "emailLabel": "Inscrivez votre mail pour rester informé.e (obligatoire) :",
-      "emailPlaceholder": "pseudo@nomdedomaine.com",
-      "consent": "Je souhaite contribuer à la mobilisation autour d'OpenPortability avec {link_oep} et rester informé.e de leur futurs actions",
-      "researchConsent": "Je souhaite partager avec le CNRS mon graphe de connexions à des fins de recherche. Il sera traité de manière aggrégée. Aucune donnée personnelle ne sera rendue publique.",
-      "errors": {
-        "missingEmail": "E-mail manquant"
-      },
-      "blueskyDM": "Je souhaite recevoir mes nouvelles connexions par message privé sur Bluesky",
-      "mastodonDM": "Je souhaite recevoir mes nouvelles connexions par message privé sur Mastodon",
-      "personalizedSupport": "Je souhaite recevoir un accompagnement personnalisé via les réseaux sociaux par OpenPortability",
-      "automaticReconnect": "Je souhaite que mes comptes soient reconnectés automatiquement dès qu'ils deviennent disponibles"
-    },
-    "cta": "SOUMETTRE",
-    "dismiss": "En cliquant sur 'soumettre', j'atteste que j'ai lu les conditions ci-dessus et j’y consens. Vous devez accepter les conditions d'utilisation pour continuer sur la plateforme OpenPortability"
-  },
-  "loginModal": {
-    "title": "Authentification requise",
-    "noAccountsTitle": "Connectez un compte social",
-    "noAccountsMessage": "Pour voir votre réseau personnel et vos followers, veuillez connecter au moins un compte Bluesky ou Mastodon.",
-    "expiredTitle": "Session expirée",
-    "expiredMessage": "Votre session {providers} a expiré. Veuillez vous reconnecter pour accéder à votre réseau personnel et vos followers.",
-    "message": "Veuillez vous authentifier pour continuer.",
-    "skipButton": "Continuer avec la vue globale uniquement",
-    "addPlatformTitle": "Add another platform",
-    "addPlatformMessage": "Connect additional accounts to continue your reconnection and find more of your contacts on other platforms.",
-    "rateLimitMessage": "Le serveur Mastodon limite temporairement les requêtes. Veuillez patienter quelques minutes avant de réessayer.",
-    "rateLimitTitle": "Limite Mastodon atteinte"
-  },
-  "floatingStatsPanel": {
-    "labelsRefresh": {
-      "title": "Labels actualisés",
-      "added": "+{count} labels ajoutés"
-    },
-    "header": {
-      "exploration": {
-        "title": "Exploration",
-        "description": "Comptes les plus populaires sur OpenPortability",
-        "status": "Anonyme"
-      },
-      "discovery": {
-        "title": "Découverte",
-        "description": "Comptes les plus populaires sur OpenPortability",
-        "status": "Explorer"
-      },
-      "yourNetwork": {
-        "title": "Votre Réseau",
-        "description": "Vos followers superposés aux comptes populaires",
-        "statusReady": "Prêt",
-        "statusLoading": "Chargement",
-        "statusPending": "En attente"
-      },
-      "modes": {
-        "followers": {
-          "description": "Voir qui vous suit et où ils se trouvent dans le réseau"
-        },
-        "following": {
-          "description": "Voir qui vous suivez et vous reconnecter avec eux"
-        },
-        "discover": {
-          "description": "Explorer le réseau et découvrir de nouveaux comptes"
-        }
-      }
-    },
-    "globalStats": {
-      "title": "OPENPORTABILITY",
-      "totalUsers": "Utilisateurs totaux",
-      "totalConnections": "Connexions totales",
-      "totalReconnections": "Reconnexions totales"
-    },
-    "reconnectionStats": {
-      "reconnected": "Reconnectés",
-      "found": "Trouvés",
-      "effectiveFollowers": "Followers effectifs"
-    },
-    "stats": {
-      "toConnect": "À connecter",
-      "connected": "Connectés",
-      "importedFollowers": "Followers importés",
-      "importedFollowing": "Abonnements importés",
-      "effectiveFollowers": "Followers effectifs",
-      "retrievedFollowing": "Abonnements récupérés",
-      "retrievedFollowers": "Followers récupérés"
-    },
-    "network": {
-      "title": "Votre réseau",
-      "importArchive": "Importer votre archive Twitter",
-      "findConnections": "Trouver vos connexions"
-    },
-    "platforms": {
-      "title": "Vos plateformes",
-      "twitter": "Twitter/X",
-      "bluesky": "Bluesky",
-      "mastodon": "Mastodon",
-      "connected": "Connecté",
-      "connect": "+ Connecter"
-    },
-    "graph": {
-      "title": "Graphe",
-      "statusReady": "Prêt",
-      "statusLoading": "Chargement",
-      "statusLoadingTiles": "Chargement tiles",
-      "totalNodes": "Noeuds totaux",
-      "maxNodes": "Max noeuds",
-      "adjustMaxNodes": "Ajuster max noeuds",
-      "communities": "Communautés"
-    },
-    "tooltips": {
-      "importArchive": {
-        "title": "Import your Twitter archive",
-        "description": "To provide you with the best OpenPortability experience, we need you to import your Twitter archive. This allows us to map your connections and help you find your contacts on Bluesky and Mastodon."
-      },
-      "connectPlatform": {
-        "title": "Connect a platform",
-        "description": "Link your social accounts to enable automatic reconnection with your contacts. The more platforms you connect, the more connections you can restore."
-      },
-      "graph": {
-        "title": "Graph Visualization Methodology",
-        "sections": {
-          "challenge": {
-            "title": "The Challenge",
-            "content": "How to position 658,000 accounts in a 2D plane so that similar accounts are close together?"
-          },
-          "node2vec": {
-            "title": "Step 1: Node2Vec (Graph → 64D)",
-            "content": "Node2Vec is a graph representation algorithm inspired by Word2Vec. The idea: treat 'random walks' in the graph as sentences, and nodes as words. Each node is represented by a 64-dimensional vector capturing its structural position in the graph."
-          },
-          "umap": {
-            "title": "Step 2: UMAP (64D → 2D)",
-            "subtitle": "Uniform Manifold Approximation and Projection",
-            "content": "UMAP preserves both global AND local graph structure. Faster than t-SNE (essential for 658k points), deterministic results (scientific reproducibility), better distance preservation (clusters remain coherent).",
-            "howItWorks": "UMAP builds a topological graph in 64D space, then optimizes it in 2D by: preserving close neighborhoods (local structure), respecting global topology (manifold learning), minimizing cross-entropy between the two representations."
-          },
-          "result": {
-            "title": "Final Result",
-            "content": "Accounts that frequently interact naturally end up close in the 2D visual space, while preserving the global community structure."
-          },
-          "summary": {
-            "title": "Summary",
-            "points": [
-              "Node2Vec captures 'who is connected to whom'",
-              "UMAP projects this information into 2D so your eye can interpret it",
-              "The 64 intermediate dimensions capture nuances that 2D alone could not"
-            ]
-          },
-          "communities": {
-            "title": "Community Detection Methods",
-            "subtitle": "Identifying thematic structures using a hybrid algorithm + semantic approach",
-            "step1": {
-              "title": "Step 1 - Structural Detection",
-              "content": "We use K-Means with k=50 applied directly to the 64-dimensional embedding vectors produced by node2vec.",
-              "why": "The embeddings already capture the graph structure (proximity = similarity). K-Means identifies clusters in the Euclidean space of embeddings. k=50 initial clusters allow fine granularity, later aggregated into 10 meta-communities for interpretability.",
-              "advantages": "Spatial coherence: clusters are visually contiguous. Flexibility: easy adjustment of cluster count."
-            },
-            "step2": {
-              "title": "Step 2 - Semantic Annotation",
-              "content": "Extraction from a dictionary of verified accounts with twitter_id + descriptions. For each detected community: retrieval of verified account descriptions, cleaning (stop words removal), TF-IDF extraction of dominant keywords, aggregation of 50 clusters into 10 thematic meta-communities, manual labeling based on recurring terms."
-            }
-          }
-        }
-      }
-    },
-    "buttons": {
-      "showAllFollowers": "Afficher tous mes followers",
-      "showAllFollowersTooltip": "Affiche tous vos followers surlignés sur le graphe",
-      "showMyNetwork": "Afficher mon réseau",
-      "showMyNetworkTooltip": "Surligne vos followers et abonnements sur le graphe",
-      "showMyNode": "Afficher mon nœud",
-      "showMyNodeTooltip": "Centre la vue sur votre position dans le graphe",
-      "showDiscovered": "Afficher les découvertes",
-      "showDiscoveredTooltip": "Connexions créées à partir de la sélection lasso sur le graphe",
-      "showMembers": "Afficher les membres OpenPortability",
-      "showMembersTooltip": "Surligne tous les membres OpenPortability sur le graphe",
-      "showEffectiveFollowers": "Afficher les followers effectifs",
-      "showEffectiveFollowersTooltip": "Followers qui vous ont effectivement suivi sur Bluesky ou Mastodon via OpenPortability",
-      "resetView": "Réinitialiser la vue",
-      "resetting": "Réinitialisation..."
-    },
-    "visibility": {
-      "visible": "Votre nom est visible par les autres",
-      "title": "Visible sur le graphe",
-      "hidden": "Votre nom est caché des autres"
-    }
-  },
-  "refreshToken": {
-    "title": "Reconnexion nécessaire",
-    "description": "Autorisez OpenPortability à lancer la reconnexion via une authentification."
-  },
-  "SuccessAutomaticReconnexion": {
-    "congratulations": "Bravo",
-    "secondObjective": "Vous vous êtes reconnecté.e à {count} comptes. Invitez vos contacts à faire de même !",
-    "notification": "Nous continuerons à vous informer si de nouveaux comptes peuvent être reconnectés, par mail ou par le réseau de votre choix, selon vos préférences.",
-    "reconnectWithoutOnboarding": "\nVous avez été reconnecté.e à {count} comptes.\nPour une reconnexion plus complète, importez votre archive :",
-    "uploadArchiveButton": "Importer mon archive",
-    "stats": {
-      "blueskyFollowing": "Reconnexions",
-      "mastodonFollowing": "Reconnexions"
-    },
-    "firstObjective": "1er objectif réussi, vous êtes inscrit.e pour la reconnexion !",
-    "goToDashboard": "Retourner à la reconnexion",
-    "shareMessage": "Je viens de me référencer dans le GPS social qui m'a reconnecté en un clic ! Faites de même et vous pourrez : ✅ cartographier vos abonnés ✅ booster la visibilité de votre compte ✅ retrouver ici vos abonnés de X ⏱️ Tout cela en moins d’une minute ! ➡️ https://OpenPortability.org"
-  },
   "privacy_policy": {
     "title": "Note d'information sur la protection des données",
     "subtitle": "Institut des Systèmes Complexes Paris Ile de France | Janvier 2025",
-    "content": "<h2>CNRS ISC PIF</h2><p>Note d'information sur la protection des données dans le cadre de la recherche scientifique Projet Open Portability</p><p>Les réseaux sociaux et en particulier Twitter (maintenant X) ont dès le début constitué des objets de recherche privilégiés, notamment dans le domaine des sciences sociales computationnelles.</p><p>Une transition historique est en cours dans le paysage des réseaux sociaux. Le modèle centralisé, incarné par X (anciennement Twitter), subit une fuite massive d'utilisateurs vers des plateformes alternatives comme BlueSky et Mastodon. Plusieurs millions de comptes ont migré en quelques semaines, marquant un basculement majeur vers des réseaux décentralisés et ouverts.</p><p>Cette transition est un phénomène social, économique et technologique majeur qui, peut-être, modifiera l'espace numérique mondial et en particulier Européen et pourrait permettre à l'Europe de retrouver une certaine souveraineté numérique.</p><h2>I. Description du projet et du traitement</h2><p>Les objectifs de la recherche sont les suivants : analyser la différence entre environnements numériques ouverts et fermés de type micro-blogging du point de vue des dynamiques sociales et des débats en ligne. Étudier comme cas d'étude la migration en cours entre X et des espaces basés sur les protocoles ouverts AT Protocol et Activity Pub et étudier l'appropriation des espaces numériques décentralisés dans le temps (horizon 5 ans).</p><p>Le projet OpenPortability implique :</p><ul><li>La collecte de données pour la portabilité de données entre réseaux sociaux</li><li>La collecte de données pour la réalisation d'une photographie de la structure sociale du réseau X</li><li>La collecte de données pour la réalisation de photographie des structures sociales des réseaux alternatifs</li><li>La portabilité des données</li><li>Le traitement et l'analyse des données</li></ul><h2>II. Collecte des données, destinataires et conservation</h2><p>Des données collectées directement auprès des personnes et traitées sont :</p><ul><li>Les identifiants numériques sur les réseaux sociaux (user name ID)</li><li>Les noms de profil sur les réseaux sociaux</li><li>Les adresses mail</li></ul><p>La politique de protection des données personnelles de Bluesky figure sur le site : <link>https://bsky.social/about/support/privacy-policy</link></p><p>La politique de protection des données personnelles de Mastodon est accessible sur le site <link>https://joinmastodon.org/fr/servers</link></p><h2>III. Mesures de sécurité</h2><p>Afin de garantir la confidentialité et la protection des données, les mesures sont prises en application de la politique de sécurité des systèmes d'information de l'Etat, appliquée au CNRS. Les données sont hébergées en France sur les serveurs du CNRS.</p><h2>IV. Exercice de vos droits</h2><p>Vous pouvez accéder et obtenir copie des données vous concernant, vous opposer au traitement de ces données ou les faire rectifier. Vous disposez également d'un droit à la limitation du traitement de vos données. Vous pouvez exercer ces droits en vous adressant auprès du responsable de traitement à l'Institut des Systèmes Complexes-Paris Ile de France, localisé, 113 rue Nationale 75013 Paris, ou avec le formulaire de contact disponible sur <link>https://openportability.org/</link></p><p>Vous pouvez contacter également la Déléguée à la Protection des Données (DPD) du CNRS à l'adresse suivante : CNRS - Service protection des données, 2 rue Jean Zay, 54519 Vandoeuvre-lès-Nancy - dpd.demandes@cnrs.fr.</p><p>Si vous estimez que vos droits Informatique et Libertés ne sont pas respectés, vous avez la possibilité d'introduire une réclamation en ligne auprès de la CNIL, 3 Place de Fontenoy, TSA 80715 – 75334 Paris Cedex 07 (<link>https://www.cnil.fr/</link>).</p>",
-    "backToSignIn": "Retour à la plateforme OpenPortability"
-  },
-  "blueskyPreviewModale": {
-    "shareOn": "Partager sur {platform}",
-    "previewTitle": "Prévisualiser votre post sur {platform}",
-    "publish": "Publier",
-    "cancel": "Annuler"
-  },
-  "migrationSuccess": {
-    "title": "Reconnexion terminée !",
-    "lassoTitle": "Découverte terminée !",
-    "subtitle": "Vous avez suivi {succeeded} comptes sur {total}",
-    "lassoSubtitle": "Vous avez trouvé {succeeded} nouveaux comptes grâce à OpenPortability",
-    "tabs": {
-      "summary": "Résumé",
-      "errors": "Erreurs ({count})"
-    },
-    "followed": "Suivis",
-    "total": "Total",
-    "failed": "Échoués",
-    "failedLabel": "échoué(s)",
-    "sharePrompt": "Partagez votre reconnexion avec votre réseau !",
-    "shareMessage": "Je viens de me référencer dans le GPS social qui m'a reconnecté en un clic ! Faites de même et vous pourrez : ✅ cartographier vos abonnés ✅ booster la visibilité de votre compte ✅ retrouver ici vos abonnés de X ⏱️ Tout cela en moins d’une minute ! ➡️ https://OpenPortability.org",
-    "close": "Fermer"
-  },
-  "floatingProgressPanel": {
-    "status": {
-      "inProgress": "In Progress",
-      "complete": "Complete"
-    },
-    "pause": "Pause",
-    "close": "Close",
-    "platforms": {
-      "bluesky": "Bluesky",
-      "mastodon": "Mastodon",
-      "manualFollow": "Following accounts"
-    },
-    "failed": "{count} failed",
-    "noAccounts": "No accounts to follow",
-    "errors": {
-      "title": "{count} error(s)",
-      "moreErrors": "+{count} more errors"
-    },
-    "summary": {
-      "followed": "Followed",
-      "total": "Total",
-      "failed": "Failed"
-    },
-    "actionSummary": {
-      "following": "Following {count} accounts...",
-      "completed": "Successfully followed {succeeded} of {total} accounts",
-      "completedWithErrors": "Followed {succeeded} of {total} accounts ({failed} failed)"
-    }
-  },
-  "reconnectDashboard": {
-    "loading": {
-      "graph": "Chargement du paysage social...",
-      "initializing": "Initialisation du paysage social....",
-      "personalNetwork": "Chargement de votre réseau..."
-    },
-    "mobileNotice": {
-      "title": "Pour une expérience optimale",
-      "message": "Utilisez OpenPortability sur un ordinateur pour des cartes sociales interactives et y afficher votre réseau.",
-      "cta": "Continuer sur ordinateur",
-      "close": "Fermer"
-    }
-  },
-  "communityColorPicker": {
-    "title": "Couleurs des communautés d'intérêt",
-    "palette": "Palette",
-    "changePalette": "Changer",
-    "hidePalettes": "Masquer",
-    "communities": "Couleurs",
-    "pointSize": "Taille des points",
-    "resetPointSize": "Réinitialiser",
-    "clickToCustomize": "Cliquez sur une couleur pour la personnaliser",
-    "changeColorOf": "Changer la couleur de {label}",
-    "resetThisColor": "Réinitialiser cette couleur",
-    "resetAllColors": "Réinitialiser toutes les couleurs",
-    "maxNodes": "Nombre maximum de nœuds à afficher",
-    "resetMaxNodes": "Réinitialiser par défaut",
-    "presets": "Presets",
-    "presetLight": "Leger",
-    "presetNormal": "Normal",
-    "presetMax": "Max",
-    "sliderTooltip": "Moins de noeuds = plus fluide, plus de noeuds = plus de details",
-    "loaded": "charges",
-    "perfSmooth": "Fluide",
-    "perfNormal": "Normal",
-    "perfHeavy": "Lourd"
-  },
-  "floatingDiscoverPanel": {
-    "header": "Mode Découverte",
-    "message": "Pour explorer tout le potentiel d'OpenPortability, importez votre archive X/Twitter pour retrouver vos connexions sur Bluesky et Mastodon.",
-    "uploadButton": "Importer mon archive",
-    "uploadSubtext": "Retrouvez votre réseau sur OpenPortability",
-    "featuresTitle": "Ce que vous débloquerez",
-    "feature1": "Voir vos abonnements mis en évidence sur le GPS Social",
-    "feature2": "Vous reconnecter avec votre réseau sur Bluesky & Mastodon",
-    "feature3": "Suivre votre progression de migration"
-  },
-  "floatingAccountsPanel": {
-    "header": "Comptes",
-    "selected": "{count} sélectionnés",
-    "tabs": {
-      "pending": "En attente",
-      "connected": "Connectés",
-      "ignored": "Ignorés",
-      "lasso": "Lasso"
-    },
-    "search": {
-      "placeholder": "Rechercher des comptes..."
-    },
-    "actions": {
-      "ignore": "Ignorer ({count})",
-      "follow": "Suivre ({count})",
-      "restore": "Restaurer ({count})"
-    },
-    "lasso": {
-      "membersSelected": "{count} membres sélectionnés",
-      "clearSelection": "Effacer la sélection",
-      "moreMembers": "+{count} autres membres",
-      "bluesky": "Bluesky:",
-      "mastodon": "Mastodon:",
-      "following": "En cours...",
-      "followMembers": "Suivre {count} membres",
-      "connectedAccounts": "{count} connectés via lasso",
-      "noConnections": "Aucune connexion lasso",
-      "moreConnections": "+{count} autres connexions"
-    },
-    "empty": "Aucun compte trouvé",
-    "status": {
-      "active": "Actif"
-    },
-    "pagination": {
-      "prev": "Préc",
-      "next": "Suiv"
-    },
-    "reconnectButton": "Se reconnecter à tous les comptes",
-    "missingPlatform": {
-      "bluesky": "+{count} comptes sur Bluesky → Connecter",
-      "mastodon": "+{count} comptes sur Mastodon → Connecter"
-    }
-  },
-  "discoverPage": {
-    "title": "Découvrir",
-    "stats": "Statistiques",
-    "labelsRefresh": {
-      "title": "Labels actualisés",
-      "added": "+{count} labels ajoutés"
-    },
-    "graphNodes": "Nœuds de la carte",
-    "nodes": "{count} nœuds",
-    "users": "Utilisateurs inscrits",
-    "registeredLinks": "Liens enregistrés",
-    "recreatedLinks": "Liens recréés",
-    "selected": "{count} sélectionnés",
-    "resetView": "Réinitialiser la vue",
-    "loginForMore": "Se connecter pour plus",
-    "loading": "Chargement...",
-    "loadingGraph": "Chargement du graphe...",
-    "loadingInitialNodes": "Chargement des nœuds initiaux (100k)...",
-    "initializingGraph": "Initialisation du graphe...",
-    "displayedNodes": "Nœuds affichés",
-    "loadingTiles": "Chargement des tuiles...",
-    "returnToGraph": "Revenir au graphe",
-    "zoomedOutTooFar": "Vous avez trop dézoomé",
-    "communities": {
-      "gamingEsports": "Gaming / Esport",
-      "scienceEnvironment": "Science / Environnement",
-      "sportsBusiness": "Sport / Business",
-      "journalismInternational": "Journalisme / International",
-      "entertainmentLgbtq": "Divertissement / LGBTQ+",
-      "spanishMedia": "Médias hispanophones",
-      "frenchMedia": "Médias français",
-      "scienceResearch": "Science / Recherche",
-      "adultContent": "Contenu adulte",
-      "musicArt": "Musique / Art"
-    }
-  },
-  "introOverlay": {
-    "skip": "Passer l'intro",
-    "next": "Suivant",
-    "start": "C'est parti !",
-    "step1": {
-      "title": "Explorez le graphe social",
-      "description": "Naviguez parmi 650 000+ comptes X/Twitter visualisés grâce à leurs connexions. Chaque point représente un compte, coloré par communauté d'intérêt.",
-      "controls": "Molette = Zoom\nClic + Glisser = Déplacer\nClic = Sélectionner"
-    },
-    "step2": {
-      "title": "Trois modes de vue",
-      "description": "Basculez entre Découvrir (explorer tout), Abonnements (vos following) et Abonnés (vos followers). Votre réseau personnel est mis en évidence quand vous sélectionnez un mode."
-    },
-    "step3": {
-      "title": "Sélection au lasso",
-      "description": "Dessinez une sélection sur la carte pour découvrir les comptes importants de la zone. Parfait pour explorer les communautés !",
-      "controls": "Cliquez sur l'outil Lasso dans la barre d'outils\nDessinez une forme\nLes stats de la zone apparaissent dans le panneau"
-    },
-    "step4": {
-      "title": "Panneau de reconnexion",
-      "description": "Le panneau de droite affiche les comptes avec lesquels vous pouvez vous reconnecter sur Bluesky et Mastodon. Sélectionnez et cliquez 'Reconnecter' pour les suivre."
-    },
-    "step5": {
-      "title": "Personnalisez votre vue",
-      "description": "Personnalisez l'apparence du graphe avec le sélecteur de couleurs. Changez les couleurs des communautés, ajustez la taille des points et configurez le nombre maximum de noeuds affichés.",
-      "controls": "Palette = Changer le thème de couleurs\nSlider = Ajuster la taille des points\nMax noeuds = Controler la performance"
-    }
-  },
-  "consentLabelModal": {
-    "title": "Afficher votre nom sur le graphe",
-    "description": "Choisissez qui peut voir votre nom affiché sur la carte sociale. Vous pouvez modifier ce paramètre à tout moment.",
-    "options": {
-      "noConsent": {
-        "title": "Garder mon nom privé",
-        "description": "Votre nom n'apparaîtra pas sur la carte sociale."
-      },
-      "followersOfFollowers": {
-        "title": "Visible pour mon réseau",
-        "description": "Votre nom sera visible par les personnes qui suivent vos abonnés (réseau étendu)."
-      },
-      "allConsent": {
-        "title": "Visible par tous",
-        "description": "Votre nom sera affiché sur la carte sociale pour tous les visiteurs."
-      }
-    },
-    "later": "Décider plus tard",
-    "save": "Enregistrer",
-    "saving": "Enregistrement..."
-  },
-  "loaders": {
-    "reconnect": "Chargement de votre réseau...",
-    "upload": "Préparation de l'import...",
-    "uploading": "Import en cours...",
-    "largeFiles": "Traitement de vos fichiers...",
-    "dashboard": "Chargement du tableau de bord...",
-    "settings": "Chargement des paramètres..."
-  },
-  "authError": {
-    "subtitle": "Erreur d'authentification",
-    "home": "Accueil",
-    "support": "Support",
-    "retry": "Réessayer",
-    "errorCode": "Code",
-    "errors": {
-      "MastodonAccountAlreadyLinked": {
-        "title": "Compte déjà lié",
-        "message": "Ce compte Mastodon est déjà lié à un autre utilisateur. Veuillez utiliser un autre compte ou contacter le support.",
-        "action": "Retour à l'accueil"
-      },
-      "BlueskyAccountAlreadyLinked": {
-        "title": "Compte déjà lié",
-        "message": "Ce compte Bluesky est déjà lié à un autre utilisateur. Veuillez utiliser un autre compte ou contacter le support.",
-        "action": "Retour à l'accueil"
-      },
-      "TwitterAccountAlreadyLinked": {
-        "title": "Compte déjà lié",
-        "message": "Ce compte Twitter/X est déjà lié à un autre utilisateur. Veuillez utiliser un autre compte ou contacter le support.",
-        "action": "Retour à l'accueil"
-      },
-      "RateLimit": {
-        "title": "Trop de requêtes",
-        "message": "Limite de l'API Twitter dépassée. Veuillez réessayer plus tard.",
-        "messageWithTime": "Limite de l'API Twitter dépassée. Veuillez réessayer dans {minutes} minutes et {seconds} secondes.",
-        "action": "Réessayer"
-      },
-      "InvalidProfile": {
-        "title": "Profil invalide",
-        "message": "Impossible de récupérer votre profil Twitter. Veuillez vérifier que votre compte Twitter est actif et réessayer.",
-        "action": "Réessayer"
-      },
-      "Configuration": {
-        "title": "Erreur de configuration",
-        "message": "Une erreur de configuration s'est produite. Veuillez contacter le support.",
-        "action": "Retour à l'accueil"
-      },
-      "OAuthSignin": {
-        "title": "Erreur de connexion",
-        "message": "Une erreur s'est produite lors de l'initialisation de la connexion.",
-        "action": "Réessayer"
-      },
-      "OAuthCallback": {
-        "title": "Erreur de callback",
-        "message": "Une erreur s'est produite lors de la validation de votre connexion.",
-        "action": "Réessayer"
-      },
-      "AccessDenied": {
-        "title": "Accès refusé",
-        "message": "Vous avez refusé l'accès à votre compte.",
-        "action": "Réessayer"
-      },
-      "Default": {
-        "title": "Erreur d'authentification",
-        "message": "Une erreur inattendue s'est produite lors de l'authentification.",
-        "action": "Réessayer"
-      },
-      "MastodonRateLimit": {
-        "message": "Le serveur Mastodon limite temporairement les requêtes. Veuillez patienter quelques minutes avant de réessayer.",
-        "title": "Limite Mastodon dépassée",
-        "action": "Réessayer"
-      }
-    }
+    "content": "<h2>CNRS ISC PIF</h2><p>Note d'information sur la protection des données dans le cadre de la recherche scientifique Projet Open Portability</p><p>Les réseaux sociaux et en particulier Twitter (maintenant X) ont dès le début constitué des objets de recherche privilégiés, notamment dans le domaine des sciences sociales computationnelles.</p><p>Une transition historique est en cours dans le paysage des réseaux sociaux. Le modèle centralisé, incarné par X (anciennement Twitter), subit une fuite massive d'utilisateurs vers des plateformes alternatives comme BlueSky et Mastodon. Plusieurs millions de comptes ont migré en quelques semaines, marquant un basculement majeur vers des réseaux décentralisés et ouverts.</p><p>Cette transition est un phénomène social, économique et technologique majeur qui, peut-être, modifiera l'espace numérique mondial et en particulier Européen et pourrait permettre à l'Europe de retrouver une certaine souveraineté numérique.</p><h2>I. Description du projet et du traitement</h2><p>Les objectifs de la recherche sont les suivants : analyser la différence entre environnements numériques ouverts et fermés de type micro-blogging du point de vue des dynamiques sociales et des débats en ligne. Étudier comme cas d'étude la migration en cours entre X et des espaces basés sur les protocoles ouverts AT Protocol et Activity Pub et étudier l'appropriation des espaces numériques décentralisés dans le temps (horizon 5 ans).</p><p>Le projet OpenPortability implique :</p><ul><li>La collecte de données pour la portabilité de données entre réseaux sociaux</li><li>La collecte de données pour la réalisation d'une photographie de la structure sociale du réseau X</li><li>La collecte de données pour la réalisation de photographie des structures sociales des réseaux alternatifs</li><li>La portabilité des données</li><li>Le traitement et l'analyse des données</li></ul><h2>II. Collecte des données, destinataires et conservation</h2><p>Des données collectées directement auprès des personnes et traitées sont :</p><ul><li>Les identifiants numériques sur les réseaux sociaux (user name ID)</li><li>Les noms de profil sur les réseaux sociaux</li><li>Les adresses mail</li></ul><p>La politique de protection des données personnelles de Bluesky figure sur le site : <link>https://bsky.social/about/support/privacy-policy</link></p><p>La politique de protection des données personnelles de Mastodon est accessible sur le site <link>https://joinmastodon.org/fr/servers</link></p><h2>III. Mesures de sécurité</h2><p>Afin de garantir la confidentialité et la protection des données, les mesures sont prises en application de la politique de sécurité des systèmes d'information de l'Etat, appliquée au CNRS. Les données sont hébergées en France sur les serveurs du CNRS.</p><h2>IV. Exercice de vos droits</h2><p>Vous pouvez accéder et obtenir copie des données vous concernant, vous opposer au traitement de ces données ou les faire rectifier. Vous disposez également d'un droit à la limitation du traitement de vos données. Vous pouvez exercer ces droits en vous adressant auprès du responsable de traitement à l'Institut des Systèmes Complexes-Paris Ile de France, localisé, 113 rue Nationale 75013 Paris, ou avec le formulaire de contact disponible sur <link>https://openportability.org/</link></p><p>Vous pouvez contacter également la Déléguée à la Protection des Données (DPD) du CNRS à l'adresse suivante : CNRS - Service protection des données, 2 rue Jean Zay, 54519 Vandoeuvre-lès-Nancy - dpd.demandes@cnrs.fr.</p><p>Si vous estimez que vos droits Informatique et Libertés ne sont pas respectés, vous avez la possibilité d'introduire une réclamation en ligne auprès de la CNIL, 3 Place de Fontenoy, TSA 80715 – 75334 Paris Cedex 07 (<link>https://www.cnil.fr/</link>).</p>"
   },
   "notFound": {
     "title": "Page introuvable",
     "subtitle": "Erreur 404",
     "message": "La page que vous recherchez n'existe pas ou a été déplacée.",
-    "backHome": "Retour à l'accueil"
-  }  
+    "backToApp": "Revenir à l’appli"
+  },
+  "apiErrors": {
+    "ERR_AUTH_REQUIRED": {
+      "title": "Votre session a expiré",
+      "body": "Par sécurité, votre connexion a une durée limitée. Reconnectez-vous pour reprendre là où vous en étiez : rien n'a été perdu.",
+      "action": "Se reconnecter"
+    },
+    "ERR_SRV_VALIDATION": {
+      "title": "La demande n'a pas pu être lue",
+      "body": "Une des informations envoyées n'a pas la forme attendue. Rien n'a été modifié.",
+      "action": "Réessayer"
+    },
+    "ERR_SRV_CONTENT_TYPE": {
+      "title": "Le format de la demande n'est pas accepté",
+      "body": "Le serveur attendait un autre format. Rien n'a été modifié.",
+      "action": "Réessayer"
+    },
+    "ERR_SRV_SECURITY_REJECTED": {
+      "title": "La demande a été bloquée",
+      "body": "Son contenu ressemble à une tentative d'attaque, elle n'a pas été traitée. Si c'est une erreur, écrivez au support avec le code ci-dessous."
+    },
+    "ERR_SRV_RATE_LIMITED": {
+      "title": "Trop de demandes d'un coup",
+      "body": "Patientez quelques instants avant de réessayer. Rien n'a été perdu.",
+      "action": "Réessayer"
+    },
+    "ERR_SRV_UNAVAILABLE": {
+      "title": "Le serveur est momentanément indisponible",
+      "body": "Une partie de notre infrastructure ne répond pas. Rien n'a été modifié : réessayez dans quelques instants.",
+      "action": "Réessayer"
+    },
+    "ERR_SRV_INTERNAL": {
+      "title": "Quelque chose s'est mal passé de notre côté",
+      "body": "Le serveur n'a pas pu traiter la demande. Rien n'a été modifié. Si ça se reproduit, transmettez le code ci-dessous au support.",
+      "action": "Réessayer"
+    },
+    "ERR_AUTH_REAUTH_REQUIRED": {
+      "title": "Ce compte doit être réautorisé",
+      "body": "L'autorisation donnée à OpenPortability a expiré ou a été retirée. Reconnectez le compte pour continuer : rien n'a été modifié.",
+      "action": "Reconnecter mon compte"
+    },
+    "ERR_AUTH_PROVIDER_MISSING": {
+      "title": "Il manque un compte pour cette action",
+      "body": "Cette action passe par un compte que vous n'avez pas encore connecté. Rien n'a été modifié.",
+      "action": "Connecter un compte"
+    },
+    "ERR_AUTH_LAST_ACCOUNT": {
+      "title": "Impossible de délier votre dernier compte",
+      "body": "C'est le seul moyen qu'il vous reste pour vous connecter. Ajoutez-en un autre avant de retirer celui-ci. Rien n'a été modifié.",
+      "action": "Connecter un autre compte"
+    },
+    "ERR_AUTH_NOT_LINKED": {
+      "title": "Ce compte n'est pas lié",
+      "body": "Aucun compte de ce réseau n'est rattaché à votre profil. Rien n'a été modifié."
+    },
+    "ERR_AUTH_ACCOUNT_ALREADY_LINKED": {
+      "title": "Ce compte appartient déjà à un autre membre",
+      "body": "Il est rattaché à un autre profil OpenPortability. Réessayer donnerait le même résultat : utilisez un autre compte, ou écrivez au support."
+    },
+    "ERR_AUTH_DENIED": {
+      "title": "L'autorisation n'a pas été donnée",
+      "body": "La connexion a été refusée sur la page du réseau, ou interrompue. Rien n'a été modifié : vous pouvez recommencer depuis le choix du réseau."
+    },
+    "ERR_BSKY_HANDLE_NOT_FOUND": {
+      "title": "Ce compte Bluesky est introuvable",
+      "body": "Vérifiez l'orthographe du handle. Rien n'a été modifié.",
+      "action": "Corriger le handle"
+    },
+    "ERR_BSKY_PDS_UNREACHABLE": {
+      "title": "Bluesky ne répond pas",
+      "body": "Le serveur qui héberge ce compte n'a pas répondu. Ce n'est pas de votre fait : réessayez dans quelques instants.",
+      "action": "Réessayer"
+    },
+    "ERR_BSKY_CLIENT_REJECTED": {
+      "title": "Nous n'arrivons pas à ouvrir la connexion Bluesky",
+      "body": "Bluesky a refusé notre demande. Ce n'est pas votre compte qui est en cause, c'est de notre côté. Rien n'a été modifié.",
+      "action": "Réessayer"
+    },
+    "ERR_BSKY_CALLBACK_INVALID": {
+      "title": "La connexion Bluesky n'a pas abouti",
+      "body": "Le retour de Bluesky ne correspond pas à la demande de départ, souvent parce que l'onglet a été fermé entre-temps. Rien n'a été modifié.",
+      "action": "Recommencer la connexion"
+    },
+    "ERR_BSKY_FOLLOW_QUOTA": {
+      "title": "Quota de suivis atteint",
+      "body": "Bluesky limite le nombre de suivis par heure. Les suivis déjà envoyés sont conservés ; les autres attendront un peu.",
+      "action": "Réessayer plus tard"
+    },
+    "ERR_FEED_SCOPE_MISSING": {
+      "title": "Votre connexion ne permet pas encore cette action",
+      "body": "Votre compte a été connecté avant que cette action existe. Reconnectez-le pour l'autoriser : rien d'autre ne change.",
+      "action": "Reconnecter mon compte"
+    },
+    "ERR_FEED_POST_NOT_FOUND": {
+      "title": "Ce post n'est plus disponible",
+      "body": "Il a été supprimé, ou son auteur ne permet pas cette action. Rien n'a été modifié.",
+      "action": "Fermer"
+    },
+    "ERR_FEED_POST_UNREACHABLE": {
+      "title": "Votre instance ne trouve pas ce post",
+      "body": "Le post existe, mais votre instance n'arrive pas à le joindre. Ce n'est pas une erreur de GPS.social, et réessayer n'y changera rien.",
+      "action": "Fermer"
+    },
+    "ERR_FEED_INSTANCE_DOWN": {
+      "title": "L'instance de ce compte ne répond plus",
+      "body": "Le serveur qui héberge ce post ne fonctionne plus. Ce n'est pas une erreur de GPS.social.",
+      "action": "Fermer"
+    },
+    "ERR_FEED_NETWORK_UNAVAILABLE": {
+      "title": "Le réseau n'a pas répondu",
+      "body": "Votre action n'a pas pu être envoyée. Ce n'est pas de votre fait : réessayez dans quelques instants.",
+      "action": "Réessayer"
+    },
+    "ERR_FEED_NETWORK_RATE_LIMITED": {
+      "title": "Trop d'actions en peu de temps",
+      "body": "Le réseau limite le nombre d'actions par heure. Votre compte n'est pas en cause : réessayez un peu plus tard.",
+      "action": "Réessayer plus tard"
+    },
+    "ERR_FEED_SERVICE_UNAVAILABLE": {
+      "title": "Les feeds sont momentanément indisponibles",
+      "body": "Le service qui prépare les feeds ne répond pas. Ce n'est pas de votre fait : réessayez dans quelques instants.",
+      "action": "Réessayer"
+    },
+    "ERR_FEED_POST_TOO_LONG": {
+      "title": "Ce post est trop long pour ce réseau",
+      "body": "Ce réseau accepte moins de caractères. Raccourcissez le texte puis publiez à nouveau : rien n’a été publié sur ce réseau.",
+      "action": "Modifier le texte"
+    },
+    "ERR_FEED_MEDIA_REJECTED": {
+      "title": "Le réseau a refusé une image",
+      "body": "Une des images est trop lourde, ou dans un format que ce réseau n’accepte pas. Rien n’a été publié sur ce réseau.",
+      "action": "Fermer"
+    },
+    "ERR_FEED_PUBLISH_REJECTED": {
+      "title": "Le réseau a refusé ce post",
+      "body": "Votre compte ou le contenu du post ne permet pas de le publier sur ce réseau. Ce n’est pas une erreur de GPS.social, et réessayer n’y changera rien.",
+      "action": "Fermer"
+    },
+    "ERR_SEARCH_DAILY_QUOTA": {
+      "title": "Limite de recherches atteinte pour aujourd’hui",
+      "body": "Pour protéger les membres, le nombre de recherches par jour est limité. Vous pourrez en relancer demain ; d’ici là, la liste reste à parcourir en vidant le champ.",
+      "action": "Fermer"
+    },
+    "ERR_SEARCH_PROFILE_QUOTA": {
+      "title": "Limite de profils consultés atteinte pour aujourd’hui",
+      "body": "Pour protéger les membres, le nombre de profils et de listes de relations en commun ouverts est limité chaque jour. Vous pourrez en ouvrir d’autres demain.",
+      "action": "Fermer"
+    },
+    "ERR_PROFILE_COMMON_NOT_FOUND": {
+      "title": "Liste indisponible",
+      "body": "La liste des relations en commun avec cette personne n’est pas disponible.",
+      "action": "Retour"
+    },
+    "ERR_MAP_SCREEN_QUOTA": {
+      "title": "Limite de sélections atteinte pour aujourd’hui",
+      "body": "Pour protéger les membres, le nombre de sélections sur la carte est limité à 30 par jour. Vous pourrez en refaire demain ; d’ici là, la carte reste à explorer.",
+      "action": "Fermer"
+    },
+    "ERR_MASTO_INSTANCE_INVALID": {
+      "title": "Cette instance n'est pas valide",
+      "body": "L'adresse saisie n'est pas celle d'un serveur Mastodon. Rien n'a été modifié.",
+      "action": "Modifier l'instance"
+    },
+    "ERR_MASTO_INSTANCE_UNREACHABLE": {
+      "title": "Cette instance ne répond pas",
+      "body": "Nous n'avons pas réussi à joindre ce serveur. Vérifiez l'adresse, ou réessayez plus tard.",
+      "action": "Modifier l'instance"
+    },
+    "ERR_MASTO_INSTANCE_ERROR": {
+      "title": "Cette instance a répondu une erreur",
+      "body": "Le serveur existe mais n'a pas pu traiter notre demande. Réessayez plus tard, ou choisissez une autre instance.",
+      "action": "Modifier l'instance"
+    },
+    "ERR_FEDI_HANDLE_INVALID": {
+      "title": "Il manque le nom de l'instance",
+      "body": "Indiquez une adresse de la forme @vous@instance.tld ou instance.tld. Rien n'a été modifié.",
+      "action": "Corriger la saisie"
+    },
+    "ERR_FEDI_UNREACHABLE": {
+      "title": "Cette instance ne répond pas",
+      "body": "Nous n'avons pas réussi à joindre ce serveur, ou il a refusé de nous enregistrer. Rien n'a été modifié.",
+      "action": "Modifier l'instance"
+    },
+    "ERR_FEDI_DENIED": {
+      "title": "La connexion a été refusée",
+      "body": "L'instance nous a indiqué que l'autorisation n'a pas été accordée. Rien n'a été modifié.",
+      "action": "Réessayer la connexion"
+    },
+    "ERR_FEDI_CALLBACK_INVALID": {
+      "title": "La connexion n'a pas abouti",
+      "body": "Le retour de l'instance ne correspond pas à la demande de départ, souvent parce que l'onglet a été fermé entre-temps. Rien n'a été modifié.",
+      "action": "Recommencer la connexion"
+    },
+    "ERR_FEDI_INSTANCE_UNKNOWN": {
+      "title": "Nous avons perdu la trace de cette instance",
+      "body": "L'enregistrement a expiré pendant la connexion. Rien n'a été modifié : recommencez depuis le début.",
+      "action": "Recommencer la connexion"
+    },
+    "ERR_FEDI_TOKEN_EXCHANGE_FAILED": {
+      "title": "L'instance n'a pas confirmé la connexion",
+      "body": "Elle a répondu, mais sans nous donner l'accès attendu. Rien n'a été modifié. Réessayez, ou choisissez une autre instance.",
+      "action": "Réessayer la connexion"
+    },
+    "ERR_UPLOAD_ALREADY_ONBOARDED": {
+      "title": "Votre archive X est déjà importée",
+      "body": "Une archive X a déjà été importée pour ce compte : une nouvelle ne peut pas être déposée. Rien n'a été modifié."
+    },
+    "ERR_UPLOAD_JOB_IN_PROGRESS": {
+      "title": "Un import est déjà en cours",
+      "body": "Votre archive précédente est encore en traitement. Attendez qu'il se termine avant d'en déposer une autre.",
+      "action": "Voir l'import en cours"
+    },
+    "ERR_UPLOAD_NO_FILE": {
+      "title": "Aucun fichier reçu",
+      "body": "Le dépôt est arrivé vide. Rien n'a été modifié.",
+      "action": "Redéposer mon archive"
+    },
+    "ERR_UPLOAD_INVALID_FORMAT": {
+      "title": "Ce fichier n'est pas une archive lisible",
+      "body": "Nous attendons les fichiers following.js et follower.js d'une archive X, ou les relations d'une archive LinkedIn. Rien n'a été modifié.",
+      "action": "Redéposer mon archive"
+    },
+    "ERR_UPLOAD_TOO_LARGE": {
+      "title": "Ce fichier est trop volumineux",
+      "body": "Le plafond est de 1 Go par fichier. Rien n'a été modifié.",
+      "action": "Redéposer mon archive"
+    },
+    "ERR_UPLOAD_CONTENT_REJECTED": {
+      "title": "Ce fichier a été refusé",
+      "body": "Son contenu ne ressemble pas à une archive, ou contient des motifs que nous n'acceptons pas. Rien n'a été modifié. Si c'est une erreur, écrivez au support avec le code ci-dessous."
+    },
+    "ERR_JOB_NOT_FOUND": {
+      "title": "Cet import est introuvable",
+      "body": "Il n'existe pas, ou n'est pas rattaché à votre compte.",
+      "action": "Redéposer mon archive"
+    },
+    "ERR_JOB_FAILED": {
+      "title": "L'import a échoué",
+      "body": "Le traitement de votre archive s'est interrompu. Nous ne pouvons pas dire ce qui a été importé avant l'arrêt : redéposez l'archive, elle sera reprise depuis le début. Si ça se reproduit, écrivez au support avec le code ci-dessous.",
+      "action": "Redéposer mon archive"
+    },
+    "ERR_USER_EMAIL_INVALID": {
+      "title": "Cette adresse e-mail n'est pas valide",
+      "body": "Vérifiez sa forme. Rien n'a été enregistré.",
+      "action": "Corriger l'adresse"
+    },
+    "ERR_GRAPH_NODE_NOT_FOUND": {
+      "title": "Aucun compte ne correspond",
+      "body": "Personne sur la carte ne porte ce nom. Rien n'a été modifié.",
+      "action": "Modifier la recherche"
+    }
+  },
+  "landing": {
+    "metaTitle": "GPS.social — Prêt à explorer le web social ?",
+    "logoLabel": "GPS.social",
+    "sheetLabel": "Commencer",
+    "title": "Prêt à explorer le web social ?",
+    "benefits": {
+      "network": "Retrouvez vos abonnés et abonnements au même endroit, quel que soit le réseau",
+      "communities": "Visualisez et analysez vos communautés",
+      "contents": "Découvrez autrement les contenus du web social"
+    },
+    "cta": "Calculer ma position",
+    "incognito": "Explorer incognito",
+    "stats": {
+      "loading": "Chargement des chiffres",
+      "communities": "{count, plural, =0 {communauté active} one {communauté active} other {communautés actives}}",
+      "relations": "{count, plural, =0 {relation} one {relation} other {relations}}"
+    },
+    "migration": {
+      "title": "OpenPortability devient gps.social",
+      "stepsLabel": "HelloQuitteX, puis OpenPortability, puis gps.social",
+      "body": "La même équipe, le même projet, un nouveau nom. Après HelloQuitteX et OpenPortability, gps.social vous aide à retrouver vos contacts et à explorer les communautés de Bluesky et Mastodon.",
+      "account": "Vous aviez un compte ? Connectez-vous comme avant : rien n’est perdu.",
+      "cta": "Découvrir gps.social",
+      "close": "Fermer",
+      "more": "En savoir plus"
+    }
+  },
+  "networkSelect": {
+    "metaTitle": "GPS.social — Choisissez un réseau",
+    "title": "Commencez par référencer vos réseaux sociaux",
+    "sheetLabel": "Choix du réseau",
+    "intro": "Vous pourrez lancer des reconnexions et naviguer dans les contenus. Commencez par vos réseaux favoris",
+    "linked": "connecté",
+    "networks": {
+      "mastodon": "Mastodon",
+      "bluesky": "Bluesky",
+      "eurosky": "Eurosky",
+      "fediverse": "Fediverse",
+      "linkedin": "LinkedIn",
+      "youtube": "YouTube",
+      "twitter": "X (Twitter)"
+    },
+    "cards": {
+      "submit": "Se connecter",
+      "back": "Retour au choix du réseau",
+      "mastodon": {
+        "title": "Connexion à Mastodon",
+        "fieldLabel": "Adresse de votre instance",
+        "placeholder": "mastodon.social",
+        "hint": "Entrez l'adresse de votre serveur Mastodon. Vous serez redirigé vers votre instance pour vous authentifier."
+      },
+      "fediverse": {
+        "title": "Connexion au Fediverse",
+        "fieldLabel": "Adresse de votre instance",
+        "placeholder": "instance.example.com",
+        "hint": "Entrez l'adresse de votre serveur ActivityPub (Pleroma, Misskey, Pixelfed, etc.). Vous serez redirigé pour vous authentifier."
+      },
+      "bluesky": {
+        "title": "Connexion à Bluesky",
+        "fieldLabel": "Identifiant",
+        "placeholder": "votre-pseudo.bsky.social"
+      },
+      "eurosky": {
+        "title": "Connexion à Eurosky",
+        "fieldLabel": "Identifiant",
+        "placeholder": "votre-pseudo.eurosky.social"
+      },
+      "loading": "Connexion en cours",
+      "suggestions": "{count, plural, =0 {Aucune instance trouvée} one {# instance trouvée} other {# instances trouvées}}"
+    },
+    "errors": {
+      "instanceFormat": "Entrez seulement l'adresse de l'instance, par exemple mastodon.social.",
+      "instanceInvalid": "Cette instance n'existe pas ou n'est pas un serveur Mastodon.",
+      "instanceUnreachable": "Cette instance ne répond pas. Vérifiez l'adresse et réessayez.",
+      "instanceDown": "Cette instance ne répond pas pour le moment. Réessayez dans quelques instants.",
+      "handleInvalid": "Cet identifiant n'est pas valide.",
+      "handleIncomplete": "Entrez votre identifiant complet, par exemple pseudo.eurosky.social.",
+      "rateLimited": "Trop de tentatives. Réessayez dans quelques minutes.",
+      "notWired": "La connexion à ce réseau n'est pas encore disponible.",
+      "unknown": "Une erreur inattendue s'est produite. Réessayez."
+    }
+  },
+  "onboardingHeader": {
+    "objective": "{step, selectordinal, one {#er} other {#e}} objectif ({step}/{total})"
+  },
+  "landingUpload": {
+    "metaTitle": "GPS.social — Compte connecté",
+    "sheetLabel": "Suite de votre premier objectif",
+    "title": "Votre compte {network} est connecté ✓",
+    "titleGeneric": "Votre compte est connecté ✓",
+    "accountLabel": "Compte {network} connecté :",
+    "networks": {
+      "twitter": "X",
+      "linkedin": "LinkedIn",
+      "mastodon": "Mastodon",
+      "bluesky": "Bluesky",
+      "eurosky": "Eurosky",
+      "fediverse": "Fediverse",
+      "youtube": "YouTube"
+    },
+    "syncWaiting": {
+      "sheetLabel": "Pendant l'importation",
+      "title": "Importation de vos contacts réseaux en cours...",
+      "titleDone": "Vos contacts réseaux sont importés",
+      "counter": "Import des contacts {network} : {fetched}/{total}",
+      "counterRunning": "Import des contacts {network} en cours",
+      "counterDone": "Import des contacts {network} terminé",
+      "counterStarting": "Import des contacts {network} : démarrage…",
+      "counterFailed": "L'import des contacts {network} n'a pas abouti",
+      "progressLabel": "Avancement de l’import des contacts {network}",
+      "keepLinking": "Vous pouvez continuer à ajouter des réseaux pendant que l’importation s’effectue.",
+      "mayTakeMinutes": "Le temps de chargement peut prendre plusieurs minutes."
+    },
+    "import": {
+      "title": "Importer mon archive {network}",
+      "description": "Trouvez plus facilement vos contacts sur les autres réseaux",
+      "titleGeneric": "Importer une archive X ou LinkedIn"
+    },
+    "addNetwork": {
+      "title": "Ajouter un autre réseau",
+      "description": "Connectez {networks}"
+    },
+    "error": {
+      "headerTitle": "La connexion n'a pas abouti",
+      "sheetLabel": "Erreur de connexion",
+      "codeLabel": "N° d'erreur",
+      "copy": "Copier le code",
+      "copied": "Code copié",
+      "back": "Retour aux réseaux",
+      "retry": "Réessayer",
+      "retrying": "Nouvel essai en cours",
+      "close": "Fermer"
+    },
+    "continue": "Continuer"
+  },
+  "archiveUpload": {
+    "metaTitle": "GPS.social — Importer une archive",
+    "sheetLabel": "Import d'archive",
+    "title": "Importez votre archive",
+    "intro": "Déposez le fichier .zip de votre archive X ou LinkedIn. Nous reconnaissons le réseau d'après son contenu.",
+    "pick": {
+      "title": "Choisir mon archive",
+      "description": "Fichier .zip, ou Connections.csv pour LinkedIn"
+    },
+    "back": "Retour",
+    "reading": "Lecture de l'archive…",
+    "sending": "Envoi de l'archive {network}…",
+    "sendingProgress": "Envoi de l'archive {network} : {progress} %",
+    "redirecting": "Archive reçue, un instant…",
+    "consent": {
+      "title": "Avant l'envoi",
+      "description": {
+        "twitter": "Vos abonnements et abonnés X sont déjà publics sur X. En les envoyant à OpenPortability, vous confirmez que :",
+        "linkedin": "Votre archive LinkedIn contient la liste de vos relations. En l'envoyant à OpenPortability, vous confirmez que :"
+      },
+      "conditions": {
+        "ownership": "Vous êtes le propriétaire légitime de ces données.",
+        "cnrsUsage": "Vous acceptez que les données fournies soient utilisées par le Centre national de la recherche scientifique (CNRS) pour fournir le service OpenPortability.",
+        "profileCreation": "Vous comprenez que ces données seront utilisées pour créer votre profil sur OpenPortability."
+      },
+      "accept": "Accepter et envoyer",
+      "decline": "Annuler"
+    },
+    "error": {
+      "codeLabel": "N° d'erreur",
+      "copy": "Copier le code",
+      "copied": "Code copié",
+      "back": "Choisir un autre fichier",
+      "retry": "Réessayer"
+    }
+  },
+  "clientErrors": {
+    "ERR_CLIENT_FILE_UNSUPPORTED": {
+      "title": "Ce fichier n'est pas une archive",
+      "body": "Nous attendons le fichier .zip de votre archive X ou LinkedIn, tel que vous l'avez téléchargé, ou le fichier Connections.csv de LinkedIn. Rien n'a été envoyé."
+    },
+    "ERR_CLIENT_FILE_TOO_LARGE": {
+      "title": "Ce fichier est trop volumineux",
+      "body": "Le plafond est de 1 Go. Rien n'a été envoyé."
+    },
+    "ERR_CLIENT_ARCHIVE_UNKNOWN": {
+      "title": "Archive non reconnue",
+      "body": "Cette archive ne contient ni les abonnements d'une archive X (data/following.js, data/follower.js), ni les relations d'une archive LinkedIn (Connections.csv). Rien n'a été envoyé."
+    },
+    "ERR_CLIENT_ARCHIVE_INVALID": {
+      "title": "Archive illisible",
+      "body": "Les fichiers attendus sont là, mais leur contenu n'a pas le format prévu. Téléchargez à nouveau votre archive et réessayez. Rien n'a été envoyé."
+    },
+    "ERR_NET_OFFLINE": {
+      "title": "Pas de connexion internet",
+      "body": "L'archive n'a pas pu partir. Vérifiez votre connexion puis réessayez : elle est gardée, inutile de la choisir à nouveau.",
+      "action": "Réessayer"
+    }
+  },
+  "onboardingResults": {
+    "metaTitle": "GPS.social — Vos résultats",
+    "sheetLabel": "Résultats de l’étude de vos réseaux",
+    "title": "{count, plural, one {Votre compte {network} est connecté ✓} other {Vos réseaux sont connectés ✓}}",
+    "intro": "{count, plural, one {Après étude de votre réseau, nous avons identifié :} other {Après étude de vos réseaux, nous avons identifié :}}",
+    "percent": "{pct} %",
+    "matched": "de vos contacts <b>{network}</b> sont déjà sur OpenPortability",
+    "matchedCount": "{matched, number} sur {contacts, plural, one {# contact} other {# contacts}}",
+    "empty": "Aucun contact trouvé sur {network}",
+    "failed": "L’import de vos contacts {network} n’a pas abouti",
+    "partial": "partiel",
+    "partialHint": "Import partiel : une partie de vos contacts {network} n’a pas pu être lue.",
+    "retry": "Réessayer",
+    "continue": "Continuez",
+    "loading": "Calcul de vos résultats…",
+    "loadError": "Vos résultats n’ont pas pu être chargés.",
+    "reload": "Recharger"
+  },
+  "v3AutoReconnect": {
+    "metaTitle": "GPS.social — Reconnexion automatique",
+    "sheetLabel": "Votre choix de reconnexion",
+    "title": "Reconnexion automatique ?",
+    "intro": "{total, plural, one {Un contact de votre archive X est déjà sur Bluesky ou Mastodon. Avec la reconnexion automatique, nous le suivons pour vous, puis chaque membre de votre archive qui rejoindra OpenPortability par la suite.} other {# contacts de votre archive X sont déjà sur Bluesky ou Mastodon. Avec la reconnexion automatique, nous les suivons pour vous, puis chaque membre de votre archive qui rejoindra OpenPortability par la suite.}}",
+    "rowCount": "{count, plural, one {# contact retrouvé aujourd’hui sur Bluesky ou Mastodon} other {# contacts retrouvés aujourd’hui sur Bluesky ou Mastodon}}",
+    "settingsHint": "Vous pourrez modifier ce choix à tout moment dans les Réglages.",
+    "accept": "{total, plural, one {Suivre # contact} other {Suivre # contacts}}",
+    "saving": "Enregistrement de votre choix",
+    "later": "Plus tard",
+    "loading": "Recherche de vos contacts…",
+    "loadError": "Vos contacts n’ont pas pu être chargés.",
+    "reload": "Recharger",
+    "error": {
+      "title": "Votre choix n’a pas pu être enregistré",
+      "body": "Rien n’a été modifié. Réessayez dans un instant ; si ça se reproduit, transmettez le code ci-dessous au support.",
+      "retry": "Réessayer",
+      "close": "Fermer"
+    },
+    "rowTitle": "Archive X",
+    "rowFuture": "+ tous ceux qui s’inscriront ensuite"
+  },
+  "v3App": {
+    "homePanel": {
+      "collapse": "Replier le feed",
+      "expand": "Déplier le feed"
+    },
+    "nav": {
+      "label": "Navigation de l’app",
+      "map": "Communautés",
+      "network": "Relations",
+      "feed": "Feeds",
+      "railFeed": "Feed",
+      "settings": "Réglages",
+      "search": "Recherche",
+      "donate": "Soutenir",
+      "survey": "Mon avis"
+    },
+    "map": {
+      "metaTitle": "GPS.social — Communautés",
+      "title": "Communautés"
+    },
+    "network": {
+      "metaTitle": "GPS.social — Relations"
+    },
+    "feed": {
+      "metaTitle": "GPS.social — Feeds",
+      "title": "Feeds"
+    },
+    "search": {
+      "metaTitle": "GPS.social — Recherche"
+    },
+    "feedConsent": {
+      "title": "Vos posts publics apparaissent maintenant dans les feeds",
+      "titleNew": "Vos posts dans les feeds",
+      "body": "Nouveau : comme pour tous les membres, vos posts publics Bluesky et Mastodon apparaissent désormais dans les feeds des autres membres (Mes abonnements et Global). Vous pouvez refuser ici, ou plus tard dans les Réglages.",
+      "bodyNew": "Vos posts publics Bluesky et Mastodon apparaissent dans les feeds des autres membres (Mes abonnements et Global). Vous pouvez refuser ici, ou plus tard dans les Réglages.",
+      "details": "Seuls vos posts publics sont concernés : ils sont indexés par le service de feeds de GPS.social. Ils n’apparaissent dans le feed de votre communauté que si vous êtes visible sur le graphe. Vous pouvez retirer vos posts à tout moment dans les Réglages.",
+      "identity": "Vos posts Bluesky et Mastodon s’affichent sous un seul nom et une seule photo, ceux de vos comptes liés. Vous les choisissez dans Réglages › Mon nom et ma photo, où vous pouvez aussi afficher chaque post sous le nom de son compte. Vos comptes liés restent reliés entre eux.",
+      "excluded": "Vos réponses et vos contenus marqués sensibles ne sont pas repris. Si votre compte Bluesky demande à ne pas être visible hors connexion, aucun de vos posts n’est repris. Sur Mastodon, une option de découverte (recherche de vos posts, suggestion de votre profil) déjà désactivée ne change rien ; si vous en désactivez une ensuite, vos posts sont retirés des feeds.",
+      "note": "Vous verrez vos feeds dans tous les cas.",
+      "toggle": "Partager mes posts publics",
+      "continue": "Continuer",
+      "saving": "Enregistrement en cours",
+      "retry": "Réessayer",
+      "close": "Fermer"
+    },
+    "connectionError": {
+      "metaTitle": "Connexion impossible"
+    },
+    "syncSheet": {
+      "label": "Récupération de vos contacts",
+      "running": {
+        "title": "Récupération de vos contacts en cours",
+        "compact": "Récupération de vos contacts en cours…"
+      },
+      "done": {
+        "title": "Vos contacts {network} sont récupérés",
+        "titleMany": "Vos contacts sont récupérés",
+        "contacts": "{network} : {contacts, plural, =0 {aucun contact trouvé} one {# contact récupéré} other {# contacts récupérés}}",
+        "matched": "{matched, plural, one {dont # déjà sur GPS.social} other {dont # déjà sur GPS.social}}",
+        "loading": "On compte ce qui a été trouvé…",
+        "toFollow": "Voir les personnes à suivre",
+        "close": "Fermer"
+      },
+      "changes": {
+        "title": "Du nouveau sur {network} depuis votre dernière visite",
+        "titleMany": "Du nouveau depuis votre dernière visite",
+        "line": "{network} : {changes}",
+        "followingsAdded": "{count, plural, one {# abonnement} other {# abonnements}}",
+        "followersAdded": "{count, plural, one {# abonné} other {# abonnés}}",
+        "followingsRemoved": "{count, plural, one {# abonnement} other {# abonnements}}",
+        "followersRemoved": "{count, plural, one {# abonné} other {# abonnés}}",
+        "added": "{items} en plus",
+        "removed": "{items} en moins",
+        "and": " et ",
+        "separator": ", ",
+        "toFollowers": "Voir qui vous suit",
+        "toFollowing": "Voir qui vous suivez"
+      },
+      "error": {
+        "titleAll": "La récupération de vos contacts n’a pas abouti",
+        "line": "La récupération de vos contacts {network} n’a pas abouti",
+        "ERR_JOB_FAILED": "La récupération s’est interrompue. Reconnectez le compte pour la relancer ; si ça se reproduit, écrivez au support avec le code ci-dessous.",
+        "ERR_AUTH_REAUTH_REQUIRED": "L’autorisation donnée à GPS.social a expiré ou a été retirée. Reconnectez le compte pour récupérer vos contacts : rien n’a été modifié.",
+        "reconnect": "Reconnecter {network}",
+        "archiveRetry": "Redéposer mon archive {network}"
+      },
+      "banner": {
+        "close": "Fermer",
+        "errorHint": "Touchez pour voir le code et reconnecter.",
+        "partial": "{count, plural, one {Un réseau n’a pas pu être récupéré} other {# réseaux n’ont pas pu être récupérés}}"
+      }
+    },
+    "identityNotice": {
+      "title": "Un seul nom pour vos comptes",
+      "body": "Vos comptes liés s’affichent maintenant sous un seul nom et une seule photo partout sur GPS.social : vos posts Bluesky et Mastodon, votre ligne dans la recherche et dans Relations, votre carte de profil.",
+      "details": "Vous pouvez choisir un autre nom ou une autre photo parmi vos comptes liés, ou afficher chaque post sous le nom de son compte. Vos comptes liés restent reliés : votre carte de profil les montre tous.",
+      "choose": "Choisir mon nom et ma photo",
+      "keep": "C’est bien comme ça"
+    },
+    "positionOverlay": {
+      "title": "Calcul de votre position en cours…",
+      "titleDone": "Votre position est calculée",
+      "matched": "Connexions trouvées : {count, number}",
+      "analysing": "Analyse des communautés…",
+      "mapping": "Cartographie du réseau"
+    },
+    "positionFound": {
+      "sheetLabel": "Votre position",
+      "goalReached": "Objectif rempli ! ✓",
+      "title": "Parfait ! nous avons localisé votre position et identifié votre espace social.",
+      "relations": "Vous avez <strong>{count, plural, one {# relation directe} other {# relations directes}}</strong>.",
+      "moreNetworks": "Plus vous ajouterez de réseaux, plus votre carte sera complète.",
+      "discover": "Découvrir ma position"
+    },
+    "header": {
+      "home": "GPS.social, accueil de l’app",
+      "search": "Rechercher",
+      "searchFocus": "Recherche : revenir au champ de saisie",
+      "beta": "Version bêta",
+      "updatedAt": "(MÀJ du {date})"
+    }
+  },
+  "v3Settings": {
+    "archivePage": {
+      "metaTitle": "GPS.social — Importer une archive",
+      "heading": {
+        "twitter": "Importer mon archive X",
+        "linkedin": "Importer mon archive LinkedIn",
+        "any": "Importer une archive"
+      },
+      "intro": {
+        "twitter": "Déposez l’archive de votre compte X : nous retrouvons sur Bluesky et Mastodon les personnes que vous suivez et qui vous suivent sur X.",
+        "linkedin": "Déposez l’archive de votre compte LinkedIn : nous retrouvons vos relations LinkedIn qui sont sur GPS.social.",
+        "any": "Déposez le fichier .zip de votre archive X ou LinkedIn. Nous reconnaissons le réseau d’après son contenu."
+      },
+      "how": {
+        "twitter": "Pour l’obtenir sur X : Paramètres et confidentialité › Votre compte › Télécharger une archive de vos données. X l’envoie en général sous 24 h.",
+        "linkedin": "Pour l’obtenir sur LinkedIn : Préférences › Confidentialité des données › Obtenir une copie de vos données › Relations. Le fichier arrive en quelques minutes."
+      },
+      "pick": {
+        "twitter": "Le fichier .zip de votre archive X",
+        "linkedin": "Le fichier .zip, ou Connections.csv"
+      },
+      "alreadyImported": "Votre archive X est déjà importée : une seule archive X par compte.",
+      "running": "L’import de votre archive {network} est en cours. Le bandeau en haut de l’écran vous dira quand il sera fini."
+    },
+    "archives": {
+      "title": "Mes archives",
+      "twitter": "Archive X",
+      "linkedin": "Archive LinkedIn",
+      "state": {
+        "none": "Retrouvez vos contacts {network} sur Bluesky et Mastodon",
+        "running": "Import en cours…",
+        "imported": "Importée ✓",
+        "importedAgain": "Importée ✓ · importer à nouveau",
+        "failed": "L’import n’a pas abouti : redéposez-la"
+      },
+      "open": "Importer mon archive {network}"
+    },
+    "metaTitle": "GPS.social — Réglages",
+    "title": "Réglages",
+    "back": "Retour aux réglages",
+    "backToSettings": "Retour aux réglages",
+    "desktopNav": "Sections des réglages",
+    "desktopNavNetworks": "Réseaux et archives",
+    "retry": "Réessayer",
+    "close": "Fermer",
+    "cancel": "Annuler",
+    "deleting": "Suppression du compte en cours",
+    "deleteConfirm": {
+      "title": "Supprimer le compte",
+      "message": "Êtes-vous sûr.e de vouloir supprimer votre compte OpenPortability ?",
+      "gdprNotice": "Conformément au RGPD (Règlement Général sur la Protection des Données), toutes vos données personnelles seront définitivement et intégralement supprimées de nos serveurs. Nous ne conservons aucune sauvegarde ni copie de vos données après suppression. Cette suppression est définitive et irréversible.",
+      "confirm": "Oui, supprimer mon compte",
+      "cancel": "Annuler"
+    },
+    "theme": {
+      "label": "Thème de l’affichage",
+      "dark": "Thème sombre",
+      "light": "Thème clair"
+    },
+    "networks": {
+      "title": "Mes réseaux",
+      "unlink": "Délier {network}",
+      "link": "Connecter {network}",
+      "unlinkShort": "Délier",
+      "linkShort": "Connecter",
+      "linkedNote": "Un compte lié est relié publiquement à vos autres comptes : votre carte de profil les montre tous, et vos contacts le retrouvent par la reconnexion. Pour garder un compte sous pseudonyme, ne le liez pas."
+    },
+    "unlink": {
+      "title": "Délier votre compte {network} ?",
+      "body": "Vous ne pourrez plus vous connecter avec ce compte. Vous pourrez le reconnecter à tout moment depuis les Réglages. Les abonnements déjà faits vers ce compte restent.",
+      "confirm": "Délier",
+      "pending": "Déliaison en cours",
+      "account": "Compte connecté : {handle}"
+    },
+    "data": {
+      "title": "Mes données",
+      "consent": "Consentement CNRS",
+      "support": "Accompagnement personnalisé",
+      "identityLink": "Changer mon nom et ma photo",
+      "graphVisibility": "Visibilité sur le graphe",
+      "graphVisibilityDescription": "Votre nom est affiché sur le graphe pour les autres comptes",
+      "newsletters": "Newsletters",
+      "automaticReconnect": "Reconnexion automatique",
+      "automaticReconnectDescription": "Suivre les comptes dès qu’ils deviennent disponibles",
+      "feedPosts": "Mes posts dans les feeds",
+      "feedPostsDescription": "Vos posts publics Bluesky et Mastodon apparaissent dans le feed des autres membres, sous un seul nom et une seule photo. Activé par défaut pour tous les membres.",
+      "history": "Mon historique",
+      "historyDescription": "Consentements, suivis, likes, comptes liés…"
+    },
+    "account": {
+      "title": "Mon compte",
+      "logout": "Me déconnecter",
+      "identity": "Mon nom et ma photo",
+      "language": "Langue",
+      "delete": "Supprimer mon compte"
+    },
+    "about": {
+      "title": "À propos"
+    },
+    "error": {
+      "offline": "La demande n’a pas pu partir. Vérifiez votre connexion puis réessayez : rien n’a été modifié."
+    },
+    "consentPage": {
+      "metaTitle": "GPS.social — Consentement CNRS",
+      "title": "Paramètres / Consentement",
+      "cardTitle": "Programme de recherche du CNRS",
+      "cardBody": "En activant ce paramètre, vous partagez votre graphe de connexions avec le CNRS à des fins de recherche. Les données sont traitées de manière agrégée. Aucune donnée personnelle ne sera rendue publique.",
+      "guarantees": {
+        "anonymised": "Données anonymisées uniquement",
+        "noMessages": "Aucun contenu de messages",
+        "structureOnly": "Uniquement la structure du réseau"
+      },
+      "cnrsLab": "Laboratoire CNRS info",
+      "why": "ⓘ Pourquoi c’est important ?"
+    },
+    "supportPage": {
+      "metaTitle": "GPS.social — Accompagnement personnalisé",
+      "title": "Accompagnement personnalisé",
+      "blueskyDm": {
+        "title": "Messages Privés Bluesky",
+        "intro": "Pour une expérience optimale, nous vous accompagnons sur les étapes clés de votre reconnexion.",
+        "body": "Recevez des recommandations personnalisées via DM sur Bluesky.",
+        "step1": "Accepter les DMs sur Bluesky",
+        "step2": "Suivre le compte Openportability",
+        "connectRequired": "Connectez un compte Bluesky dans « Mes réseaux » pour activer cette option."
+      },
+      "mastodonDm": {
+        "title": "Messages Privés Mastodon",
+        "body": "Recevez des recommandations personnalisées via DM sur Mastodon.",
+        "step1": "Accepter les DMs sur Mastodon",
+        "step2": "Suivre le compte Openportability",
+        "connectRequired": "Connectez un compte Mastodon dans « Mes réseaux » pour activer cette option."
+      },
+      "why": "ⓘ Pourquoi c’est important ?"
+    },
+    "newslettersPage": {
+      "metaTitle": "GPS.social — Newsletters",
+      "title": "Newsletters",
+      "gpsSocial": {
+        "title": "Newsletter GPS Social",
+        "body": "Soyez informé·e des dernières mises à jour de la plateforme OpenPortability."
+      },
+      "oepNewsletter": {
+        "title": "Newsletter On Est Prêts",
+        "body": "Être informé.e des initiatives de On est prêt"
+      },
+      "emailCard": {
+        "title": "Votre email pour la {newsletter}",
+        "hint": "Il sert uniquement à vous envoyer la newsletter. Vous pourrez vous désabonner à tout moment ici.",
+        "submit": "M’abonner",
+        "subscribing": "Abonnement en cours",
+        "back": "Retour aux newsletters",
+        "fieldLabel": "Entrez votre adresse email (obligatoire)",
+        "placeholder": "Votre adresse email",
+        "invalidEmail": "Email invalide"
+      }
+    },
+    "identityPage": {
+      "metaTitle": "Mon nom et ma photo",
+      "title": "Mon nom et ma photo",
+      "communityHidden": "Votre communauté n’est pas affichée sur votre carte de profil.",
+      "communityHiddenWhere": "Pour l’afficher : Réglages › Visibilité sur le graphe.",
+      "communityHiddenRelations": "Les personnes que vous suivez et qui vous suivent la voient quand même.",
+      "previewCaption": "Comme les autres membres vous voient",
+      "intro": "Vous apparaissez sous ce nom et cette photo partout sur GPS.social : feeds, recherche, Relations, carte. Ils viennent de vos comptes liés ; un nom ne peut pas être inventé.",
+      "nameTitle": "Nom affiché",
+      "nameHint": "Sans nom sur un réseau, c’est l’identifiant du compte qui est proposé.",
+      "photoTitle": "Photo",
+      "photoNone": "Aucun de vos comptes Bluesky ou Mastodon liés n’a de photo.",
+      "accountsTitle": "Mes comptes",
+      "separate": "Afficher chaque post sous le nom de son compte",
+      "separateDescription": "Vos posts gardent le nom et la photo du compte qui les a publiés. Vos comptes liés restent reliés : votre carte de profil les montre tous.",
+      "linkedNote": "Un compte lié est relié publiquement à vos autres comptes. Pour garder un compte sous pseudonyme, ne le liez pas.",
+      "unavailable": "Votre nom et votre photo ne peuvent pas être chargés pour l’instant. Réessayez plus tard.",
+      "saving": "Enregistrement…",
+      "saved": "Enregistré",
+      "networkNames": {
+        "twitter": "X",
+        "bluesky": "Bluesky",
+        "mastodon": "Mastodon"
+      }
+    },
+    "legalPage": {
+      "metaTitle": "Mentions légales",
+      "title": "Mentions légales",
+      "publisherTitle": "Éditeur",
+      "publisher": "GPS.social est édité par le Centre national de la recherche scientifique (CNRS), dans le cadre du projet de recherche OpenPortability de l’Institut des systèmes complexes de Paris Île-de-France (ISC-PIF, CNRS).",
+      "publisherAddress": "CNRS — 3, rue Michel-Ange, 75794 Paris Cedex 16, France.",
+      "directorTitle": "Directeur de la publication",
+      "director": "David Chavalarias.",
+      "hostTitle": "Hébergement",
+      "host": "Le service est hébergé par l’ISC-PIF (CNRS), 113, rue Nationale, 75013 Paris, France.",
+      "teamTitle": "Équipe",
+      "team": "Conception, architecture et développement : <link>Fanny Fougeard</link>.",
+      "design": "Design : {name}.",
+      "designWithLink": "Design : <link>{name}</link>.",
+      "contactTitle": "Nous écrire",
+      "contact": "Écrivez-nous <link>ici</link>.",
+      "dataTitle": "Données personnelles",
+      "data": "Le traitement de vos données est décrit dans la <link>politique de confidentialité</link>.",
+      "sourceTitle": "Code source",
+      "source": "Le code de GPS.social est public : <link>voir le dépôt sur GitLab</link>.",
+      "creditsTitle": "Crédits",
+      "credits": "Ce service utilise les données GeoLite2 créées par MaxMind, disponibles sur <link>www.maxmind.com</link>."
+    },
+    "reconnectOff": {
+      "title": "Désactiver la reconnexion automatique ?",
+      "body": "{remaining, plural, one {Le suivi en cours s’arrête : # compte reste à suivre.} other {Le suivi en cours s’arrête : # comptes restent à suivre.}} Les abonnements déjà faits restent.",
+      "bodyPreparing": "Le suivi en cours s’arrête avant d’avoir commencé. Les abonnements déjà faits restent.",
+      "confirm": "Arrêter le suivi",
+      "cancel": "Garder activée"
+    },
+    "dataExport": {
+      "row": "Demander mes données",
+      "rowDescription": "Recevoir par email une copie de vos données",
+      "title": "Demander une copie de vos données ?",
+      "body": "Nous vous envoyons par email un fichier contenant les données que GPS.social détient sur vous : votre compte, vos consentements, vos relations importées, vos suivis et, si vous les partagez, vos posts dans les feeds.",
+      "details": "La demande est traitée par l’équipe, sous un mois. Vos jetons de connexion ne sont jamais transmis.",
+      "emailRequired": "Indiquez l’email auquel envoyer le fichier.",
+      "send": "Envoyer ma demande",
+      "sentTitle": "Demande envoyée",
+      "sentBody": "Vous recevrez votre fichier à {email}, sous un mois."
+    },
+    "feedOff": {
+      "title": "Retirer vos posts des feeds ?",
+      "body": "Vos posts seront retirés des feeds des autres membres. Si vous réactivez, ceux des dernières 48 heures qui sont encore publiés y reviendront. Vous continuerez à voir vos feeds.",
+      "confirm": "Retirer mes posts",
+      "cancel": "Annuler"
+    },
+    "dev": {
+      "title": "Outils de dev",
+      "cacheReset": "Vider le cache de la carte",
+      "cacheResetting": "Vidage en cours…",
+      "cacheResetHint": "Après un rechargement du graphe en base. Rechargez ensuite la page.",
+      "cacheResetDone": "{count, plural, =0 {Rien à vider.} one {# clé effacée. Rechargez la page.} other {# clés effacées. Rechargez la page.}}"
+    },
+    "historyPage": {
+      "metaTitle": "Mon historique",
+      "title": "Mon historique",
+      "intro": "Ce que vous avez fait sur GPS.social, et ce que l’app a fait en votre nom, du plus récent au plus ancien.",
+      "filters": {
+        "label": "Filtrer l’historique",
+        "all": "Tout",
+        "consents": "Consentements",
+        "follows": "Suivis",
+        "posts": "Posts",
+        "accounts": "Comptes",
+        "reports": "Signalements"
+      },
+      "since": {
+        "journal": "Likes, partages, comptes liés et déliés, nom et photo : gardés depuis le {date}.",
+        "automaticReconnect": "Reconnexion automatique : gardée depuis le {date}.",
+        "signIns": "Connexions : gardées un an, depuis le {date}."
+      },
+      "today": "Aujourd’hui",
+      "yesterday": "Hier",
+      "empty": "Rien ici pour l’instant.",
+      "loading": "Chargement de votre historique…",
+      "retry": "Réessayer",
+      "byApp": "Fait pour vous par l’app",
+      "device": "Depuis {device}",
+      "networks": {
+        "bluesky": "Bluesky",
+        "mastodon": "Mastodon",
+        "twitter": "X",
+        "youtube": "YouTube",
+        "linkedin": "LinkedIn",
+        "fediverse": "Fediverse"
+      },
+      "consent": {
+        "title": "{name} : {value, select, on {activé} other {désactivé}}",
+        "names": {
+          "email_newsletter": "Newsletter GPS Social",
+          "oep_newsletter": "Newsletter On Est Prêts",
+          "research_participation": "Consentement CNRS",
+          "personalized_support": "Accompagnement personnalisé",
+          "bluesky_dm": "Messages privés sur Bluesky",
+          "mastodon_dm": "Messages privés sur Mastodon",
+          "feed": "Mes posts dans les feeds",
+          "automatic_reconnect": "Reconnexion automatique"
+        }
+      },
+      "graphVisibility": "Visibilité sur le graphe : {visible, select, yes {nom affiché} other {nom masqué}}",
+      "followJob": {
+        "you": "Vous avez suivi des comptes",
+        "automatic_reconnect": "La reconnexion automatique a suivi des comptes",
+        "prospective": "Des contacts arrivés plus tard ont été suivis",
+        "followed": "{count, plural, one {# compte suivi} other {# comptes suivis}} sur {network}",
+        "failed": "{count, plural, one {# n’a pas pu l’être} other {# n’ont pas pu l’être}}",
+        "pending": "{count, plural, one {# en attente} other {# en attente}}",
+        "running": "En cours",
+        "stopped": "Arrêté",
+        "none": "Aucun compte suivi"
+      },
+      "legacy": {
+        "title": "{count, plural, one {# compte suivi} other {# comptes suivis}} sur {network}"
+      },
+      "group": {
+        "show": "Voir les comptes",
+        "hide": "Masquer les comptes",
+        "more": "Voir plus",
+        "label": "Comptes de ce suivi",
+        "empty": "Aucun compte à montrer."
+      },
+      "accountState": {
+        "followed": "suivi",
+        "failed": "pas pu être suivi",
+        "pending": "en attente",
+        "skipped": "déjà suivi ou ignoré"
+      },
+      "unfollow": {
+        "title": "Vous ne suivez plus {account}",
+        "line": "{handle} sur {network}",
+        "state": {
+          "done": "retiré",
+          "failed": "pas pu être retiré",
+          "pending": "en cours"
+        }
+      },
+      "feedAction": {
+        "like": "Vous avez liké un post",
+        "unlike": "Vous avez retiré votre like",
+        "repost": "Vous avez partagé un post",
+        "unrepost": "Vous avez retiré votre partage",
+        "author": "De {author} sur {network}",
+        "authorUnknown": "Sur {network}",
+        "open": "Voir le post"
+      },
+      "published": {
+        "title": "Vous avez publié un post",
+        "images": "{count, plural, one {Avec # image} other {Avec # images}}",
+        "open": "Voir sur {network}"
+      },
+      "account": {
+        "link": "Compte {network} lié",
+        "unlink": "Compte {network} délié"
+      },
+      "identity": {
+        "name": "Votre nom : celui de votre compte {network}",
+        "photo": "Votre photo : celle de votre compte {network}",
+        "nameUnknown": "Vous avez changé de nom",
+        "photoUnknown": "Vous avez changé de photo",
+        "separate": "Afficher chaque post sous le nom de son compte : {value, select, on {activé} other {désactivé}}"
+      },
+      "report": {
+        "title": "Vous avez signalé un post",
+        "author": "De {author}",
+        "reason": "Motif : {reason}",
+        "received": "Reçu",
+        "handled": "Traité"
+      },
+      "import": {
+        "title": "{network, select, linkedin {Archive LinkedIn} other {Archive X}}{status, select, done { importée} failed { pas importée} other { en cours d’import}}",
+        "counts": "{following, plural, one {# abonnement} other {# abonnements}} · {followers, plural, one {# abonné} other {# abonnés}}"
+      },
+      "newTab": "(s’ouvre dans un nouvel onglet)",
+      "signIn": {
+        "title": "Connexion à GPS.social",
+        "with": "Avec {network}"
+      },
+      "networkSync": {
+        "title": "Récupération de votre réseau {network}",
+        "status": {
+          "done": "Terminée",
+          "running": "En cours",
+          "reauth": "À reconnecter",
+          "failed": "Pas aboutie"
+        }
+      }
+    }
+  },
+  "v3About": {
+    "rail": "À propos",
+    "title": "À propos",
+    "close": "Fermer",
+    "hosting": "GPS.social est ouvert à toutes et tous. C’est un service du projet de recherche OpenPortability de l’ISC-PIF (CNRS), qui l’héberge.",
+    "hostShort": "ISC-PIF · CNRS",
+    "footer": "© {year} OpenPortability · version bêta",
+    "cnrsLogo": "CNRS",
+    "newTab": "(s’ouvre dans un nouvel onglet)",
+    "links": {
+      "privacy": "Politique de confidentialité",
+      "legal": "Mentions légales",
+      "source": "Code source (GitLab)",
+      "contact": "Contacter l’équipe"
+    }
+  },
+  "v3Donate": {
+    "metaTitle": "Soutenir GPS.social",
+    "title": "Soutenir GPS.social",
+    "close": "Fermer la page Soutenir",
+    "intro": "GPS.social est gratuit, sans publicité, et ne vend aucune donnée. Il est conçu et hébergé par le projet de recherche OpenPortability de l’ISC-PIF (CNRS). Vos dons nous aident à le garder ouvert à toutes et tous.",
+    "whyTitle": "Pourquoi donner ?",
+    "why": "Nous voulons que chacun puisse quitter un réseau sans perdre ses liens, et retrouver ses communautés ailleurs. Un don nous donne du temps et des moyens pour y travailler, sans dépendre de la publicité.",
+    "whoTitle": "À qui va votre don ?",
+    "who": "Votre don passe par la Fondation CNRS, reconnue d’utilité publique, qui l’affecte à l’ISC-PIF, l’institut qui développe et héberge GPS.social.",
+    "forTitle": "Ce qu’il finance",
+    "for1": "les serveurs et l’hébergement de l’app",
+    "for2": "le calcul de la carte des communautés",
+    "for3": "les nouvelles fonctions et l’entretien de l’app",
+    "tax": "En France, votre don ouvre droit à une réduction d’impôt (66 % de son montant pour l’impôt sur le revenu, d’après la Fondation CNRS).",
+    "cta": "Faire un don",
+    "ctaHint": "Sur le site de la Fondation CNRS",
+    "badgeTitle": "Le badge « Soutien »",
+    "badge": "Après votre don, si vous le souhaitez, un badge « Soutien » peut s’afficher sur votre carte de profil. Il n’est jamais posé sans votre accord : <link>écrivez-nous</link> pour le demander.",
+    "settingsRow": "Soutenir GPS.social",
+    "sheet": {
+      "title": "Faire un don",
+      "intro": "Le don se fait sur le site de la Fondation CNRS. Pour qu’il nous parvienne, dans son formulaire :",
+      "step1": "à « Je donne pour », choisissez <strong>Autre</strong> ;",
+      "step2": "dans le champ « Précisez » qui apparaît, écrivez <strong>{purpose}</strong>.",
+      "warning": "Sans cette mention, votre don va à la Fondation CNRS sans être affecté à GPS.social.",
+      "go": "Aller sur la Fondation CNRS",
+      "cancel": "Annuler",
+      "close": "Fermer"
+    }
+  },
+  "v3Survey": {
+    "metaTitle": "Donner mon avis",
+    "title": "Votre avis sur la beta",
+    "close": "Fermer la page de l’avis",
+    "intro": "Vos réponses servent à améliorer gps.social. Elles sont anonymes et ne sont jamais reliées à votre compte, sauf si vous laissez votre e-mail à la fin.",
+    "progress": "Étape {step} sur {total}",
+    "progressLabel": "Avancement de l’avis",
+    "multiHint": "Plusieurs choix possibles",
+    "maxHint": "{max} choix au plus",
+    "requiredHint": "Obligatoire",
+    "requiredMissing": {
+      "reason": "Dites-nous pourquoi vous êtes venu·e pour continuer.",
+      "success": "Dites-nous si vous avez réussi pour continuer."
+    },
+    "textCounter": "{count}/{max}",
+    "otherLabel": "Précisez",
+    "next": "Suivant",
+    "send": "Envoyer",
+    "sending": "Envoi en cours",
+    "settingsRow": "Donner mon avis",
+    "settingsRowHint": "Quelques minutes, anonyme",
+    "banner": "Vous testez la beta : donnez-nous votre avis",
+    "bannerClose": "Fermer le bandeau",
+    "thanksTitle": "Merci beaucoup !",
+    "thanksBody": "Vos réponses nous aident à améliorer gps.social.",
+    "thanksDone": "Terminer",
+    "scaleEmpty": "Pas de réponse",
+    "scaleUnanswered": "Non répondu",
+    "scaleValue": "{value} sur {max}",
+    "scaleValueEnd": "{value} sur {max}, {label}",
+    "scaleClear": "Effacer",
+    "scaleClearLabel": "Effacer la réponse : {label}",
+    "emailPlaceholder": "vous@exemple.fr",
+    "emailHint": "Facultatif. Il ne sert qu’à vous proposer cet entretien.",
+    "emailError": "Cette adresse e-mail n’est pas valide. Corrigez-la ou videz le champ.",
+    "steps": {
+      "context": "Contexte",
+      "experience": "Votre expérience",
+      "trust": "Confiance",
+      "future": "Pour la suite"
+    },
+    "groups": {
+      "rating": "Comment évaluez-vous votre expérience ?"
+    },
+    "questions": {
+      "reason": "Pourquoi êtes-vous venu·e sur gps.social aujourd’hui ?",
+      "networks": "Quels réseaux sociaux utilisez-vous actuellement ?",
+      "success": "Avez-vous réussi à accomplir ce que vous souhaitiez faire ?",
+      "blockers": "Qu’est-ce qui vous a bloqué·e ?",
+      "scale_interface": "L’interface",
+      "scale_content": "Les contenus à l’écran (feed, relations)",
+      "scale_navigation": "La navigation",
+      "scale_reliability": "Les informations affichées",
+      "friction": "Y a-t-il eu un moment où vous avez hésité, été perdu·e ou frustré·e ? Lequel ?",
+      "trust": "Vous êtes-vous senti·e en confiance pour connecter vos comptes ?",
+      "reassure": "Qu’est-ce qui vous aurait rassuré·e ?",
+      "nps": "Recommanderiez-vous gps.social à un proche ?",
+      "nps_why": "Pourquoi cette note ?",
+      "future_use": "Quel usage pensez-vous faire de l’app à l’avenir ?",
+      "wanted": "Quels autres réseaux voudriez-vous voir dans l’app ?",
+      "one_thing": "Si vous pouviez changer une seule chose dans gps.social, ce serait quoi ?",
+      "other_feedback": "Une dernière chose à ajouter ?",
+      "interview_email": "Souhaitez-vous en discuter avec nous lors d’un entretien de 20 minutes ? Laissez votre e-mail"
+    },
+    "options": {
+      "reason": {
+        "migrate": "Migrer mon compte / retrouver mes contacts d’un réseau à un autre",
+        "follows": "Retrouver mes abonnements sur Bluesky / Mastodon…",
+        "discover": "Découvrir le projet ou comprendre comment il fonctionne",
+        "map": "Explorer la cartographie du web social",
+        "research": "Dans un cadre de recherche / professionnel",
+        "news": "Découvrir les nouveautés de cette nouvelle version",
+        "other": "Autre"
+      },
+      "networks": {
+        "x": "X / Twitter",
+        "bluesky": "Bluesky",
+        "mastodon": "Mastodon / Fediverse",
+        "linkedin": "LinkedIn",
+        "meta": "Meta (Instagram, Facebook, Threads)",
+        "youtube": "YouTube",
+        "other": "Autre"
+      },
+      "success": {
+        "yes": "Oui, complètement",
+        "partly": "En partie",
+        "no": "Non",
+        "unfinished": "Je n’ai pas fini"
+      },
+      "blockers": {
+        "unclear": "Je n’ai pas compris ce qu’il fallait faire",
+        "failed": "Une étape a échoué (erreur technique, connexion…)",
+        "choice": "Je ne savais pas quel bouton / option choisir",
+        "long": "Le processus était trop long",
+        "consent": "J’ai hésité à donner mes autorisations / mes données",
+        "results": "Les résultats ne correspondaient pas à mes attentes",
+        "other": "Autre"
+      },
+      "wanted": {
+        "instagram": "Instagram",
+        "facebook": "Facebook",
+        "threads": "Threads",
+        "tiktok": "TikTok",
+        "other": "Autre"
+      }
+    },
+    "scales": {
+      "scale_interface": {
+        "min": "Trop complexe",
+        "max": "Très lisible"
+      },
+      "scale_content": {
+        "min": "Très confus",
+        "max": "Très clairs"
+      },
+      "scale_navigation": {
+        "min": "Lente et difficile",
+        "max": "Rapide et facile"
+      },
+      "scale_reliability": {
+        "min": "Peu fiables, peu pertinentes",
+        "max": "Très fiables et pertinentes"
+      },
+      "trust": {
+        "min": "Pas du tout",
+        "max": "Tout à fait"
+      },
+      "nps": {
+        "min": "Pas du tout probable",
+        "max": "Tout à fait probable"
+      }
+    }
+  },
+  "v3Support": {
+    "title": "Contacter le support",
+    "titleTeam": "Contacter l’équipe",
+    "intro": "Décrivez ce qui s’est passé : l’équipe vous répondra par email.",
+    "introAbout": "Une question sur la carte, une idée, quelque chose qui cloche ? Écrivez-nous : l’équipe vous répondra par email.",
+    "introContact": "Une question, une remarque, une demande ? Écrivez-nous : l’équipe vous répondra par email.",
+    "codeJoined": "Ce code sera joint à votre message.",
+    "emailLabel": "Votre email",
+    "emailPlaceholder": "vous@exemple.fr",
+    "emailRequired": "Indiquez l’email auquel vous répondre.",
+    "emailInvalid": "Cet email ne semble pas valide.",
+    "messageLabel": "Votre message",
+    "messagePlaceholder": "Ce que vous essayiez de faire, et ce qui s’est passé",
+    "messagePlaceholderAbout": "Votre question, votre idée, ce que vous avez remarqué",
+    "messagePlaceholderContact": "Votre message",
+    "messageRequired": "Écrivez votre message.",
+    "send": "Envoyer",
+    "sending": "Envoi en cours",
+    "cancel": "Annuler",
+    "sentTitle": "Message envoyé",
+    "sentBody": "L’équipe vous répondra à {email}.",
+    "close": "Fermer",
+    "retry": "Réessayer",
+    "edit": "Modifier mon message",
+    "offline": "Le message n’a pas pu partir. Vérifiez votre connexion puis réessayez.",
+    "contact": "Contacter le support"
+  },
+  "v3Relations": {
+    "archiveBanner": {
+      "text": {
+        "twitter": "Importez votre archive X pour retrouver ici vos contacts X sur Bluesky et Mastodon.",
+        "linkedin": "Importez votre archive LinkedIn pour retrouver ici vos relations LinkedIn.",
+        "both": "Importez vos archives X et LinkedIn pour retrouver ici vos contacts de ces réseaux."
+      },
+      "action": {
+        "twitter": "Importer mon archive X",
+        "linkedin": "Importer mon archive LinkedIn",
+        "both": "Importer une archive"
+      },
+      "close": "Masquer"
+    },
+    "title": "Mes relations",
+    "titleCounts": "({reconnected}/{reconnectable})",
+    "titleCountsLabel": ", {reconnected, plural, one {# contact reconnecté} other {# contacts reconnectés}} sur {reconnectable, number} possibles",
+    "header": {
+      "label": "Chiffres de GPS.social",
+      "accounts": "de <b>comptes</b> gérés",
+      "newRelations": "+ {count}",
+      "newRelationsLabel": "<b>nouvelles relations</b> en 24h",
+      "reconnectOn": "Reconnexion automatique activée. Gérer dans Mes données, dans les réglages",
+      "reconnectOff": "Reconnexion automatique désactivée. L’activer dans Mes données, dans les réglages",
+      "tooltipTitle": "Reconnexion automatique",
+      "tooltipOn": "Activée : nous suivons pour vous vos contacts retrouvés.",
+      "tooltipOnAction": "Gérer dans Mes données →",
+      "tooltipOff": "Désactivée : vous choisissez qui suivre dans À suivre.",
+      "tooltipOffAction": "L’activer dans Mes données →"
+    },
+    "jobRunning": "Suivi en cours",
+    "tabs": {
+      "label": "Listes de relations",
+      "to_follow": "À suivre",
+      "mutual": "Lien mutuel",
+      "following": "Suivi",
+      "followers": "Vous suit",
+      "newContacts": "nouveaux contacts"
+    },
+    "relation": {
+      "follows_you": "vous suit",
+      "following": "suivi",
+      "mutual": "lien mutuel"
+    },
+    "viaGps": "via GPS.social",
+    "networks": {
+      "twitter": "X",
+      "bluesky": "Bluesky",
+      "mastodon": "Mastodon",
+      "youtube": "YouTube",
+      "linkedin": "LinkedIn"
+    },
+    "row": {
+      "follow": "Suivre {name}",
+      "retry": "Réessayer",
+      "retryLabel": "Réessayer de suivre {name}",
+      "failed": "Pas pu être suivi",
+      "unavailable": "Compte introuvable",
+      "unreachable": "Injoignable depuis <host>{instance}</host>",
+      "instanceDown": "L’instance ne répond pas",
+      "instanceDownAfterHost": "ne répond pas",
+      "yourInstance": "votre instance",
+      "pending": "Suivi de {name} en cours",
+      "open": "Voir le profil de {name}",
+      "networks": "Sur {networks}",
+      "unnamed": "Contact sans nom"
+    },
+    "sections": {
+      "newSinceVisit": "Nouveaux depuis votre dernière visite ({count})",
+      "alreadyListed": "Déjà dans votre liste",
+      "recentFollows": "Suivis ces 7 derniers jours ({count})",
+      "allFollows": "Tous vos suivis",
+      "showMore": "{count, plural, one {Voir l’autre} other {Voir les # autres}}"
+    },
+    "unreachable": {
+      "explain": "Pourquoi {name} est injoignable ?",
+      "title": "Injoignable depuis {instance}",
+      "body": "Le compte « {name} » existe bien sur {targetInstance}, mais {instance} n’arrive pas à le joindre.",
+      "why": "Chaque instance Mastodon choisit avec quelles autres elle communique : l’une des deux bloque sans doute l’autre. GPS.social n’y peut rien.",
+      "later": "Vous pourrez réessayer de suivre ce compte dans 30 jours, ou tout de suite si vous changez d’instance.",
+      "theirInstance": "son instance",
+      "ok": "Compris",
+      "close": "Fermer"
+    },
+    "instanceDown": {
+      "explain": "Pourquoi l’instance de {name} ne répond pas ?",
+      "title": "L’instance ne répond pas",
+      "body": "Le compte « {name} » est sur {targetInstance}, mais cette instance ne répond plus : elle a peut-être fermé ou changé d’adresse.",
+      "why": "Ce n’est pas une erreur de GPS.social : chaque instance Mastodon est gérée par sa propre équipe, nous n’y avons pas accès.",
+      "later": "Dès qu’elle répondra à nouveau, vous pourrez suivre ce compte."
+    },
+    "connect": {
+      "title": "Connectez-vous sur <big>{network}</big> pour ajouter {count, plural, one {# contact} other {# contacts}}",
+      "more": "et {count, plural, one {# autre contact} other {# autres contacts}}",
+      "previewLabel": "Aperçu des contacts à ajouter sur {network}"
+    },
+    "reauth": {
+      "text": "{network} n’est plus connecté : vos relations {network} ne se mettent plus à jour.",
+      "action": "Reconnecter {network}"
+    },
+    "jobBanner": {
+      "running": "Suivi en cours · {done} / {total}",
+      "runningEta": "Suivi en cours · {done} / {total} · ≈ {minutes} min",
+      "resolving": "Préparation du suivi…",
+      "paused": "Suivi en pause · reprise à {time}",
+      "open": "Voir le suivi"
+    },
+    "selection": {
+      "manual": "Sélectionner manuellement",
+      "all": "Tout sélectionner",
+      "cancel": "Annuler la sélection",
+      "follow": "Suivre ({count})"
+    },
+    "followersCommunities": {
+      "title": "Communautés de vos followers",
+      "chip": "{label} {percent}",
+      "more": "Voir plus",
+      "less": "Voir moins",
+      "filtered": "Seuls vos followers de {label} sont affichés.",
+      "clear": "Toutes",
+      "clearLabel": "Enlever le filtre {label}, afficher tous vos followers"
+    },
+    "empty": {
+      "followersCommunity": {
+        "title": "Aucun de vos followers de {label} à afficher",
+        "body": "Le pourcentage compte tous vos followers de cette communauté ; la liste ne montre que ceux que GPS.social sait nommer.",
+        "clear": "Voir tous vos followers"
+      },
+      "followers": {
+        "title": "Personne ne vous suit encore ici",
+        "body": "YouTube et LinkedIn n’ont pas d’abonnés ; une connexion récente peut prendre quelques minutes."
+      },
+      "following": {
+        "title": "Vous ne suivez encore personne ici",
+        "body": "Vos abonnements apparaissent ici une fois un réseau récupéré, et chaque compte suivi depuis GPS.social."
+      },
+      "mutual": {
+        "title": "Aucun lien mutuel pour l’instant",
+        "body": "Un lien mutuel apparaît quand vous vous suivez l’un l’autre."
+      }
+    },
+    "loading": "Chargement des relations…",
+    "loadingMore": "Chargement de la suite…",
+    "job": {
+      "sheetLabel": "Suivi des contacts",
+      "running": {
+        "title": "Suivi en cours…",
+        "body": "{done} / {total} abonnements. Vous pouvez fermer : le suivi continue.",
+        "resolving": "Préparation de la liste. Vous pouvez fermer : le suivi continue.",
+        "progress": "Avancement du suivi",
+        "eta": "Encore environ {minutes, plural, one {# minute} other {# minutes}} : chaque instance Mastodon limite le rythme des abonnements.",
+        "dailyLimit": "Mastodon limite à {limit} abonnements par jour : le reste partira automatiquement le lendemain."
+      },
+      "done": {
+        "title": "C’est fait !",
+        "count": "{count, plural, one {# abonnement} other {# abonnements}}",
+        "byNetwork": "{count} sur {network}",
+        "hint": "Retrouvez-les dans l’onglet Suivi.",
+        "nothingTitle": "Rien de nouveau à suivre",
+        "nothingBody": "Aucun nouveau compte à suivre pour l’instant."
+      },
+      "partial": {
+        "title": "Presque !",
+        "body": "{followed, plural, one {# abonnement} other {# abonnements}} · {failed, plural, one {# n’a pas pu l’être} other {# n’ont pas pu l’être}}.",
+        "unavailable": "{count, plural, one {# compte est introuvable} other {# comptes sont introuvables}}.",
+        "unreachable": "{count, plural, one {# compte est injoignable} other {# comptes sont injoignables}} depuis {instance}.",
+        "instanceDown": "{count, plural, one {# compte est sur une instance qui ne répond pas} other {# comptes sont sur des instances qui ne répondent pas}}.",
+        "retry": "Réessayer"
+      },
+      "paused": {
+        "title": "En pause",
+        "body": "Limite de suivis atteinte. Reprise automatique à {time} : rien à faire.",
+        "bodyNoTime": "Limite de suivis atteinte. Le suivi reprendra tout seul : rien à faire."
+      },
+      "failed": {
+        "title": "Le suivi n’a pas abouti",
+        "body": "Aucun compte n’a pu être suivi. Réessayez ; si ça se reproduit, écrivez au support avec le code ci-dessous.",
+        "outsideTitle": "Aucun compte n’a pu être suivi",
+        "outsideBody": "Ce n’est pas une erreur de GPS.social : ces comptes ne peuvent pas être suivis pour l’instant, à cause de leur instance ou de la vôtre."
+      },
+      "needsReauth": {
+        "title": "Reconnectez {network}",
+        "body": "{pending, plural, =0 {Votre connexion {network} a expiré.} one {Votre connexion {network} a expiré : # abonnement reste à faire.} other {Votre connexion {network} a expiré : # abonnements restent à faire.}}",
+        "action": "Reconnecter {network}"
+      },
+      "launchError": "Le suivi n’a pas pu démarrer",
+      "continue": "Continuer",
+      "close": "Fermer",
+      "retry": "Réessayer",
+      "back": "Fermer",
+      "cancelled": {
+        "title": "Suivi arrêté",
+        "body": "{followed, plural, =0 {Aucun abonnement fait.} one {# abonnement fait.} other {# abonnements faits.}} La reconnexion automatique est désactivée : le reste n’est pas suivi. Quelques abonnements déjà en route peuvent encore partir."
+      }
+    },
+    "profile": {
+      "label": "Profil de {name}",
+      "follow": "Suivre",
+      "close": "Fermer",
+      "common": "Communs",
+      "commonOpen": "{count, plural, one {relation en commun} other {relations en commun}}",
+      "commonOpenLabel": "{count, plural, one {Voir la relation en commun avec {name}} other {Voir les # relations en commun avec {name}}}",
+      "commonList": {
+        "title": "{count, plural, one {# relation en commun avec {name}} other {# relations en commun avec {name}}}",
+        "loading": "Chargement des relations en commun…",
+        "retry": "Réessayer",
+        "back": "Retour",
+        "backToList": "Relations en commun",
+        "others": "{count, plural, one {et # autre, qui n’apparaît pas ici} other {et # autres, qui n’apparaissent pas ici}}",
+        "onlyOthers": "{count, plural, one {Cette relation en commun n’apparaît pas ici} other {Ces # relations en commun n’apparaissent pas ici}}",
+        "othersWhy": "Seuls les comptes visibles sur GPS.social sont nommés.",
+        "empty": "Plus aucune relation en commun."
+      },
+      "lastPost": "Dernier post :",
+      "openPost": "Ouvrir le dernier post de {name} (nouvel onglet)",
+      "likes": "{count, plural, one {# like} other {# likes}}",
+      "reposts": "{count, plural, one {# partage} other {# partages}}",
+      "linkedinProfile": "Page LinkedIn de {title} (nouvel onglet)",
+      "youtubeChannel": "Chaîne YouTube « {title} » (nouvel onglet)",
+      "accountProfile": "Profil {network} de {title} (nouvel onglet)",
+      "openCommunity": "Ouvrir la fiche de la communauté {name}",
+      "openSubCommunity": "Ouvrir la fiche de la sous-communauté {name}",
+      "appDeveloper": "Développeuse de l’application",
+      "channelAbout": "À propos de la chaîne YouTube",
+      "channelAboutMore": "Lire la suite",
+      "channelAboutLess": "Réduire",
+      "seeOnMap": "Voir sur la carte",
+      "seeOnMapLabel": "Voir {name} sur la carte des communautés",
+      "panelBack": {
+        "personal": "Mes abonnements",
+        "global": "Global",
+        "community": "Le feed de {name}",
+        "fiche": "La fiche",
+        "list": "La liste",
+        "relations": "Mes relations",
+        "search": "La recherche"
+      },
+      "supporter": "Soutien",
+      "supporterLabel": "A soutenu GPS.social par un don"
+    },
+    "unfollow": {
+      "action": "Ne plus suivre",
+      "pending": "Retrait en cours…",
+      "confirm": {
+        "title": "Ne plus suivre {name} ?",
+        "networks": "{networks, select, both {Vous ne suivrez plus {name} sur Bluesky et Mastodon.} bluesky {Vous ne suivrez plus {name} sur Bluesky.} other {Vous ne suivrez plus {name} sur Mastodon.}}",
+        "body": "{name} sortira de votre onglet Suivi et de votre feed, et ne reviendra pas dans À suivre.",
+        "final": "On ne peut pas l’annuler : pour suivre {name} de nouveau, il faudra repasser par « Suivre ».",
+        "confirm": "Ne plus suivre",
+        "cancel": "Annuler"
+      },
+      "job": {
+        "sheetLabel": "Ne plus suivre",
+        "running": {
+          "title": "Retrait en cours…",
+          "body": "Vous pouvez fermer : le retrait continue."
+        },
+        "done": {
+          "title": "C’est fait",
+          "networks": "{networks, select, both {Vous ne suivez plus {name} sur Bluesky et Mastodon.} bluesky {Vous ne suivez plus {name} sur Bluesky.} other {Vous ne suivez plus {name} sur Mastodon.}}",
+          "noNetwork": "{name} n’est plus dans votre onglet Suivi.",
+          "feed": "Votre feed sera à jour d’ici quelques minutes."
+        },
+        "partial": {
+          "title": "Pas partout",
+          "body": "Retiré sur {removed, select, bluesky {Bluesky} other {Mastodon}}, pas sur {failed, select, bluesky {Bluesky} other {Mastodon}} : vous y suivez encore {name}.",
+          "retry": "Réessayer"
+        },
+        "paused": {
+          "title": "En pause",
+          "body": "Le réseau limite les demandes. Reprise automatique à {time} : rien à faire.",
+          "bodyNoTime": "Le réseau limite les demandes. Le retrait reprendra tout seul : rien à faire."
+        },
+        "failed": {
+          "title": "Le retrait n’a pas abouti",
+          "body": "Vous suivez encore {name} sur le réseau. Réessayez ; si ça se reproduit, écrivez au support avec le code ci-dessous."
+        },
+        "needsReauth": {
+          "title": "Reconnectez {network}",
+          "body": "Votre connexion {network} a expiré : vous y suivez encore {name}. Reconnectez-vous, puis refaites « Ne plus suivre ».",
+          "action": "Reconnecter {network}"
+        },
+        "launchError": "Le retrait n’a pas pu démarrer",
+        "close": "Fermer",
+        "retry": "Réessayer",
+        "back": "Fermer"
+      }
+    },
+    "backToRelations": "Retour aux relations",
+    "loadMoreError": "La suite n’a pas pu être chargée.",
+    "retry": "Réessayer"
+  },
+  "v3Feed": {
+    "title": "Mes feeds",
+    "backToFeed": "Retour aux feeds",
+    "loading": "Chargement du fil…",
+    "header": {
+      "label": "Activité des feeds",
+      "windowPosts": "{count, plural, one {<n>#</n> <b>nouveau post</b> en 48 h} other {<n>#</n> <b>nouveaux posts</b> en 48 h}}"
+    },
+    "timeline": {
+      "now": "Maintenant",
+      "hours": "Il y a {count} h",
+      "yesterday": "Hier",
+      "days": "{count, plural, one {Il y a # jour} other {Il y a # jours}}"
+    },
+    "tabs": {
+      "removeCommunity": "Fermer le feed de {name}",
+      "label": "Feeds",
+      "personal": "Mes abonnements",
+      "global": "Global",
+      "mine": "votre communauté",
+      "globalTooltipTitle": "Global",
+      "globalTooltip": "Les posts partagés par tous les membres de gps.social, toutes communautés confondues."
+    },
+    "networks": {
+      "bluesky": "Bluesky",
+      "mastodon": "Mastodon",
+      "youtube": "YouTube"
+    },
+    "toast": {
+      "newPosts": {
+        "title": "{count, plural, one {# nouveau post} other {# nouveaux posts}}",
+        "body": "Actualisez pour les afficher."
+      },
+      "fallback": {
+        "no_posts": "Vos abonnements n’ont rien publié ces dernières 48 h : voici le <b>fil Global.</b>",
+        "no_consent": "Vos abonnements ne partagent pas leurs posts ici : voici le <b>fil Global.</b>",
+        "empty": "Vos abonnements n’apparaissent pas encore ici — ils peuvent mettre quelques minutes à arriver : voici le <b>fil Global.</b>"
+      },
+      "stale": {
+        "since": "<b>Fil mis à jour {when}</b> — la mise à jour reprendra bientôt.",
+        "unknown": "<b>Ce fil n’est peut-être pas à jour</b> — la mise à jour reprendra bientôt."
+      }
+    },
+    "end": {
+      "upToDate": {
+        "title": "Vous êtes à jour",
+        "body": "Vous avez vu les 48 dernières heures.",
+        "pause": "C’est un bon moment pour faire une pause : vous pouvez quitter votre écran.",
+        "backToTop": "Revenir en haut",
+        "toGlobal": "Continuer avec le fil Global",
+        "toPersonal": "Continuer avec mes abonnements"
+      },
+      "noPost": {
+        "communityTitle": "Pas de post récent dans cette communauté",
+        "title": "Pas de post récent",
+        "body": "Rien de publié ces dernières 48 h.",
+        "global": "Voir le fil Global"
+      },
+      "retry": "Réessayer",
+      "retrying": "Nouvel essai en cours"
+    },
+    "post": {
+      "open": "Ouvrir le post de {name} sur {network}",
+      "networks": "Publié sur {networks}",
+      "video": "Vidéo",
+      "playVideo": "Lire la vidéo ici",
+      "videoOf": "Vidéo de {name}",
+      "age": {
+        "now": "À l’instant",
+        "minutes": "{count} min",
+        "hours": "{count}h",
+        "yesterday": "Hier",
+        "days": "{count, plural, one {Il y a # jour} other {Il y a # jours}}",
+        "date": "Le {date}"
+      },
+      "like": "Liker",
+      "unlike": "Ne plus liker",
+      "repost": "Partager",
+      "unrepost": "Ne plus partager",
+      "likes": "{count, plural, one {# like} other {# likes}}",
+      "reposts": "{count, plural, one {# partage} other {# partages}}",
+      "replies": "{count, plural, one {# réponse} other {# réponses}}",
+      "linkNewTab": "{label} (nouvel onglet)",
+      "openAuthor": "Voir le profil de {name}"
+    },
+    "quote": {
+      "open": "Ouvrir le post cité de {name} sur {network} (nouvel onglet)",
+      "openUnavailable": "Post cité non disponible : le voir sur {network} (nouvel onglet)",
+      "unavailableTitle": "Post cité non disponible",
+      "seeOn": "Voir sur {network} →"
+    },
+    "video": {
+      "open": "Regarder « {title} » de {name} sur YouTube (nouvel onglet)",
+      "openUntitled": "Regarder la vidéo de {name} sur YouTube (nouvel onglet)",
+      "player": "Vidéo YouTube « {title} » de {name}",
+      "playerUntitled": "Vidéo YouTube de {name}",
+      "views": "{count, plural, =0 {Aucune vue} one {{views} vue} other {{views} vues}}"
+    },
+    "action": {
+      "label": "Action sur un post",
+      "connect": {
+        "likeTitle": "Connectez {network} pour liker ce post",
+        "repostTitle": "Connectez {network} pour partager ce post",
+        "body": "Ce post est publié sur {network}. Connectez votre compte {network} pour agir dessus depuis GPS.social : vous reviendrez ici ensuite.",
+        "action": "Connecter {network}"
+      },
+      "reconnect": {
+        "action": "Reconnecter {network}",
+        "note": "Vous reviendrez ici ensuite."
+      },
+      "unavailable": {
+        "title": "Cette action n’est pas disponible pour ce réseau",
+        "body": "Votre compte est connecté par la carte Fediverse, qui ne permet pas encore de liker ni de partager depuis GPS.social."
+      },
+      "retry": "Réessayer",
+      "retrying": "Nouvel essai en cours",
+      "close": "Fermer"
+    },
+    "report": {
+      "label": "Signaler un post",
+      "open": "Signaler ce post",
+      "openShort": "Signaler",
+      "title": "Signaler ce post",
+      "body": "Dites-nous ce qui ne va pas. L’équipe de GPS.social est prévenue tout de suite, et ce post ne vous sera plus montré.",
+      "reasonLabel": "Motif",
+      "reasons": {
+        "illegal": "Contenu illégal ou haineux",
+        "harassment": "Harcèlement",
+        "spam": "Spam",
+        "sensitive": "Contenu sensible non marqué",
+        "other": "Autre"
+      },
+      "commentLabel": "Commentaire (facultatif)",
+      "commentRequiredLabel": "Précisez (obligatoire)",
+      "commentRequiredPlaceholder": "Dites-nous ce qui ne va pas",
+      "commentPlaceholder": "Précisez si vous le souhaitez",
+      "commentHint": "{count, plural, =0 {Plus aucun caractère} one {# caractère restant} other {# caractères restants}}",
+      "send": "Envoyer le signalement",
+      "sending": "Envoi en cours",
+      "cancel": "Annuler",
+      "retry": "Réessayer",
+      "close": "Fermer",
+      "sentTitle": "Signalement envoyé",
+      "sentBody": "Merci. L’équipe va regarder ce post. Il ne vous sera plus montré dans vos feeds.",
+      "video": {
+        "open": "Signaler cette vidéo",
+        "label": "Signaler une vidéo",
+        "title": "Signaler cette vidéo",
+        "body": "Dites-nous ce qui ne va pas. L’équipe de GPS.social est prévenue tout de suite, et cette vidéo ne vous sera plus montrée.",
+        "sentBody": "Merci. L’équipe va regarder cette vidéo. Elle ne vous sera plus montrée dans vos feeds."
+      }
+    },
+    "compose": {
+      "label": "Écrire un post",
+      "open": "Écrire un post",
+      "title": "Nouveau post",
+      "networksLabel": "Publier sur",
+      "publishOn": "Publier sur {network}",
+      "published": "Publié",
+      "textLabel": "Votre post",
+      "textPlaceholder": "Quoi de neuf ?",
+      "remaining": "{network} : {count, plural, =0 {plus aucun caractère} one {# caractère restant} other {# caractères restants}}",
+      "over": "{network} : {count, plural, one {# caractère de trop} other {# caractères de trop}}",
+      "addImage": "Ajouter une image",
+      "imagesCount": "{count, plural, =0 {Jusqu’à {max} images, chacune avec sa description} one {# image sur {max}} other {# images sur {max}}}",
+      "imageAlt": "Image {index}",
+      "altLabel": "Décrire l’image {index} (obligatoire)",
+      "altPlaceholder": "Ce que montre l’image, pour qui ne la voit pas",
+      "removeImage": "Retirer l’image {index}",
+      "imagePreparing": "Image en préparation",
+      "imageUnreadable": "Cette image n’a pas pu être lue. Essayez une photo JPEG ou PNG.",
+      "blocker": {
+        "noNetwork": "Cochez au moins un réseau.",
+        "emptyText": "Écrivez le texte du post.",
+        "tooLong": "Le texte est trop long pour un des réseaux cochés.",
+        "imagePending": "Les images se préparent.",
+        "tooManyImages": "Trop d’images pour un des réseaux cochés.",
+        "missingAlt": "Décrivez chaque image, dans le champ sous elle, pour publier."
+      },
+      "publish": "Publier",
+      "publishing": "Publication en cours",
+      "cancel": "Annuler",
+      "close": "Fermer",
+      "retry": "Réessayer",
+      "retrying": "Nouvel essai en cours",
+      "edit": "Modifier le texte",
+      "doneTitle": "Post publié",
+      "doneShared": "Il apparaîtra dans les feeds de GPS.social d’ici quelques minutes.",
+      "doneNotShared": "Il n’apparaîtra pas dans les feeds de GPS.social : vous ne partagez pas vos posts. Vous pouvez changer cela dans les Réglages, « Mes posts dans les feeds ».",
+      "view": "Voir sur {network}",
+      "publishedOn": "Publié sur {network}.",
+      "unavailableTitle": "Publier n’est pas disponible pour ce compte",
+      "unavailableBody": "Votre compte est connecté par la carte Fediverse, qui ne permet pas encore de publier depuis GPS.social.",
+      "reconnect": "Reconnecter {network}",
+      "reconnectNote": "Votre texte sera gardé, les images seront à rajouter.",
+      "backToFeeds": "Retour aux feeds",
+      "publicShort": "Public"
+    },
+    "author": {
+      "follow": "Suivre",
+      "followBack": "Suivre en retour",
+      "pending": "Suivi en cours…",
+      "connect": "Connecter {network} pour suivre",
+      "reconnect": "Reconnecter {network} pour suivre",
+      "loading": "Chargement du profil…"
+    }
+  },
+  "v3Search": {
+    "title": "Recherche",
+    "backToSearch": "Retour à la recherche",
+    "close": "Fermer la recherche",
+    "field": {
+      "label": "Rechercher un compte ou une communauté",
+      "placeholder": "Recherche",
+      "clear": "Effacer la saisie",
+      "minChars": "Saisissez au moins 3 caractères."
+    },
+    "tabs": {
+      "label": "Filtrer les comptes",
+      "all": "Tous",
+      "relevant": "Pertinent pour vous",
+      "popular": "Populaire",
+      "linked": "Lié"
+    },
+    "accounts": "Comptes ({count, number})",
+    "communities": "Communautés ({count, number})",
+    "loading": "Recherche en cours…",
+    "resultsStatus": "{count, plural, =0 {Aucun compte} one {# compte affiché} other {# comptes affichés}}",
+    "row": {
+      "open": "Ouvrir le profil de {name}"
+    },
+    "community": {
+      "size": "{count, plural, one {{size} compte} other {{size} comptes}}",
+      "see": "Voir sur la carte →",
+      "inCommunity": "dans {name}"
+    },
+    "footer": "Affinez votre recherche ou <link>explorez la carte</link> →",
+    "loadMoreError": "La suite n’a pas pu être chargée.",
+    "retry": "Réessayer",
+    "listEnd": "Vous avez vu les comptes proposés aujourd’hui. Pour trouver quelqu’un, saisissez son nom ou son pseudo.",
+    "empty": {
+      "noResult": {
+        "title": "Aucun résultat",
+        "body": "Seuls les comptes identifiés sur GPS.social et qui ont choisi d’y être visibles peuvent être trouvés. Vérifiez l’orthographe ou essayez un pseudo."
+      },
+      "followingUnknown": {
+        "title": "Nous ne connaissons pas encore vos abonnements",
+        "body": "Importez votre archive X ou connectez un compte Bluesky ou Mastodon : les comptes suivis par vos relations apparaîtront ici."
+      },
+      "emptyList": {
+        "title": "Personne à découvrir pour l’instant",
+        "body": "Les comptes visibles que vous ne suivez pas encore apparaîtront ici."
+      }
+    },
+    "profile": {
+      "notFollowable": {
+        "neutral": "Ce compte ne peut pas être suivi depuis la recherche.",
+        "invite": "Pas encore sur OpenPortability ? Parlez-lui-en !"
+      }
+    }
+  },
+  "v3Community": {
+    "back": {
+      "search": "La recherche",
+      "relations": "Mes relations"
+    },
+    "sheetLabel": "Communauté {name}",
+    "accounts": "{count, plural, one {compte} other {comptes}}",
+    "soon": "La carte et le détail de cette communauté arrivent bientôt.",
+    "close": "Fermer",
+    "networkShare": "de votre réseau",
+    "communities": "Sous-communautés",
+    "subSheetLabel": "Sous-communauté {name}",
+    "subUnnamed": "Sous-communauté sans nom",
+    "subsMore": "Voir +",
+    "subsLess": "Voir −",
+    "openSub": "Ouvrir la fiche de la sous-communauté {name}",
+    "openParent": "Ouvrir la fiche de la communauté {name}",
+    "influencers": "Comptes influents",
+    "followers": "{count, plural, one {suivi par {n} membre} other {suivi par {n} membres}}",
+    "openAccount": "Ouvrir le profil de {name}",
+    "postBy": "Post de {name}",
+    "backToCommunity": "Retour aux communautés",
+    "seeFeed": "Voir le feed →",
+    "seeFeedOf": "Voir le feed de {name} →",
+    "backToFiche": "Revenir à la fiche de {name}",
+    "seeMap": "Voir sur la carte",
+    "seeMapCta": "Voir sur la carte →",
+    "rank": "{rank, selectordinal, one {#er} other {#e}}",
+    "rankLabel": "{rank, selectordinal, one {#er} other {#e}} par part de votre réseau",
+    "eyebrow": "Communauté",
+    "subEyebrow": "Sous-communauté",
+    "followedBy": "suivi par {n}",
+    "barLabel": "Fiche de {name}, réduite",
+    "bandStats": "{count, plural, one {# compte} other {# comptes}}"
+  },
+  "v3Map": {
+    "label": "Carte des communautés",
+    "loading": "Chargement de la carte…",
+    "ready": "{count, plural, one {Carte prête : # communauté} other {Carte prête : # communautés}}",
+    "openCommunity": "Ouvrir la fiche de la communauté {name}",
+    "error": {
+      "offline": "Vous semblez hors ligne : la carte n’a pas pu se charger. Vérifiez votre connexion, puis réessayez.",
+      "unsupportedTitle": "La carte ne peut pas s’afficher sur cet appareil"
+    },
+    "controls": {
+      "degree": "Échelle de la carte",
+      "map": "Carte",
+      "cluster": "Cluster",
+      "network": "Réseau",
+      "lasso": "Sélectionner les comptes à suivre sur l’écran",
+      "localize": "Me localiser sur la carte",
+      "toList": "Voir la liste des communautés",
+      "toMap": "Voir la carte",
+      "clusterSoon": "Cluster : bientôt disponible",
+      "soon": "Bientôt disponible",
+      "followReading": "Suivre la lecture",
+      "scaleMap": "Communautés",
+      "scaleCluster": "Sous-communautés",
+      "scaleNetwork": "Réseau",
+      "tooltips": {
+        "followTitle": "Suivre la lecture",
+        "followOn": "Activée : la carte suit l’auteur du post que vous lisez.",
+        "followOnAction": "Cliquer pour la laisser immobile",
+        "followOff": "Désactivée : la carte reste où elle est pendant votre lecture.",
+        "followOffAction": "Cliquer pour qu’elle suive l’auteur du post lu",
+        "lassoTitle": "Comptes à suivre",
+        "lasso": "Les comptes à l’écran que vous pouvez suivre.",
+        "lassoAction": "Cliquer pour en voir la liste",
+        "localizeTitle": "Me localiser",
+        "localize": "Ramène la carte sur votre position.",
+        "localizeNone": "Votre réseau n’est pas encore sur la carte."
+      }
+    },
+    "me": "Vous",
+    "noPosition": "Votre réseau n’est pas encore sur la carte",
+    "centreCommunity": "Vous êtes dans la communauté {name}",
+    "subTooltip": {
+      "accounts": "{size} {count, plural, one {compte} other {comptes}}",
+      "share": "{percent} de votre réseau"
+    },
+    "list": {
+      "label": "Liste des communautés",
+      "loading": "Chargement des communautés…",
+      "ready": "{count, plural, one {# communauté} other {# communautés}}",
+      "unsupportedBody": "Votre navigateur ne sait pas dessiner la carte (WebGL 2) : voici les communautés en liste.",
+      "mosaicTitle": "Les communautés",
+      "mosaicSubtitle": "{count, plural, one {# communauté} other {# communautés}} · triées par part de votre réseau",
+      "band": "Les communautés",
+      "bandCurrent": "{name}, ouverte"
+    },
+    "screen": {
+      "sheetLabel": "Comptes à suivre sur l’écran",
+      "loading": "Recherche des comptes de l’écran…",
+      "title": "{count, plural, one {# compte à suivre} other {# comptes à suivre}}",
+      "subtitle": "Des personnes visibles sur la carte, ici, que vous pouvez suivre sur Bluesky ou Mastodon.",
+      "sample": "Les plus suivis de l’écran et une part au hasard, sur {total, number} comptes à suivre ici. Zoomez pour affiner, ou touchez de nouveau @ pour en voir d’autres.",
+      "selectAll": "Tout sélectionner",
+      "selectNone": "Tout désélectionner",
+      "select": "Sélectionner {name}",
+      "open": "Voir le profil de {name}",
+      "emptyTitle": "Personne à suivre sur cet écran",
+      "emptyBody": "Ici, personne de visible sur la carte n’a de compte Bluesky ou Mastodon à suivre, ou vous le suivez déjà. Déplacez la carte, ou zoomez ailleurs.",
+      "noNetworkTitle": "Connectez Bluesky ou Mastodon",
+      "noNetworkBody": "Pour suivre des comptes depuis la carte, liez d’abord votre compte Bluesky ou Mastodon.",
+      "connect": "Connecter un réseau",
+      "errorTitle": "Les comptes de l’écran n’ont pas pu être lus",
+      "retry": "Réessayer",
+      "close": "Fermer",
+      "collapse": "Baisser la liste et garder la sélection",
+      "expand": "Afficher la liste",
+      "collapsed": "{count, plural, one {# compte sélectionné} other {# comptes sélectionnés}}"
+    },
+    "relationsShare": "{percent} de vos relations",
+    "relationsModal": {
+      "title": "Vos relations dans {name}",
+      "counts": "{totalCount, plural, one {{total} relation} other {{total} relations}} · {foundCount, plural, =0 {aucune retrouvée} one {{found} retrouvée} other {{found} retrouvées}}",
+      "countsLoading": "Lecture de vos relations…",
+      "inCommunity": "Sous-communauté de {name}",
+      "close": "Fermer",
+      "retry": "Réessayer",
+      "empty": "Aucune relation à afficher ici.",
+      "seeAll": "Voir {count, plural, one {la relation} other {les {total}}} dans le panneau",
+      "seeAllNoCount": "Voir dans le panneau"
+    }
+  },
+  "v3Discover": {
+    "metaTitle": "GPS.social — Explorer incognito",
+    "title": "La carte des communautés, sans compte",
+    "stats": {
+      "label": "La carte en chiffres",
+      "communities": "{count, plural, one {communauté active} other {communautés actives}}",
+      "relations": "{count, plural, =0 {relation} one {relation} other {relations}}",
+      "accounts": "{count, plural, one {compte} other {comptes}}",
+      "hint": "tapez une communauté ou une organisation"
+    },
+    "computePosition": "Calculer ma position",
+    "computePositionCta": "Calculer ma position →",
+    "search": {
+      "label": "Rechercher une communauté ou une organisation",
+      "placeholder": "Une communauté, une organisation…",
+      "clear": "Effacer la saisie",
+      "close": "Fermer la recherche",
+      "communities": "Communautés",
+      "subCommunities": "Sous-communautés",
+      "accounts": "Organisations",
+      "inCommunity": "dans {name}",
+      "accountsSoon": "Encore une lettre pour chercher les organisations.",
+      "loading": "Recherche des organisations…",
+      "noResult": "Aucun résultat pour cette saisie.",
+      "results": "{count, plural, =0 {Aucun résultat} one {# résultat} other {# résultats}}",
+      "openAccount": "Voir {name} sur la carte"
+    },
+    "sheet": {
+      "label": "Fiche de {name}",
+      "subLabel": "Fiche de la sous-communauté {name}"
+    },
+    "panel": {
+      "label": "Explorer incognito",
+      "intro": "La carte des communautés de GPS.social, ouverte à tous. Pour voir où vous êtes et retrouver vos relations sur Bluesky et Mastodon, calculez votre position.",
+      "home": "GPS.social, accueil"
+    },
+    "profile": {
+      "label": "Carte de profil de {name}",
+      "close": "Fermer la carte de profil",
+      "networks": "Présent sur",
+      "teaser": "Ses comptes, vos relations en commun et ses posts se découvrent avec un compte GPS.social.",
+      "join": "Rejoindre pour découvrir",
+      "openCommunity": "Ouvrir la fiche de {name}"
+    }
+  }
 }

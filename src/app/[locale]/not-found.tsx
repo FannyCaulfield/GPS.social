@@ -1,73 +1,24 @@
-import { Home, Search } from 'lucide-react'
-import Image from 'next/image'
-import Link from 'next/link'
-import { getTranslations } from 'next-intl/server'
-import { quantico } from '@/app/fonts/plex'
-import logoBlanc from '@/../public/logo/logo-openport-blanc.svg'
+import { auth } from '@/app/auth';
+import { GalaxyBackground } from '@/components/v3/GalaxyBackground';
+import { ThemeRoot } from '@/components/v3/ThemeRoot';
+import { backToAppPath } from '@/lib/v3/routes';
+import { NotFoundContent } from './NotFoundContent';
 
+/**
+ * La page 404, au dessin du v3 (non dessinée) : le fond galaxie, le logo, et la carte de la sheet
+ * (surface, coins, ombre de la modale) au centre de l'écran, mobile comme desktop — sans « 404 » en
+ * grand (13/11). Atteinte connecté ou non, depuis n'importe quelle adresse inconnue
+ * (`[...not_found]`) : d'où sa propre racine de thème. « Revenir à l'appli » mène à l'app avec une
+ * session, à la landing sinon (13/11). Pas d'événement Umami : le pageview de l'adresse suffit.
+ */
 export default async function NotFound() {
-  const t = await getTranslations('notFound')
+  const session = await auth();
+  const backPath = backToAppPath(Boolean(session?.user));
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden bg-slate-900">
-      <div className="max-w-md w-full relative z-10">
-        {/* Logo */}
-        <div className="flex justify-center mb-6">
-          <Image
-            src={logoBlanc}
-            alt="OpenPort Logo"
-            width={180}
-            height={54}
-            className="h-auto w-[140px] sm:w-[180px]"
-            priority
-          />
-        </div>
-
-        {/* 404 Card */}
-        <div className={`${quantico.className} rounded-xl backdrop-blur-sm border shadow-xl overflow-hidden bg-slate-900/95 border-slate-700/50`}>
-          {/* Header */}
-          <div className="px-5 py-4 border-b border-slate-700/50">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg border bg-amber-500/20 border-amber-500/30">
-                <Search className="w-5 h-5 text-amber-500" />
-              </div>
-              <div>
-                <h1 className="text-[15px] font-semibold text-white">
-                  {t('title')}
-                </h1>
-                <p className="text-[11px] text-slate-400">
-                  {t('subtitle')}
-                </p>
-              </div>
-            </div>
-          </div>
-          
-          {/* Body */}
-          <div className="px-5 py-4">
-            <p className="text-[13px] leading-relaxed text-slate-300">
-              {t('message')}
-            </p>
-          </div>
-          
-          {/* Footer */}
-          <div className="px-5 py-4 border-t flex justify-end border-slate-700/50">
-            <Link
-              href="/"
-              className="flex items-center gap-2 px-4 py-2 text-[12px] font-medium rounded-lg transition-all bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-lg shadow-rose-500/20"
-            >
-              <Home className="w-4 h-4" />
-              {t('backHome')}
-            </Link>
-          </div>
-        </div>
-
-        {/* 404 badge */}
-        <div className="flex justify-center mt-4">
-          <span className="text-[10px] px-3 py-1 rounded-full bg-slate-800/50 text-slate-500 border border-slate-700/50">
-            404
-          </span>
-        </div>
-      </div>
-    </div>
-  )
+    <ThemeRoot className="relative isolate min-h-svh bg-page text-on-bg">
+      <GalaxyBackground />
+      <NotFoundContent backPath={backPath} />
+    </ThemeRoot>
+  );
 }

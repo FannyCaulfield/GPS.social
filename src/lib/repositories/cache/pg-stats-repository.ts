@@ -1,4 +1,4 @@
-import { queryCache, queryPublic } from '../../database'
+import { queryCache, queryNetwork, queryPublic } from '../../database'
 import { redis } from '../../redis'
 import { UserCompleteStats, GlobalStats } from '../../types/stats'
 import logger from '../../log_utils'
@@ -197,6 +197,112 @@ export const pgStatsRepository = {
       return pgStatsRepository.getGlobalStatsFromCacheV2()
     }
   },
+
+  /**
+   * Le nombre de communautés, lu dans `cache.global_stats_cache.communities_total`.
+   *
+   * Lu à part, avec sa propre clé Redis : ni `get_global_stats_v2()` ni la charge utile du
+   * NOTIFY qui réécrit `stats:global` ne portent cette colonne. Renvoie null si la colonne
+   * n'existe pas sur cette base — les stats globales ne doivent pas tomber pour ça.
+   */
+  async getCommunitiesTotal(): Promise<number | null> {
+    const cacheKey = 'stats:global:communities'
+
+    try {
+      const cached = await redis.get(cacheKey)
+      if (cached !== null) {
+        const parsed = Number(cached)
+        if (Number.isFinite(parsed)) return parsed
+      }
+    } catch (redisError) {
+      logger.logWarning(
+        'Repository',
+        'pgStatsRepository.getCommunitiesTotal',
+        'Redis unavailable, using database fallback',
+        'system',
+        { error: redisError instanceof Error ? redisError.message : 'Unknown Redis error' }
+      )
+    }
+
+    try {
+      const result = await queryCache(`SELECT communities_total FROM global_stats_cache WHERE id = true`)
+      const raw = result.rows[0]?.communities_total
+      if (raw === null || raw === undefined) return null
+
+      const total = Number(raw)
+      if (!Number.isFinite(total)) return null
+
+      try {
+        await redis.set(cacheKey, String(total), 3600)
+      } catch {
+        // Le cache est un confort : la valeur vient d'être lue en base.
+      }
+      return total
+    } catch (error) {
+      logger.logWarning(
+        'Repository',
+        'pgStatsRepository.getCommunitiesTotal',
+        'communities_total unavailable',
+        'system',
+        { error: error instanceof Error ? error.message : String(error) }
+      )
+      return null
+    }
+  },
+
+  /**
+   * « + N nouvelles relations en 24h » : `network.count_new_relations_24h()` (migration 042),
+   * relations vues pour la première fois dans les dernières 24 h, tous comptes confondus.
+   *
+   * Lu à part, avec sa propre clé Redis (5 min : le chiffre bouge en continu) : le NOTIFY qui
+   * réécrit `stats:global` ne le porte pas. Renvoie null si la fonction n'existe pas sur cette
+   * base ou si elle échoue — les stats globales ne doivent pas tomber pour ça.
+   */
+  async getNewRelationsLast24h(): Promise<number | null> {
+    const cacheKey = 'stats:global:new_relations_24h'
+
+    try {
+      const cached = await redis.get(cacheKey)
+      if (cached !== null) {
+        const parsed = Number(cached)
+        if (Number.isFinite(parsed)) return parsed
+      }
+    } catch (redisError) {
+      logger.logWarning(
+        'Repository',
+        'pgStatsRepository.getNewRelationsLast24h',
+        'Redis unavailable, using database fallback',
+        'system',
+        { error: redisError instanceof Error ? redisError.message : 'Unknown Redis error' }
+      )
+    }
+
+    try {
+      const result = await queryNetwork(`SELECT network.count_new_relations_24h() AS total`)
+      const raw = result.rows[0]?.total
+      if (raw === null || raw === undefined) return null
+
+      const total = Number(raw)
+      if (!Number.isFinite(total) || total < 0) return null
+
+      try {
+        await redis.set(cacheKey, String(total), 300)
+      } catch {
+        // Le cache est un confort : la valeur vient d'être lue en base.
+      }
+      return total
+    } catch (error) {
+      logger.logWarning(
+        'Repository',
+        'pgStatsRepository.getNewRelationsLast24h',
+        'count_new_relations_24h unavailable',
+        'system',
+        { error: error instanceof Error ? error.message : String(error) }
+      )
+      return null
+    }
+  },
+
 
   async getGlobalStatsFromCacheV2(): Promise<GlobalStats | null> {
     try {

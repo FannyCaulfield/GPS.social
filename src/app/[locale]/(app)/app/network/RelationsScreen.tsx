@@ -1,0 +1,750 @@
+'use client';
+
+import { useLocale, useTranslations } from 'next-intl';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCommunities } from '@/components/v3/CommunitiesProvider';
+import { useRelationsMap } from '@/components/v3/RelationsMapState';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
+import { relationsMapTab } from '@/lib/v3/relationsMap';
+import { UnreachableSheet, type UnreachableSheetContentProps } from '@/components/v3/relations/UnreachableSheet';
+import { SettingsErrorMessage } from '@/components/v3/settings/SettingsErrorModal';
+import { ConnectNetworkBlock } from '@/components/v3/relations/ConnectNetworkBlock';
+import { ContactRow, contactDisplayName, type ContactRowFollowState } from '@/components/v3/relations/ContactRow';
+import { ContactRowSkeleton } from '@/components/v3/relations/ContactRowSkeleton';
+import { FollowersCommunities, type FollowersCommunityStat } from '@/components/v3/relations/FollowersCommunities';
+import { FollowJobSheet } from '@/components/v3/relations/FollowJobSheet';
+import { ProfileSheet } from '@/components/v3/relations/ProfileSheet';
+import { useProfileReturn } from '@/hooks/useProfileReturn';
+import { rememberProfileOpen } from '@/lib/v3/ficheBack';
+import { UnfollowSheets, useProfileUnfollow } from '@/components/v3/relations/UnfollowSheets';
+import { useAuthorLastPost } from '@/hooks/useFeedAuthor';
+import { ArchiveImportBanner, FollowJobBanner, ReauthBanner } from '@/components/v3/relations/RelationsBanners';
+import { RelationsEmptyState } from '@/components/v3/relations/RelationsEmptyState';
+import { RelationsSectionTitle, RelationsShowMore } from '@/components/v3/relations/RelationsSections';
+import { RelationsSubHeader } from '@/components/v3/relations/RelationsSubHeader';
+import { RelationsTitle } from '@/components/v3/relations/RelationsTitle';
+import { relationTabId, RelationTabs } from '@/components/v3/relations/RelationTabs';
+import { FollowSelectionBar, SelectionToolbar } from '@/components/v3/relations/Selection';
+import { StickyScreenHeader } from '@/components/v3/StickyScreenHeader';
+import { PrimaryButton } from '@/components/v3/ui/PrimaryButton';
+import { LoadMoreSentinel } from '@/components/v3/relations/LoadMoreSentinel';
+import { TextLink } from '@/components/v3/ui/TextLink';
+import { useFollowJob } from '@/hooks/useFollowJob';
+import { useMyNetworkList } from '@/hooks/useMyNetworkList';
+import { useRecentFollows } from '@/hooks/useRecentFollows';
+import { useListDepth, useTabTime } from '@/hooks/useScreenVisit';
+import { useScrollChrome } from '@/hooks/useScrollChrome';
+import { useRouter } from '@/i18n/navigation';
+import type { OnboardingNetworkId } from '@/lib/onboarding/networks';
+import { startConnection } from '@/lib/onboarding/startConnection';
+import type { FollowJobView } from '@/lib/types/followJob';
+import type { MyNetworkItem, MyNetworkTab } from '@/lib/types/myNetwork';
+import type { GlobalStats, RelationsCounts } from '@/lib/types/stats';
+import { apiRequest } from '@/lib/v3/apiRequest';
+import { clearAppReturn, markAppReturn } from '@/lib/v3/appReturn';
+import { archivePagePath, archivesToOffer, dismissArchiveBanner, readArchiveBannerDismissed } from '@/lib/v3/archiveImport';
+import { useArchiveImportProgress } from '@/hooks/useArchiveImportProgress';
+import {
+  arrivalTab,
+  isToFollowEmpty,
+  loadSelection,
+  reauthProviders,
+  relationTabs,
+  rowFollowState,
+  saveSelection,
+  selectableIdentityIds,
+  selectAllLoaded,
+  stoppedJobSettleDelay,
+  toggleIdentityId,
+  countsRefreshDelay,
+  nextCommunityFilter,
+  targetInstanceWithStatus,
+  toFollowHeadingAt,
+  type ReauthProvider,
+} from '@/lib/v3/relations';
+import { V3_NETWORK_PATH, V3_RELATIONS_TAB_PARAM } from '@/lib/v3/routes';
+import { settingsSectionLink } from '@/lib/v3/settingsDesktop';
+import { setUmamiScreenData, trackErrorShown, trackUmami } from '@/lib/v3/umami';
+import { identityIdFromKey } from '@/lib/v3/unfollow';
+
+/**
+ * Relations v3 (/app/network). Décisions : CLAUDE.md racine, « Front v3 — Relations ».
+ *
+ * - En-tête : GET /api/stats/total (57,7 M, + N en 24 h) ; en échec, les chiffres disparaissent.
+ *   La prise = `automatic_reconnect`, elle mène aux Réglages.
+ * - Onglets (relationTabs) : sans reconnexion automatique, À suivre · Lien mutuel · Suivi · Vous
+ *   suit, arrivée sur À suivre ; avec, sans À suivre, arrivée sur Suivi. À suivre disparaît quand
+ *   sa première page n'a ni `items` ni `unlinked` (elle est lue dès l'arrivée, quel que soit
+ *   l'onglet). Point = contact devenu suivable depuis la dernière visite d'À suivre (localStorage).
+ * - Listes : GET /api/my_network, keyset, la suite au défilement ; pas de cache (v1). Vous suit :
+ *   « Communautés de vos followers » (GET /api/graph/followers-community-stats) au-dessus ; un clic
+ *   sur une pastille réduit la liste à sa communauté (`community`, 090), un second l'enlève ; le
+ *   filtre n'est pas gardé en changeant d'onglet (ni dans l'URL).
+ * - Suivre (ligne, carte de profil, sélection) : POST /api/follow-jobs { identityIds } → sheet du job ;
+ *   fermée pendant le job, un bandeau et le cercle du titre la rouvrent. Fin du job (SSE, ou
+ *   relecture de secours) : la sheet se rouvre sur le résultat, À suivre et Suivi sont relus.
+ *   « Continuer » → Suivi. File fermée (503), 429, réseau : l'erreur dans la sheet, « Réessayer ».
+ * - Ne plus suivre (U3) : sur la carte d'un contact suivi, quel que soit l'onglet
+ *   (`useProfileUnfollow`) → confirmation → POST /api/unfollow → sheet du retrait ; à la fin, les
+ *   listes et « Mes relations (x/y) » sont relues. Pas de sélection multiple (21/10).
+ * - Reconnexion : bandeau par source en needs_reauth (GET /api/network-sync/status) ou job de follow
+ *   en needs_reauth ; un clic = startConnection avec le handle / l'instance de la session, retour
+ *   par /onboarding/upload puis ici (marqueur appReturn `relations`). « Connectez-vous sur … » :
+ *   le choix du réseau de l'onboarding, même retour.
+ * - Sélection gardée en sessionStorage (rechargement, retour de reconnexion).
+ * - Défilement (08/10 et 20/10 : le même effet que Feeds) : la bande des chiffres part avec
+ *   le logo ; le titre, les onglets et, sur À suivre, la barre de sélection restent collés
+ *   (StickyScreenHeader), et partent avec la NavTab au défilement vers le bas — sauf en mode
+ *   sélection, où rien ne bouge (« Tout sélectionner » et « Suivre (n) » restent à portée).
+ */
+type ReconnectTarget = { networkId: OnboardingNetworkId; input: string };
+export type RelationsReconnectTargets = Partial<Record<ReauthProvider, ReconnectTarget>>;
+
+type HeaderStats = { accounts: number | null; newLast24h?: number };
+
+function useHeaderStats(): HeaderStats {
+  const [stats, setStats] = useState<HeaderStats>({ accounts: null });
+  useEffect(() => {
+    let cancelled = false;
+    void apiRequest<GlobalStats>('/api/stats/total', { cache: 'no-store' }).then((result) => {
+      if (cancelled || !result.ok || !result.data.connections) return;
+      const { followers, following, newLast24h } = result.data.connections;
+      setStats({ accounts: followers + following, newLast24h });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return stats;
+}
+
+export function RelationsScreen({
+  autoReconnect,
+  reconnect,
+  mastodonInstance = null,
+  initialTab = null,
+}: {
+  autoReconnect: boolean;
+  reconnect: RelationsReconnectTargets;
+  /** Hôte de l'instance Mastodon liée : « Injoignable depuis … » (050). */
+  mastodonInstance?: string | null;
+  /** `?tab=` (05/11) : l'onglet d'arrivée demandé, s'il fait partie des onglets montrés. */
+  initialTab?: MyNetworkTab | null;
+}) {
+  const t = useTranslations('v3Relations');
+  const tSections = useTranslations('v3Relations.sections');
+  const locale = useLocale();
+  const router = useRouter();
+  const panelId = useId();
+  const stats = useHeaderStats();
+
+  // Arrivé ici au retour d'un détour par l'onboarding : le marqueur a servi.
+  useEffect(() => clearAppReturn(), []);
+
+  /* ── Onglets ─────────────────────────────────────────────────────────── */
+
+  const toFollow = useMyNetworkList(autoReconnect ? null : 'to_follow');
+  const toFollowEmpty = !autoReconnect && toFollow.status === 'ready' && toFollow.firstPage ? isToFollowEmpty(toFollow.firstPage) : null;
+  const tabs = relationTabs(autoReconnect, toFollowEmpty);
+  const [chosenTab, setChosenTab] = useState<MyNetworkTab | null>(initialTab);
+  // `?tab=` a servi : retiré de l'adresse (un rechargement repartirait sur l'onglet d'arrivée).
+  useEffect(() => {
+    if (!initialTab) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete(V3_RELATIONS_TAB_PARAM);
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  }, [initialTab]);
+  // Vous suit réduit à une communauté du bloc (090) ; null = tous les followers.
+  const [communityFilter, setCommunityFilter] = useState<number | null>(null);
+  // Desktop, DK5 (06/11) : ou une sous-communauté de cette communauté (122), posée par
+  // « Voir les N dans le panneau → » de la modale de la carte.
+  const [subFilter, setSubFilter] = useState<string | null>(null);
+  const activeTab = chosenTab && tabs.includes(chosenTab) ? chosenTab : arrivalTab(autoReconnect, toFollowEmpty);
+  const other = useMyNetworkList(activeTab === 'to_follow' ? null : activeTab, activeTab === 'followers' ? communityFilter : null, activeTab === 'followers' ? subFilter : null);
+  // 052 : « Nouveaux depuis votre dernière visite » (À suivre) et « Suivis ces 7 derniers jours » (Suivi).
+  const toFollowNewCount = toFollow.firstPage?.newCount ?? 0;
+  const recentFollows = useRecentFollows(activeTab === 'following' ? (other.firstPage?.recent ?? null) : null);
+  const recentListId = useId();
+  const list = activeTab === 'to_follow' ? toFollow : other;
+
+  // Pas de point sur l'onglet À suivre (retiré le 01/10) : il n'apparaissait jamais à l'arrivée
+  // (l'onglet marquait tout comme vu aussitôt), et la section « Nouveaux depuis votre dernière
+  // visite » (052) dit la même chose, dans la liste.
+
+  const changeTab = (tab: MyNetworkTab) => {
+    if (tab === activeTab) return;
+    trackUmami(`relations_tab_${tab}_click`);
+    setChosenTab(tab);
+    setCommunityFilter(null);
+    setSubFilter(null);
+    // Pas de cache en v1 : À suivre se relit à l'ouverture (les autres onglets se lisent au montage de leur liste).
+    if (tab === 'to_follow') void toFollow.reload();
+  };
+
+  /* ── Communautés des followers, sources à reconnecter ───────────────── */
+
+  const [communities, setCommunities] = useState<FollowersCommunityStat[] | null>(null);
+  useEffect(() => {
+    if (activeTab !== 'followers' || communities !== null) return;
+    void apiRequest<{ communities?: FollowersCommunityStat[] }>('/api/graph/followers-community-stats', { cache: 'no-store' }).then((result) => {
+      setCommunities(result.ok ? (result.data.communities ?? []) : []);
+    });
+  }, [activeTab, communities]);
+  const catalog = useCommunities();
+  // Desktop, DK5 (esquisse D8) : une pastille ouvre la modale « Vos relations dans <nom> » sur la
+  // carte (sa pastille allumée, la liste pas encore filtrée) ; « Voir les N dans le panneau → » de la
+  // modale pose le filtre. Un second clic sur la pastille de la modale ouverte la ferme. Mobile : le
+  // filtre, comme avant.
+  const isDesktop = useIsDesktop();
+  const relationsMap = useRelationsMap();
+  const modalCommunity = isDesktop && relationsMap.modal && relationsMap.modal.sub === null ? relationsMap.modal.community : null;
+  const selectCommunity = (community: number) => {
+    if (isDesktop) {
+      if (modalCommunity === community) {
+        trackUmami('relations_modal_close');
+        relationsMap.closeModal();
+        return;
+      }
+      trackUmami('relations_followers_community_open', { community });
+      relationsMap.openModal({ community, sub: null, anchor: null });
+      return;
+    }
+    const next = nextCommunityFilter(communityFilter, community);
+    if (next !== null) trackUmami('relations_followers_community_filter', { community: next });
+    else trackUmami('relations_followers_community_clear');
+    setCommunityFilter(next);
+  };
+  // « ✕ Toutes » sous les pastilles, « Voir tous vos followers » de la liste filtrée vide.
+  const clearCommunityFilter = () => {
+    trackUmami('relations_followers_community_clear');
+    setCommunityFilter(null);
+    setSubFilter(null);
+  };
+  const filterName = communityFilter !== null ? ((subFilter ? catalog.subName(subFilter) : null) ?? catalog.name(communityFilter)) : null;
+  // L'onglet ouvert : la carte du layout allume ses personnes (06/11 ; desktop seulement).
+  const { setTab: setMapTab } = relationsMap;
+  useEffect(() => {
+    setMapTab(isDesktop ? relationsMapTab(activeTab) : null);
+  }, [isDesktop, activeTab, setMapTab]);
+  useEffect(() => () => setMapTab(null), [setMapTab]);
+  // « Voir les N dans le panneau → » : Vous suit, filtré sur la communauté ou la sous-communauté.
+  const { filterRequest, clearFilterRequest } = relationsMap;
+  useEffect(() => {
+    if (!filterRequest) return;
+    setChosenTab('followers');
+    setCommunityFilter(filterRequest.community);
+    setSubFilter(filterRequest.sub);
+    clearFilterRequest();
+  }, [filterRequest, clearFilterRequest]);
+
+  // Archives X et LinkedIn à importer (04/11) : le bandeau d'« À suivre », sauf s'il a été
+  // masqué sur cet appareil ; lu après le montage (localStorage).
+  const { archives, loaded: archivesLoaded } = useArchiveImportProgress();
+  const [archiveBannerDismissed, setArchiveBannerDismissed] = useState(true);
+  useEffect(() => setArchiveBannerDismissed(readArchiveBannerDismissed()), []);
+  const archivesOffered = archivesLoaded && !archiveBannerDismissed ? archivesToOffer(archives) : [];
+
+  const [syncReauth, setSyncReauth] = useState<ReauthProvider[]>([]);
+  useEffect(() => {
+    void apiRequest<{ jobs?: { provider: string; status: string }[] }>('/api/network-sync/status', { cache: 'no-store' }).then((result) => {
+      if (result.ok) setSyncReauth(reauthProviders(result.data.jobs ?? []));
+    });
+  }, []);
+
+  /* ── « Mes relations (133/332) » ─────────────────────────────────────── */
+
+  // En échec : on garde les derniers chiffres connus (null au premier chargement → pas de chiffres).
+  const [relationsCounts, setRelationsCounts] = useState<RelationsCounts | null>(null);
+  const loadRelationsCounts = useCallback(() => {
+    void apiRequest<RelationsCounts>('/api/stats/relations', { cache: 'no-store' }).then((result) => {
+      if (result.ok) setRelationsCounts(result.data);
+    });
+  }, []);
+  useEffect(() => loadRelationsCounts(), [loadRelationsCounts]);
+
+  /* ── Job de follow ───────────────────────────────────────────────────── */
+
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const onJobEnded = useCallback(
+    (view: FollowJobView) => {
+      trackUmami('relations_follow_job_end', { state: view.state });
+      // Un job sans aucune cible (« tout suivre » lancé par le réglage, rien à suivre) n'a rien à
+      // annoncer : la sheet ne s'ouvre pas d'elle-même (01/10). Déjà ouverte, elle dit « Rien de
+      // nouveau à suivre ».
+      if (view.total > 0) setSheetOpen(true);
+      void toFollow.reload();
+      if (activeTab !== 'to_follow') void other.reload();
+      // La fin du job change l'empreinte du cache côté serveur : chiffres recalculés.
+      loadRelationsCounts();
+    },
+    [toFollow, other, activeTab, loadRelationsCounts],
+  );
+  const followJob = useFollowJob({ onEnded: onJobEnded });
+
+  // Job arrêté (reconnexion automatique désactivée) : le worker finit son lot après l'arrêt. Une
+  // relecture des listes et du compteur, une minute après l'arrêt — seulement dans ce cas (01/10).
+  const settleRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    settleRef.current = () => {
+      void toFollow.reload();
+      if (activeTab !== 'to_follow') void other.reload();
+      loadRelationsCounts();
+    };
+  });
+  const stoppedJob = followJob.job?.state === 'cancelled' ? followJob.job : null;
+  const stoppedJobId = stoppedJob?.jobId ?? null;
+  const stoppedAt = stoppedJob?.finishedAt ?? null;
+  useEffect(() => {
+    const delay = stoppedJobSettleDelay(stoppedJobId && stoppedAt ? { state: 'cancelled', finishedAt: stoppedAt } : null);
+    if (delay === null) return;
+    const timeout = window.setTimeout(() => settleRef.current(), delay);
+    return () => window.clearTimeout(timeout);
+  }, [stoppedJobId, stoppedAt]);
+
+  // Pendant le job, « Mes relations (x/y) » suit l'avancement : relu à chaque progrès (SSE), au
+  // plus toutes les 15 s (la dernière relecture en attente part à l'échéance, pas plus tôt).
+  const countsRefreshedAt = useRef(0);
+  const jobDone = followJob.active ? (followJob.job?.done ?? null) : null;
+  useEffect(() => {
+    if (jobDone === null) return;
+    const timer = window.setTimeout(() => {
+      countsRefreshedAt.current = Date.now();
+      loadRelationsCounts();
+    }, countsRefreshDelay(countsRefreshedAt.current, Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [jobDone, loadRelationsCounts]);
+  const lastAttemptRef = useRef<string[]>([]);
+
+  const reauth = useMemo(() => {
+    const providers = new Set<ReauthProvider>(syncReauth);
+    if (followJob.job?.state === 'needs_reauth' && followJob.job.reauthProvider) providers.add(followJob.job.reauthProvider);
+    return [...providers];
+  }, [syncReauth, followJob.job]);
+
+  /* ── Sélection ───────────────────────────────────────────────────────── */
+
+  const [selection, setSelection] = useState<string[] | null>(null);
+  useEffect(() => setSelection(loadSelection()), []);
+  // Premier passage (montage) : la sélection gardée n'est pas encore relue, on n'écrase rien.
+  const selectionSaved = useRef(false);
+  useEffect(() => {
+    if (!selectionSaved.current) {
+      selectionSaved.current = true;
+      return;
+    }
+    saveSelection(selection);
+  }, [selection]);
+  const selecting = activeTab === 'to_follow' && selection !== null;
+  // La barre ne revient en bas qu'à la vraie fin : pas pendant que la suite se charge.
+  const chrome = useScrollChrome(!selecting, !list.nextCursor || list.moreCode !== null);
+  const selectable = useMemo(
+    () => (activeTab === 'to_follow' ? selectableIdentityIds(toFollow.items, toFollow.linked, followJob.pendingIdentityIds) : []),
+    [activeTab, toFollow.items, toFollow.linked, followJob.pendingIdentityIds],
+  );
+
+  /* ── Actions ─────────────────────────────────────────────────────────── */
+
+  const follow = async (identityIds: string[], source: 'row' | 'profile' | 'selection') => {
+    if (identityIds.length === 0) return;
+    trackUmami('relations_follow_click', { contacts: identityIds.length, source });
+    lastAttemptRef.current = identityIds;
+    const result = await followJob.start(identityIds);
+    if (result === 'started' || result === 'error') setSheetOpen(true);
+    if (result === 'started' && source === 'selection') setSelection(null);
+    // Rien à suivre (déjà suivi ailleurs, introuvable) : la liste relue le dit ligne par ligne.
+    if (result === 'nothing') void toFollow.reload();
+  };
+
+  const retry = () => {
+    trackUmami('relations_follow_retry_click');
+    const identityIds = followJob.launchError ? lastAttemptRef.current : (followJob.lastIdentityIds ?? []);
+    if (identityIds.length > 0) {
+      void follow(identityIds, 'row');
+      return;
+    }
+    // Demande inconnue (job repris après un rechargement sans trace) : chaque ligne a son « Réessayer ».
+    setSheetOpen(false);
+    setChosenTab('to_follow');
+    void toFollow.reload();
+  };
+
+  const connectNetwork = (network: 'bluesky' | 'mastodon') => {
+    trackUmami('relations_connect_network_click', { network });
+    markAppReturn('relations');
+    router.push(V3_NETWORK_PATH);
+  };
+
+  const reconnectNetwork = async (provider: ReauthProvider) => {
+    trackUmami('relations_reconnect_click', { network: provider });
+    markAppReturn('relations');
+    const target = reconnect[provider];
+    const result = target ? await startConnection(target.networkId, { locale, input: target.input }) : null;
+    // Handle ou instance inconnus ou refusés : le choix du réseau, avec le même retour.
+    if (result?.status !== 'redirecting') router.push(V3_NETWORK_PATH);
+  };
+
+  const [profile, setProfile] = useState<MyNetworkItem | null>(null);
+  // « Injoignable depuis … » expliqué (UnreachableSheet) ; null = fermée.
+  const [unreachable, setUnreachable] = useState<Omit<UnreachableSheetContentProps, 'onClose'> | null>(null);
+  // Dernier post du contact ouvert (F8) : seulement s'il a une identité ; sans réponse, pas de bloc.
+  const profileLastPost = useAuthorLastPost(profile?.id.startsWith('i:') ? profile.id.slice(2) : null);
+  const openProfile = (item: MyNetworkItem) => {
+    trackUmami('relations_profile_open');
+    rememberProfileOpen('relations', 'relations', item.id, item);
+    setProfile(item);
+  };
+  // Desktop (09/11) : la flèche d'une fiche ouverte depuis l'étiquette de cette carte la rouvre.
+  useProfileReturn<MyNetworkItem>('relations', 'relations', (item) => setProfile(item));
+  // Desktop, DK5 : une ligne de la modale de la carte ouvre la même carte de profil que les lignes.
+  const openProfileRef = useRef(openProfile);
+  openProfileRef.current = openProfile;
+  const { setProfileOpener } = relationsMap;
+  useEffect(() => {
+    setProfileOpener((item) => openProfileRef.current(item));
+    return () => setProfileOpener(null);
+  }, [setProfileOpener]);
+
+  const followStateOf = (item: MyNetworkItem): ContactRowFollowState => {
+    const state = rowFollowState(item, toFollow.linked);
+    const identityId = item.follow?.identityId;
+    return identityId && followJob.pendingIdentityIds.has(identityId) && (state === 'available' || state === 'failed_retry') ? 'pending' : state;
+  };
+  const profileFollowable = profile !== null && activeTab === 'to_follow' && ['available', 'failed_retry'].includes(followStateOf(profile));
+
+  // « Ne plus suivre » (U3) sur la carte d'un contact suivi, quel que soit l'onglet. La marque posée à
+  // la demande change déjà Suivi, À suivre et les compteurs : tout se relit à la fin, comme après un suivi.
+  const unfollow = useProfileUnfollow({
+    linked: toFollow.linked,
+    source: 'relations',
+    onEnded: () => {
+      void toFollow.reload();
+      if (activeTab !== 'to_follow') void other.reload();
+      loadRelationsCounts();
+    },
+    onReconnect: (network) => void reconnectNetwork(network),
+  });
+
+  /* ── Mesure (Umami) ──────────────────────────────────────────────────── */
+
+  // L'onglet regardé, joint à tout événement émis sur l'écran (cartes, sheets…).
+  useEffect(() => {
+    setUmamiScreenData({ viewing: activeTab });
+  }, [activeTab]);
+  // Le temps par onglet, et jusqu'où on défile dans sa liste (la suite chargée en fait partie).
+  const listRef = useRef<HTMLUListElement>(null);
+  useTabTime({ tabKey: activeTab, event: `relations_${activeTab}_time` });
+  useListDepth({
+    listRef,
+    listKey: list.status === 'ready' && list.items.length > 0 ? `${activeTab}:${communityFilter ?? 'all'}:${subFilter ?? ''}` : null,
+    items: list.items.length,
+    event: `relations_${activeTab}_depth`,
+    data: activeTab === 'followers' && communityFilter !== null ? { community: communityFilter } : undefined,
+  });
+  // Une liste illisible, ou sa suite : une fois par erreur affichée.
+  const listError = list.status === 'error' ? list.code : null;
+  useEffect(() => {
+    if (listError) trackUmami('relations_load_error', { code: listError });
+  }, [listError]);
+  const moreError = list.moreCode ?? null;
+  useEffect(() => {
+    if (!moreError) return;
+    trackUmami('relations_load_more_error', { code: moreError });
+    // Affichée sans ErrorReference (un texte et « Réessayer ») : comptée ici.
+    trackErrorShown(moreError);
+  }, [moreError]);
+
+  const openJobSheet = (from: 'title' | 'banner') => {
+    trackUmami('relations_job_open', { from });
+    setSheetOpen(true);
+  };
+  // « Fermer », ou la sheet fermée sans « Continuer ».
+  const closeJobSheet = () => {
+    trackUmami('relations_job_close', followJob.job && !followJob.launchError ? { state: followJob.job.state } : undefined);
+    setSheetOpen(false);
+    followJob.clearLaunchError();
+  };
+
+  /* ── Rendu ───────────────────────────────────────────────────────────── */
+
+  const emptyTab = activeTab === 'to_follow' ? null : activeTab;
+  const loading = list.status === 'loading' || list.status === 'idle';
+  const showSelectionToolbar = activeTab === 'to_follow' && list.status === 'ready' && list.items.length > 0;
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <RelationsSubHeader
+        accounts={stats.accounts}
+        newLast24h={stats.newLast24h}
+        autoReconnect={autoReconnect}
+        settingsHref={settingsSectionLink('data')}
+        onSettingsClick={() => trackUmami('relations_settings_click')}
+        className="mt-6"
+      />
+      <StickyScreenHeader retracted={chrome.retracted} onFocus={chrome.reveal}>
+        <RelationsTitle counts={relationsCounts} jobRunning={followJob.active} onOpenJob={() => openJobSheet('title')} />
+        <RelationTabs
+          tabs={tabs.map((id) => ({ id }))}
+          active={activeTab}
+          onChange={(tab) => {
+            changeTab(tab);
+            chrome.reveal();
+          }}
+          panelId={panelId}
+          className="mt-3"
+        />
+        {showSelectionToolbar ? (
+          <SelectionToolbar
+            selecting={selecting}
+            onStart={() => {
+              trackUmami('relations_selection_start');
+              setSelection([]);
+            }}
+            onSelectAll={() => {
+              trackUmami('relations_selection_all');
+              setSelection((current) => selectAllLoaded(current ?? [], selectable));
+            }}
+            onCancel={() => {
+              trackUmami('relations_selection_cancel');
+              setSelection(null);
+            }}
+            className="pt-7"
+          />
+        ) : null}
+      </StickyScreenHeader>
+
+      <div id={panelId} role="tabpanel" aria-labelledby={relationTabId(activeTab)} className="flex flex-1 flex-col pt-1">
+        {/* Filtré, le bloc reste même quand la liste est vide : c'est de là qu'on enlève le filtre ; il
+            reste aussi pendant le chargement d'une liste (filtre posé ou retiré) : rien ne saute. */}
+        {activeTab === 'followers' && (list.items.length > 0 || communityFilter !== null || loading) && communities && communities.length > 0 ? (
+          <FollowersCommunities
+            stats={communities}
+            selected={communityFilter}
+            selectedLabel={subFilter ? filterName : null}
+            highlighted={modalCommunity}
+            onSelect={selectCommunity}
+            onClear={clearCommunityFilter}
+            onExpandedChange={(open) => trackUmami('relations_followers_communities_toggle', { open })}
+            className="pb-4"
+          />
+        ) : null}
+
+        {reauth.map((provider) => (
+          <ReauthBanner key={provider} network={provider} onReconnect={() => void reconnectNetwork(provider)} className="mb-3" />
+        ))}
+        {followJob.active && followJob.job && !sheetOpen ? (
+          <FollowJobBanner job={followJob.job} onOpen={() => openJobSheet('banner')} className="mb-3" />
+        ) : null}
+
+        {activeTab === 'to_follow' && !selecting && archivesOffered.length > 0 ? (
+          <ArchiveImportBanner
+            networks={archivesOffered}
+            onImport={() => {
+              trackUmami('relations_archive_banner_click');
+              router.push(archivePagePath(archivesOffered.length === 1 ? archivesOffered[0] : null, 'relations'));
+            }}
+            onClose={() => {
+              trackUmami('relations_archive_banner_close');
+              dismissArchiveBanner();
+              setArchiveBannerDismissed(true);
+            }}
+            className="mb-3"
+          />
+        ) : null}
+        {activeTab === 'to_follow' && !selecting
+          ? list.unlinked.map((block) => (
+              <ConnectNetworkBlock key={block.network} block={block} onConnect={() => connectNetwork(block.network)} className="mx-1.5 mb-4" />
+            ))
+          : null}
+
+        {loading ? (
+          <div aria-busy="true">
+            <p className="sr-only" role="status">
+              {t('loading')}
+            </p>
+            {[0, 1, 2, 3, 4, 5].map((index) => (
+              <ContactRowSkeleton key={index} index={index} />
+            ))}
+          </div>
+        ) : list.status === 'error' && list.code ? (
+          <div className="flex flex-col items-center gap-4 px-6 py-8">
+            <SettingsErrorMessage code={list.code} />
+            <PrimaryButton
+              fullWidth
+              onClick={() => {
+                trackUmami('relations_load_retry');
+                void list.reload();
+              }}
+            >
+              {t('retry')}
+            </PrimaryButton>
+          </div>
+        ) : list.items.length === 0 ? (
+          emptyTab ? (
+            <RelationsEmptyState
+              tab={emptyTab}
+              community={emptyTab === 'followers' && filterName ? { name: filterName, onClear: clearCommunityFilter } : undefined}
+            />
+          ) : null
+        ) : (
+          <>
+          {activeTab === 'following' && recentFollows.count > 0 ? (
+            <section aria-labelledby={`${recentListId}-title`}>
+              <RelationsSectionTitle tone="new">
+                <span id={`${recentListId}-title`}>{tSections('recentFollows', { count: recentFollows.count })}</span>
+              </RelationsSectionTitle>
+              <ul id={recentListId}>
+                {recentFollows.items.map((item) => (
+                  <li key={item.id}>
+                    <ContactRow mode="added" item={item} onOpen={() => openProfile(item)} />
+                  </li>
+                ))}
+              </ul>
+              {recentFollows.remaining > 0 ? (
+                <RelationsShowMore
+                  controls={recentListId}
+                  loading={recentFollows.loading}
+                  onClick={() => {
+                    trackUmami('relations_recent_more_click');
+                    void recentFollows.loadMore();
+                  }}
+                >
+                  {tSections('showMore', { count: recentFollows.remaining })}
+                </RelationsShowMore>
+              ) : null}
+              {recentFollows.code ? (
+                <p className="px-6 pb-2 text-center font-body text-caption text-on-bg-muted">{t('loadMoreError')}</p>
+              ) : null}
+              <RelationsSectionTitle>{tSections('allFollows')}</RelationsSectionTitle>
+            </section>
+          ) : null}
+          <ul ref={listRef}>
+            {list.items.map((item, index) => {
+              const identityId = item.follow?.identityId ?? null;
+              if (activeTab !== 'to_follow') {
+                return (
+                  <li key={item.id} data-index={index}>
+                    <ContactRow mode="added" item={item} onOpen={() => openProfile(item)} />
+                  </li>
+                );
+              }
+              const heading = toFollowHeadingAt(index, toFollowNewCount);
+              const headingRow =
+                heading === 'new' ? (
+                  <RelationsSectionTitle tone="new">{tSections('newSinceVisit', { count: toFollowNewCount })}</RelationsSectionTitle>
+                ) : heading === 'already' ? (
+                  <RelationsSectionTitle>{tSections('alreadyListed')}</RelationsSectionTitle>
+                ) : null;
+              if (selecting && selection) {
+                return (
+                  <li key={item.id} data-index={index}>
+                    {headingRow}
+                    <ContactRow
+                      mode="select"
+                      item={item}
+                      selected={identityId !== null && selection.includes(identityId)}
+                      selectable={identityId !== null && selectable.includes(identityId)}
+                      onToggle={() => identityId && setSelection((current) => toggleIdentityId(current ?? [], identityId))}
+                    />
+                  </li>
+                );
+              }
+              return (
+                <li key={item.id} data-index={index}>
+                  {headingRow}
+                  <ContactRow
+                    mode="add"
+                    item={item}
+                    followState={followStateOf(item)}
+                    instance={mastodonInstance}
+                    onExplain={() => {
+                      const kind = followStateOf(item) === 'instance_down' ? 'instance_down' : 'unreachable';
+                      trackUmami('relations_unreachable_open', { kind });
+                      setUnreachable({
+                        kind,
+                        name: contactDisplayName(item, t('row.unnamed')),
+                        instance: mastodonInstance,
+                        targetInstance: targetInstanceWithStatus(item, kind),
+                      });
+                    }}
+                    onFollow={() => identityId && void follow([identityId], 'row')}
+                    onOpen={() => openProfile(item)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+          </>
+        )}
+
+        {list.status === 'ready' && list.nextCursor && !list.moreCode ? <LoadMoreSentinel onVisible={() => void list.loadMore()} /> : null}
+        {list.loadingMore ? <ContactRowSkeleton /> : null}
+        {list.moreCode ? (
+          <p className="flex flex-wrap items-center justify-center gap-2 px-6 py-4 font-body text-caption text-on-bg-muted">
+            {t('loadMoreError')}
+            <TextLink
+              onClick={() => {
+                trackUmami('relations_load_more_retry');
+                void list.loadMore();
+              }}
+            >
+              {t('retry')}
+            </TextLink>
+          </p>
+        ) : null}
+
+        {selecting && selection ? (
+          <FollowSelectionBar count={selection.length} loading={followJob.starting} onFollow={() => void follow(selection, 'selection')} className="mt-auto" />
+        ) : null}
+      </div>
+
+      <FollowJobSheet
+        open={sheetOpen}
+        onOpenChange={(open) => {
+          if (open) setSheetOpen(true);
+          else closeJobSheet();
+        }}
+        job={followJob.launchError ? null : followJob.job}
+        launchError={followJob.launchError}
+        retrying={followJob.starting}
+        onContinue={() => {
+          trackUmami('relations_job_continue');
+          setSheetOpen(false);
+          setChosenTab('following');
+        }}
+        onClose={closeJobSheet}
+        onRetry={retry}
+        onReconnect={(network) => void reconnectNetwork(network)}
+        mastodonInstance={mastodonInstance}
+      />
+      <UnreachableSheet target={unreachable} onOpenChange={(open) => !open && setUnreachable(null)} />
+      <ProfileSheet
+        item={profile}
+        source="relations"
+        lastPost={profileLastPost}
+        onOpenChange={(open) => {
+          if (!open) setProfile(null);
+        }}
+        unfollow={
+          profile
+            ? unfollow.action(
+                profile,
+                identityIdFromKey(profile.id) ?? profile.follow?.identityId ?? null,
+                () => setProfile(null),
+                activeTab === 'to_follow' && ['available', 'failed_retry', 'pending'].includes(followStateOf(profile)),
+              )
+            : null
+        }
+        onFollow={
+          profileFollowable && profile?.follow
+            ? () => {
+                const identityId = profile.follow!.identityId;
+                setProfile(null);
+                void follow([identityId], 'profile');
+              }
+            : undefined
+        }
+      />
+      <UnfollowSheets sheets={unfollow.sheets} />
+    </div>
+  );
+}

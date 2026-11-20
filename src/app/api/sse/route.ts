@@ -1,9 +1,12 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { redis } from '@/lib/redis';
 import { auth } from '@/app/auth';
 import logger from '@/lib/log_utils';
 import { SSE_GRAPH_CHANNEL, SSE_HEARTBEAT_INTERVAL_MS, type SSEEvent } from '@/lib/sse/constants';
 import { checkRateLimit, rateLimitResponse, RATE_LIMIT_CONFIGS } from '@/lib/validation/rate-limit';
+import { ERROR_CACHE_CONTROL } from '@/lib/api-errors';
+import { clientIp } from '@/lib/clientIp';
+import { createSseHub, sseClientKey, type SseHub, type SseStream } from '@/lib/sse/hub';
 
 /**
  * GET /api/sse
@@ -18,10 +21,24 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMIT_CONFIGS } from '@/lib/val
  * Authentication is optional:
  * - Authenticated users receive user-specific events + public events
  * - Anonymous users receive only public events (labels, nodeTypes, stats:global)
+ *
+ * Un seul abonné Redis par processus (`sseHub`), qui distribue aux flux ouverts ; un plafond de flux
+ * ouverts en même temps par personne, ou par adresse pour un anonyme (V3-09) : au-delà, 429.
  */
+declare global {
+  // eslint-disable-next-line no-var
+  var __sseHub: SseHub | undefined;
+}
+
+/** Le registre du processus (gardé sur globalThis : un rechargement du module en dev n'ouvre pas un second abonné). */
+function processHub(): SseHub {
+  globalThis.__sseHub ??= createSseHub(() => redis.createSubscriber(), SSE_GRAPH_CHANNEL);
+  return globalThis.__sseHub;
+}
+
 export async function GET(request: NextRequest) {
-  const clientIp = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
-  const rateLimitResult = checkRateLimit('/api/sse', clientIp);
+  const ip = clientIp(request);
+  const rateLimitResult = await checkRateLimit('/api/sse', ip);
   if (!rateLimitResult.allowed) {
     return rateLimitResponse(rateLimitResult, RATE_LIMIT_CONFIGS['/api/sse']);
   }
@@ -35,25 +52,49 @@ export async function GET(request: NextRequest) {
     // Anonymous user - will only receive public events
   }
 
+  const hub = processHub();
   const encoder = new TextEncoder();
-  let subscriber: ReturnType<typeof redis.createSubscriber> | null = null;
   let heartbeatInterval: NodeJS.Timeout | null = null;
   let isControllerClosed = false;
+  let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
 
-  const stream = new ReadableStream({
+  const send = (chunk: string) => {
+    if (isControllerClosed || !streamController) return;
+    streamController.enqueue(encoder.encode(chunk));
+  };
+
+  // La place est prise avant d'ouvrir le flux : au-delà du plafond, rien n'est ouvert.
+  const registration: SseStream | null = hub.open(sseClientKey(userId, ip), userId, (event) => {
+    send(`data: ${JSON.stringify(event)}\n\n`);
+  });
+  if (!registration) {
+    logger.logWarning('SSE', 'Too many concurrent streams', userId ? 'person' : 'anonymous address', userId || 'anonymous');
+    return NextResponse.json(
+      { error: 'Too many open event streams', code: 'ERR_SRV_RATE_LIMITED', retryAfter: 30 },
+      { status: 429, headers: { 'Cache-Control': ERROR_CACHE_CONTROL, 'Retry-After': '30' } },
+    );
+  }
+
+  const release = () => {
+    isControllerClosed = true;
+    if (heartbeatInterval) {
+      clearInterval(heartbeatInterval);
+      heartbeatInterval = null;
+    }
+    registration.close();
+  };
+
+  const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      streamController = controller;
       try {
-        // Create a dedicated Redis subscriber client
-        subscriber = redis.createSubscriber();
-
-        // Subscribe to the SSE channel
-        await subscriber.subscribe(SSE_GRAPH_CHANNEL);
+        // L'abonnement du processus (fait une fois)
+        await hub.ready();
 
         logger.logInfo('SSE', 'Client connected', `User: ${userId || 'anonymous'}`, userId || 'anonymous');
 
         // Send initial connection event
-        const connectEvent = `data: ${JSON.stringify({ type: 'connected', userId, timestamp: Date.now() })}\n\n`;
-        controller.enqueue(encoder.encode(connectEvent));
+        send(`data: ${JSON.stringify({ type: 'connected', userId, timestamp: Date.now() })}\n\n`);
 
         // Send initial global stats from Redis cache
         try {
@@ -66,7 +107,7 @@ export async function GET(request: NextRequest) {
               userId: null,
               timestamp: Date.now(),
             };
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(initialStatsEvent)}\n\n`));
+            send(`data: ${JSON.stringify(initialStatsEvent)}\n\n`);
             logger.logInfo('SSE', 'Sent initial global stats', `users.total=${stats.users?.total}`, userId || 'anonymous');
           }
         } catch (statsError) {
@@ -85,49 +126,13 @@ export async function GET(request: NextRequest) {
                 userId,
                 timestamp: Date.now(),
               };
-              controller.enqueue(encoder.encode(`data: ${JSON.stringify(initialUserStatsEvent)}\n\n`));
+              send(`data: ${JSON.stringify(initialUserStatsEvent)}\n\n`);
               logger.logInfo('SSE', 'Sent initial user stats', `User: ${userId}`, userId);
             }
           } catch (userStatsError) {
             logger.logWarning('SSE', 'Failed to send initial user stats', userStatsError instanceof Error ? userStatsError.message : String(userStatsError), userId);
           }
         }
-
-        // Handle incoming messages from Redis pub/sub
-        subscriber.on('message', (channel: string, message: string) => {
-          if (isControllerClosed) return;
-          
-          try {
-            const event: SSEEvent = JSON.parse(message);
-
-            // Filter user-specific events
-            // If event has userId and it doesn't match current user, skip
-            if (event.userId && event.userId !== userId) {
-              return;
-            }
-
-            // For user-specific event types, only send to authenticated users
-            if ((event.type === 'followers' || event.type === 'followings' || event.type === 'stats:user') && !userId) {
-              return;
-            }
-
-            // Send the event to the client
-            const sseData = `data: ${JSON.stringify(event)}\n\n`;
-            controller.enqueue(encoder.encode(sseData));
-
-          } catch (parseError) {
-            logger.logError('SSE', 'Failed to parse message', parseError instanceof Error ? parseError.message : String(parseError), userId || 'anonymous');
-          }
-        });
-
-        // Handle Redis errors
-        subscriber.on('error', (error: Error) => {
-          logger.logError('SSE', 'Redis subscriber error', error.message, userId || 'anonymous');
-          if (!isControllerClosed) {
-            isControllerClosed = true;
-            controller.close();
-          }
-        });
 
         // Heartbeat to keep connection alive (prevents proxy/load balancer timeouts)
         heartbeatInterval = setInterval(() => {
@@ -137,17 +142,17 @@ export async function GET(request: NextRequest) {
           }
           try {
             // SSE comment (starts with :) - doesn't trigger onmessage but keeps connection alive
-            controller.enqueue(encoder.encode(`: heartbeat ${Date.now()}\n\n`));
+            send(`: heartbeat ${Date.now()}\n\n`);
           } catch {
-            // Controller might be closed
-            if (heartbeatInterval) clearInterval(heartbeatInterval);
+            // Controller closed: free the slot
+            release();
           }
         }, SSE_HEARTBEAT_INTERVAL_MS);
 
       } catch (error) {
         logger.logError('SSE', 'Failed to setup SSE stream', error instanceof Error ? error.message : String(error), userId || 'anonymous');
         if (!isControllerClosed) {
-          isControllerClosed = true;
+          release();
           controller.close();
         }
       }
@@ -155,19 +160,7 @@ export async function GET(request: NextRequest) {
 
     cancel() {
       // Cleanup when client disconnects
-      isControllerClosed = true;
-      
-      if (heartbeatInterval) {
-        clearInterval(heartbeatInterval);
-        heartbeatInterval = null;
-      }
-
-      if (subscriber) {
-        subscriber.unsubscribe(SSE_GRAPH_CHANNEL).catch(() => {});
-        subscriber.quit().catch(() => {});
-        subscriber = null;
-      }
-
+      release();
       logger.logInfo('SSE', 'Client disconnected', `User: ${userId || 'anonymous'}`, userId || 'anonymous');
     }
   });
@@ -181,4 +174,3 @@ export async function GET(request: NextRequest) {
     },
   });
 }
-

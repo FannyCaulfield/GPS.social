@@ -1,65 +1,43 @@
-import {getRequestConfig} from 'next-intl/server';
+import { getRequestConfig } from 'next-intl/server';
 import { headers } from 'next/headers';
+import { builtOverrides, composeMessages, type Messages } from './textOverrides';
 
-// Fonction utilitaire pour fusionner récursivement les objets de traduction
-function deepMerge(target: any, source: any) {
-  const output = { ...target };
-  
-  if (isObject(target) && isObject(source)) {
-    Object.keys(source).forEach(key => {
-      if (isObject(source[key])) {
-        if (!(key in target)) {
-          Object.assign(output, { [key]: source[key] });
-        } else {
-          output[key] = deepMerge(target[key], source[key]);
-        }
-      } else {
-        Object.assign(output, { [key]: source[key] });
-      }
-    });
+/**
+ * Les textes d'une requête : `messages/en.json` sous la langue demandée (repli), et par-dessus les
+ * textes retouchés dans `/admin/textes` (`docs/etat/ETAT_admin_textes.md`), tels que le build les a
+ * écrits (`messages/overrides/`) — jamais lus en base, ni pour un membre ni pour le compte admin.
+ */
+
+/** Les textes de chaque langue : fichiers + surcharge du build, calculés une fois par processus. */
+const composed = new Map<string, Promise<Messages>>();
+
+function messagesOf(locale: string): Promise<Messages> {
+  let pending = composed.get(locale);
+  if (!pending) {
+    pending = (async () => {
+      const english = (await import(`../../messages/en.json`)).default as Messages;
+      const englishOverrides = (await builtOverrides('en')).texts;
+      if (locale === 'en') return composeMessages(english, englishOverrides);
+      const own = (await import(`../../messages/${locale}.json`)).default as Messages;
+      return composeMessages(english, englishOverrides, { messages: own, overrides: (await builtOverrides(locale)).texts });
+    })();
+    // Une langue sans fichier : pas gardée (le repli se refait, comme avant).
+    pending.catch(() => composed.delete(locale));
+    composed.set(locale, pending);
   }
-  
-  return output;
-}
-
-// Vérifier si une valeur est un objet
-function isObject(item: any): boolean {
-  return item && typeof item === 'object' && !Array.isArray(item);
+  return pending;
 }
 
 export default getRequestConfig(async () => {
   const headersList = await headers();
   const locale = headersList.get('X-NEXT-INTL-LOCALE') || 'fr';
-  
-  // Charger d'abord les traductions en anglais comme fallback
-  const defaultMessages = (await import(`../../messages/en.json`)).default;
-  
-  // Si la locale est déjà en anglais, pas besoin de fusionner
-  if (locale === 'en') {
-    return {
-      messages: defaultMessages,
-      locale: 'en'
-    };
-  }
-  
+
+  if (locale === 'en') return { messages: await messagesOf('en'), locale: 'en' };
   try {
-    // Charger les traductions de la langue demandée
-    const localeMessages = (await import(`../../messages/${locale}.json`)).default;
-    
-    // Fusionner les traductions, en donnant priorité à la langue demandée
-    const mergedMessages = deepMerge(defaultMessages, localeMessages);
-    
-    return {
-      messages: mergedMessages,
-      locale: locale
-    };
+    return { messages: await messagesOf(locale), locale };
   } catch (error) {
     console.error(`Failed to load translations for locale ${locale}:`, error);
-    
-    // En cas d'erreur, utiliser les traductions anglaises par défaut
-    return {
-      messages: defaultMessages,
-      locale: locale // Conserver la locale demandée pour l'interface
-    };
+    // En cas d'erreur, les textes anglais (la langue demandée reste celle de l'interface).
+    return { messages: await messagesOf('en'), locale };
   }
 });

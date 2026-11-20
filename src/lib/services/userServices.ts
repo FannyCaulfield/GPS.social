@@ -3,6 +3,8 @@ import { redis } from '@/lib/redis';
 import { NewsletterUpdate, ShareEvent, User } from '../types/user';
 import { isValidEmail } from '../utils';
 import logger from '../log_utils';
+import type { ConsentWriteOptions } from '@/lib/repositories/consent/pg-consent-repository';
+import type { FeedConsentState } from '@/lib/consent/feedConsentPolicy';
 
 export class UserService {
   private repository: UserRepository;
@@ -85,9 +87,23 @@ export class UserService {
     metadata?: {
       ip_address?: string;
       user_agent?: string;
-    }
+    },
+    options?: ConsentWriteOptions
   ): Promise<void> {
-    await this.repository.updateConsent(userId, type, value, metadata);
+    await this.repository.updateConsent(userId, type, value, metadata, options);
+  }
+
+  /**
+   * État du consentement `feed` d'une personne (F13) : valeur et origine de la ligne active,
+   * date de « sheet vue ». Sert au GET de la route (`feedOrigin`, `feedSeenAt`) et au notifier.
+   */
+  async getFeedConsentState(userId: string): Promise<FeedConsentState> {
+    return this.repository.getFeedConsentState(userId);
+  }
+
+  /** La sheet d'information du partage des posts a été vue (131) : aucun consentement écrit. */
+  async markFeedNoticeSeen(userId: string): Promise<void> {
+    await this.repository.markFeedNoticeSeen(userId);
   }
 
   /**

@@ -19,6 +19,10 @@ import {
 import { detectXssPayload } from '@/lib/security/xss-detection';
 import { detectSqlInjectionPayload } from '@/lib/security/sql-detection';
 import { touchUserPresence } from '@/lib/services/providerAccountSyncService';
+import { apiError, internalErrorResponse } from '@/lib/api-errors';
+import { clientIp } from '@/lib/clientIp';
+import { adminAccessOf } from '@/lib/admin/adminAccess';
+import { contentTypeIs, isCrossSiteRequest } from './origin';
 
 // Safe detector for Next.js redirect errors (e.g., NEXT_REDIRECT from NextAuth signIn)
 function isNextRedirect(err: unknown): boolean {
@@ -33,6 +37,40 @@ function isNextRedirect(err: unknown): boolean {
   }
 }
 
+/**
+ * Les erreurs zod rendues et journalisées : les 20 premières et leur nombre, jamais toutes.
+ * zod 3 vérifie chaque élément d'une liste, même au-delà de son `.max()`, et garde une erreur par
+ * élément faux (GHSA-mrhx-c7xc-m3w5, corrigé en zod 4 seulement) : un corps de liste géant ferait
+ * sinon un journal et une réponse de centaines de Mo. Même forme qu'avant (`name`, `issues`).
+ * Ne lit jamais `error.message` (en zod 3, toutes les erreurs mises en JSON).
+ */
+export const MAX_REPORTED_ZOD_ISSUES = 20;
+
+/**
+ * Le plus grand nombre d'éléments qu'une liste (ou de clés qu'un objet) d'un corps JSON peut avoir
+ * avant zod, par défaut. Plus longues listes légitimes au 19/11 : `follow-jobs` 1 000, import des
+ * personnes morales 5 000. Sans ce plafond, 2 Mo de `[1,1,…]` donnent à zod 3 un million
+ * d'erreurs (675 Mo mesurés sur le schéma de `follow-jobs`).
+ */
+export const DEFAULT_MAX_COLLECTION_ITEMS = 10000;
+
+/** Vrai dès qu'une liste ou un objet de `value` dépasse `limit` éléments (parcours sans récursion). */
+export function hasOversizedCollection(value: unknown, limit: number): boolean {
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === null || typeof current !== 'object') continue;
+    const children = Array.isArray(current) ? current : Object.values(current as Record<string, unknown>);
+    if (children.length > limit) return true;
+    for (const child of children) if (child !== null && typeof child === 'object') stack.push(child);
+  }
+  return false;
+}
+
+export function zodErrorDetails(error: ZodError): { name: 'ZodError'; issues: ZodError['issues']; issueCount: number } {
+  return { name: 'ZodError', issues: error.issues.slice(0, MAX_REPORTED_ZOD_ISSUES), issueCount: error.issues.length };
+}
+
 export interface ValidationOptions {
   requireAuth?: boolean;
   applySecurityChecks?: boolean;
@@ -43,6 +81,31 @@ export interface ValidationOptions {
   queryParamsSchema?: z.ZodSchema<any>; 
   excludeFromSecurityChecks?: string[]; // Liste des champs à exclure des vérifications de sécurité (body)
   excludeQueryParamsFromSecurity?: string[]; // Liste des query params à exclure des vérifications de sécurité (URL)
+  /**
+   * Routes de dépôt seulement : plafond du corps, vérifié sur `Content-Length` AVANT toute lecture
+   * (`formData()` et `text()` chargent tout le corps en mémoire). Absent ou illisible → 400
+   * `ERR_UPLOAD_INVALID_FORMAT` ; au-dessus → 400 `ERR_UPLOAD_TOO_LARGE`. Node ne lit jamais plus
+   * que la longueur déclarée ; un envoi `chunked` (sans longueur) est refusé.
+   */
+  maxUploadBytes?: number;
+  /**
+   * Plafond du nombre d'éléments de toute liste (et de clés de tout objet) du corps JSON, vérifié
+   * avant zod : au-dessus, 400 `ERR_SRV_VALIDATION`. Défaut `DEFAULT_MAX_COLLECTION_ITEMS` ; à
+   * monter seulement pour une route qui en reçoit davantage (archive LinkedIn : 100 000).
+   */
+  maxCollectionItems?: number;
+  /**
+   * Routes de `/admin` (relevé du 13/11) : tout autre compte, connecté ou non, reçoit la 404 sans
+   * corps de la page — avant la limite, la lecture du corps et la validation (sans quoi un non-admin
+   * recevait 400 et les détails du schéma, ou 401). Le gestionnaire vérifie encore (deux verrous).
+   */
+  adminOnly?: boolean;
+  /**
+   * Routes appelées en continu par l'infrastructure (`/api/admin/check`, la porte de `/umami`, à
+   * chaque requête de l'interface d'Umami) : ni mise à jour de présence ni ligne de journal pour une
+   * session absente.
+   */
+  lightweight?: boolean;
 }
 
 /**
@@ -55,9 +118,8 @@ async function getRateLimitIdentifier(
 ): Promise<string> {
   switch (config.identifier) {
     case 'ip':
-      return request.headers.get('x-forwarded-for') || 
-             request.headers.get('x-real-ip') || 
-             'unknown-ip';
+      // `x-real-ip` (nginx), sinon la dernière valeur de `x-forwarded-for` : jamais une valeur écrite par le client (V3-08).
+      return clientIp(request);
     
     case 'userId':
       return session?.user?.id || 'anonymous';
@@ -305,7 +367,11 @@ export function withValidation<Out, In = Out>(
       validateQueryParams = true, 
       queryParamsSchema = z.object({}).passthrough(), 
       excludeFromSecurityChecks = [],
-      excludeQueryParamsFromSecurity = []
+      excludeQueryParamsFromSecurity = [],
+      maxUploadBytes,
+      maxCollectionItems = DEFAULT_MAX_COLLECTION_ITEMS,
+      adminOnly = false,
+      lightweight = false,
     } = options;
     
     const url = new URL(request.url);
@@ -313,6 +379,15 @@ export function withValidation<Out, In = Out>(
     const method = request.method;
     
     
+    // 0. Requête qui écrit, envoyée par un autre site (V3-19) : refusée avant tout le reste.
+    if (isCrossSiteRequest(request)) {
+      logger.logError('Security', `${method} ${endpoint}`, 'Cross-site request rejected', 'anonymous',
+        request.headers.get('origin') || 'none',
+        clientIp(request)
+      );
+      return apiError(403, 'ERR_SRV_SECURITY_REJECTED', 'Cross-site request rejected');
+    }
+
     try {
       // 1. Authentification
       let session: Session | null = null;
@@ -320,18 +395,27 @@ export function withValidation<Out, In = Out>(
         session = await auth();
         
         if (!session?.user?.id) {
-          logger.logError('Validation', `${method} ${endpoint}`, 'Authentication required but not provided', 'anonymous');
-          return NextResponse.json(
-            { error: 'Unauthorized' },
-            { status: 401 }
-          );
+          if (adminOnly) return new NextResponse(null, { status: 404 });
+          if (!lightweight) {
+            logger.logError('Validation', `${method} ${endpoint}`, 'Authentication required but not provided', 'anonymous');
+          }
+          return apiError(401, 'ERR_AUTH_REQUIRED', 'Unauthorized');
         }
 
-        void touchUserPresence(session.user.id).catch((error) => {
-          logger.logError('Presence', `${method} ${endpoint}`, 'Failed to process user presence side effect', session?.user?.id || 'anonymous', {
-            error,
-          });
-        })
+        if (adminOnly) {
+          const access = adminAccessOf(session.user);
+          if (access === 'none') return new NextResponse(null, { status: 404 });
+          // L'admin, mais sa connexion Mastodon a plus de 12 h : se reconnecter (adminAccess.ts).
+          if (access === 'stale') return apiError(401, 'ERR_AUTH_REAUTH_REQUIRED', 'Admin login too old');
+        }
+
+        if (!lightweight) {
+          void touchUserPresence(session.user.id).catch((error) => {
+            logger.logError('Presence', `${method} ${endpoint}`, 'Failed to process user presence side effect', session?.user?.id || 'anonymous', {
+              error,
+            });
+          })
+        }
       }
       
       // 2. Validation des paramètres d'URL
@@ -342,17 +426,13 @@ export function withValidation<Out, In = Out>(
         if (!queryParamsValidation.isValid) {
           logger.logError('Security', `${method} ${endpoint}`, 'URL parameters validation failed', session?.user?.id || 'anonymous', 
             queryParamsValidation.errors,
-            request.headers.get('x-forwarded-for') || 'unknown',
+            clientIp(request),
             request.headers.get('user-agent') || 'unknown'
           );
           
-          return NextResponse.json(
-            {
-              error: 'URL parameters validation failed',
-              details: queryParamsValidation.errors
-            },
-            { status: 400 }
-          );
+          return apiError(400, 'ERR_SRV_SECURITY_REJECTED', 'URL parameters validation failed', {
+            details: queryParamsValidation.errors
+          });
         }
         
         // Validation du schéma Zod pour les paramètres d'URL si fourni
@@ -365,18 +445,12 @@ export function withValidation<Out, In = Out>(
           queryParamsSchema.parse(queryParams);
         } catch (error) {
           if (error instanceof ZodError) {
-            const err = error instanceof Error ? error : new Error(String(error))
+            const details = zodErrorDetails(error);
             logger.logError('Validation', `${method} ${endpoint}`, 'URL parameters schema validation failed', session?.user?.id || 'anonymous', 
-              err
+              details
             );
             
-            return NextResponse.json(
-              {
-                error: 'URL parameters validation failed',
-                details: err
-              },
-              { status: 400 }
-            );
+            return apiError(400, 'ERR_SRV_VALIDATION', 'URL parameters validation failed', { details });
           }
           throw error;
         }
@@ -391,7 +465,7 @@ export function withValidation<Out, In = Out>(
         
         
         const identifier = await getRateLimitIdentifier(request, rateLimitConfig, session);
-        const rateLimitResult = checkRateLimit(endpoint, identifier, customRateLimit);
+        const rateLimitResult = await checkRateLimit(endpoint, identifier, customRateLimit);
         
         if (!rateLimitResult.allowed) {
           logger.logError('Security', `${method} ${endpoint}`, 'Rate limit exceeded', session?.user?.id || 'anonymous', 
@@ -402,6 +476,23 @@ export function withValidation<Out, In = Out>(
         }
       }
       
+      // 3 bis. Taille du corps des routes de dépôt, avant de le lire
+      if (maxUploadBytes !== undefined && ['POST', 'PUT', 'PATCH'].includes(method)) {
+        const lengthHeader = request.headers.get('content-length');
+        const declared = lengthHeader !== null && /^\d+$/.test(lengthHeader) ? Number(lengthHeader) : NaN;
+        if (!Number.isFinite(declared)) {
+          logger.logError('Validation', `${method} ${endpoint}`, 'Missing or invalid Content-Length', session?.user?.id || 'anonymous');
+          return apiError(400, 'ERR_UPLOAD_INVALID_FORMAT', 'Content-Length required');
+        }
+        if (declared > maxUploadBytes) {
+          logger.logError('Validation', `${method} ${endpoint}`, 'Request body too large', session?.user?.id || 'anonymous', {
+            declared,
+            max: maxUploadBytes,
+          });
+          return apiError(400, 'ERR_UPLOAD_TOO_LARGE', 'Request body too large');
+        }
+      }
+
       // 4. Parsing et validation Zod
       let data: Out;
       try {
@@ -416,17 +507,14 @@ export function withValidation<Out, In = Out>(
           if (expectedContentType) {
             const isValidContentType = 
               expectedContentType === 'multipart/form-data' ? isFormData : 
-              contentType.includes(expectedContentType);
+              contentTypeIs(contentType, expectedContentType);
             
             if (!isValidContentType) {
               logger.logError('Validation', `${method} ${endpoint}`, 'Invalid content type', session?.user?.id || 'anonymous', 
                 expectedContentType,
                 contentType
               );
-              return NextResponse.json(
-                { error: `Invalid content type. Expected: ${expectedContentType}` },
-                { status: 400 }
-              );
+              return apiError(400, 'ERR_SRV_CONTENT_TYPE', `Invalid content type. Expected: ${expectedContentType}`);
             }
           }
           
@@ -434,7 +522,7 @@ export function withValidation<Out, In = Out>(
             // Pour les requêtes FormData, on utilise un objet vide pour la validation Zod
             // La validation des fichiers sera faite dans le handler
             data = schema.parse({});
-          } else if (contentType.includes('application/json')) {
+          } else if (contentTypeIs(contentType, 'application/json')) {
             // Pour les requêtes JSON standard
             try {
               const bodyText = await request.text();
@@ -442,43 +530,44 @@ export function withValidation<Out, In = Out>(
               // Vérifier les tentatives de pollution de prototype avant le parsing
               if (detectPrototypePollution(bodyText)) {
                 
-                return NextResponse.json(
-                  {
-                    error: 'Validation failed',
-                    details: [{ path: '', message: 'Potential prototype pollution detected' }]
-                  },
-                  { status: 400 }
-                );
+                return apiError(400, 'ERR_SRV_SECURITY_REJECTED', 'Validation failed', {
+                  details: [{ path: '', message: 'Potential prototype pollution detected' }]
+                });
               }
               
               try {
                 data = JSON.parse(bodyText);
+                if (hasOversizedCollection(data, maxCollectionItems)) {
+                  logger.logError('Validation', `${method} ${endpoint}`, 'Collection too large', session?.user?.id || 'anonymous', {
+                    max: maxCollectionItems,
+                  });
+                  return apiError(400, 'ERR_SRV_VALIDATION', 'Validation failed', {
+                    details: [{ path: '', message: `Collection too large (max ${maxCollectionItems} items)` }],
+                  });
+                }
                 data = schema.parse(data);
               } catch (jsonError) {
+                if (jsonError instanceof ZodError) {
+                  const details = zodErrorDetails(jsonError);
+                  logger.logError('Validation', `${method} ${endpoint}`, 'Schema validation failed', session?.user?.id || 'anonymous', 
+                    details
+                  );
+                  return apiError(400, 'ERR_SRV_VALIDATION', 'Validation failed', { details });
+                }
                 const err = jsonError instanceof Error ? jsonError : new Error(String(jsonError))
                 logger.logError('Validation', `${method} ${endpoint}`, 'JSON parsing failed', session?.user?.id || 'anonymous', 
                   err.message
                 );
-                return NextResponse.json(
-                  {
-                    error: 'Validation failed',
-                    details: err
-                  },
-                  { status: 400 }
-                );
+                return apiError(400, 'ERR_SRV_VALIDATION', 'Validation failed', { details: err });
               }
             } catch (jsonError) {
               const err = jsonError instanceof Error ? jsonError : new Error(String(jsonError))
               logger.logError('Validation', `${method} ${endpoint}`, 'JSON parsing failed', session?.user?.id || 'anonymous', 
                 err.message
               );
-              return NextResponse.json(
-                {
-                  error: 'Validation failed',
-                  details: [{ path: '', message: `Invalid JSON format: ${jsonError instanceof Error ? jsonError.message : String(jsonError)}` }]
-                },
-                { status: 400 }
-              );
+              return apiError(400, 'ERR_SRV_VALIDATION', 'Validation failed', {
+                details: [{ path: '', message: `Invalid JSON format: ${jsonError instanceof Error ? jsonError.message : String(jsonError)}` }]
+              });
             }
           } else {
             // Cas où il n'y a ni JSON ni FormData valide
@@ -492,18 +581,12 @@ export function withValidation<Out, In = Out>(
         }
       } catch (error) {
         if (error instanceof ZodError) {
-          const err = error instanceof Error ? error : new Error(String(error))
+          const details = zodErrorDetails(error);
           logger.logError('Validation', `${method} ${endpoint}`, 'Schema validation failed', session?.user?.id || 'anonymous', 
-            err
+            details
           );
           
-          return NextResponse.json(
-            {
-              error: 'Validation failed',
-              details: err
-            },
-            { status: 400 }
-          );
+          return apiError(400, 'ERR_SRV_VALIDATION', 'Validation failed', { details });
         }
         throw error;
       }
@@ -515,17 +598,13 @@ export function withValidation<Out, In = Out>(
         if (!securityCheck.isSecure) {
           logger.logError('Security', `${method} ${endpoint}`, 'Security validation failed', session?.user?.id || 'anonymous', 
             securityCheck.errors,
-            request.headers.get('x-forwarded-for') || 'unknown',
+            clientIp(request),
             request.headers.get('user-agent') || 'unknown'
           );
           
-          return NextResponse.json(
-            {
-              error: 'Security validation failed',
-              details: securityCheck.errors
-            },
-            { status: 400 }
-          );
+          return apiError(400, 'ERR_SRV_SECURITY_REJECTED', 'Security validation failed', {
+            details: securityCheck.errors
+          });
         }
         
       }
@@ -538,15 +617,17 @@ export function withValidation<Out, In = Out>(
     } catch (error) {
       // Allow Next.js framework redirects (e.g., from NextAuth signIn) to bubble through
       if (isNextRedirect(error)) {
-    
         throw error;
       }
-       
-       return NextResponse.json(
-         { error: 'Internal server error' },
-         { status: 500 }
-       );
-     }
+
+      // Filet terminal : tout ce qu'aucune route n'a prévu. 503 si une dépendance est
+      // injoignable, 500 sinon — et on journalise, ce filet avalait l'erreur sans trace.
+      const err = error instanceof Error ? error : new Error(String(error));
+      logger.logError('API', `${method} ${endpoint}`, err, 'anonymous', {
+        context: 'Unhandled error in withValidation'
+      });
+      return internalErrorResponse(error);
+    }
    };
  }
 

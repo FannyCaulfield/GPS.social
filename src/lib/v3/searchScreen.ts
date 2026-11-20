@@ -1,0 +1,236 @@
+/**
+ * Recherche v3 — règles pures de l'écran `/app/search` (S5, 13/10/2026). Le contrat de la route est
+ * dans src/lib/types/search.ts, ses règles côté serveur dans src/lib/v3/search.ts.
+ */
+import type { FeedPlatform } from '@/lib/types/feedActions'
+import type { ProfileItem } from '@/lib/types/feedAuthor'
+import { SEARCH_MAX_LIMIT, SEARCH_QUERY_MIN, type SearchAccount, type SearchCommunity, type SearchList, type SearchProfile, type SearchResponse } from '@/lib/types/search'
+import { V3_APP_COMMUNITY_PATH, V3_COMMUNITY_PARAM, V3_FROM_ONBOARDING_PARAM, V3_FROM_SEARCH_VALUE, V3_SUB_COMMUNITY_PARAM } from './routes'
+import { feedProfileAction, type ProfileAction } from './feedAuthor'
+import { communityName } from './communities'
+import { parseSearchQuery } from './search'
+
+/**
+ * Les chips de l'écran (13/10), visibles seulement avec une saisie : « Tous », cochée par
+ * défaut, et trois filtres qui restreignent la recherche. À champ vide : « Tous », sans chips.
+ */
+export const SEARCH_FILTERS = ['relevant', 'popular', 'linked'] as const satisfies readonly SearchList[]
+export type SearchFilter = (typeof SEARCH_FILTERS)[number]
+
+/** La liste demandée à la route : le filtre coché quand il y a une saisie, « Tous » sinon. */
+export function searchListFor(query: string, filter: SearchFilter | null): SearchList {
+  return query !== '' && filter ? filter : 'all'
+}
+
+/**
+ * Le filtre après un tap sur une chip : « Tous » les retire tous ; un autre filtre remplace le
+ * précédent ; retaper sur le filtre coché ramène à « Tous ».
+ */
+export function selectSearchFilter(current: SearchFilter | null, tapped: SearchList): SearchFilter | null {
+  return tapped === 'all' || tapped === current ? null : tapped
+}
+
+/**
+ * Les communautés ne dépendent que du texte tapé : sous un filtre elles ne seraient ni « liées »,
+ * ni « populaires », ni « pertinentes ». On ne les montre que sur « Tous » (13/10).
+ */
+export function showsSearchCommunities(list: SearchList): boolean {
+  return list === 'all'
+}
+
+/**
+ * La recherche survit à un aller-retour dans l'app (« Voir sur la carte → », puis retour) : dix
+ * minutes, en mémoire du navigateur seulement — la saisie, des noms de personnes, n'est écrite
+ * dans aucun stockage.
+ */
+export const SEARCH_MEMORY_TTL_MS = 10 * 60 * 1000
+export function isSearchMemoryFresh(savedAt: number, now: number): boolean {
+  return now >= savedAt && now - savedAt <= SEARCH_MEMORY_TTL_MS
+}
+/** Délai entre la dernière frappe et l'appel. */
+export const SEARCH_DEBOUNCE_MS = 300
+/** Un `@` initial ne compte pas dans les 64 caractères de la saisie. */
+export const SEARCH_INPUT_MAX_LENGTH = 65
+
+/**
+ * La saisie envoyée au serveur : celle que la route retient (bords et `@` initial retirés). En
+ * dessous de trois caractères, ou refusée par la route (caractère de contrôle, trop longue), rien
+ * n'est envoyé : chaîne vide, « Tous » reste affiché.
+ */
+export function effectiveSearchQuery(input: string): string {
+  const parsed = parseSearchQuery(input)
+  return parsed.ok ? (parsed.query ?? '') : ''
+}
+
+/** Une ou deux lettres saisies : l'écran dit qu'il en faut trois. */
+export function isSearchInputTooShort(input: string): boolean {
+  const length = [...input.trim().replace(/^@+/, '').trim()].length
+  return length > 0 && length < SEARCH_QUERY_MIN
+}
+
+/**
+ * Jamais `=` ni `--` dans un paramètre d'URL hors `q` et `cursor`, que la route exclut des
+ * filtres. L'ordre de « Tous » est fixé par le serveur (S6) : l'écran n'envoie plus de graine.
+ * `cursor` : le `nextCursor` de la page précédente (« Tous » à champ vide seulement).
+ */
+export function searchRequestUrl(list: SearchList, query: string, cursor: string | null = null, options: { positions?: boolean } = {}): string {
+  const params = new URLSearchParams({ list })
+  if (query !== '') params.set('q', query)
+  if (cursor) params.set('cursor', cursor)
+  // Desktop (DK7) : la place des comptes de la page sur la carte, servie avec elle.
+  if (options.positions) params.set('positions', '1')
+  return `/api/search?${params.toString()}`
+}
+
+/**
+ * Une page de plus de « Tous » à champ vide, ajoutée à la liste gardée : les comptes à la suite
+ * (une ligne déjà là n'est pas répétée), le curseur de la nouvelle page.
+ */
+export function appendSearchPage(current: SearchResponse, next: SearchResponse): SearchResponse {
+  const known = new Set(current.accounts.map((account) => account.id))
+  return {
+    ...current,
+    accounts: [...current.accounts, ...next.accounts.filter((account) => !known.has(account.id))],
+    followingKnown: next.followingKnown,
+    nextCursor: next.nextCursor,
+    // Desktop (DK7) : les places des deux pages, réunies (une autre version : celles de la dernière).
+    ...mergedPositions(current.positions, next.positions),
+  }
+}
+
+function mergedPositions(current: SearchResponse['positions'], next: SearchResponse['positions']): Pick<SearchResponse, 'positions'> {
+  if (next === undefined) return current === undefined ? {} : { positions: current }
+  if (!current || !next || current.version !== next.version) return { positions: next ?? current ?? null }
+  return { positions: { version: next.version, authors: { ...current.authors, ...next.authors } } }
+}
+
+/**
+ * La fin de « Tous » à champ vide : plus de suite après au moins une page pleine (le plafond du
+ * jour, ou toute la liste). L'écran dit alors de chercher par un nom. Une liste plus courte
+ * qu'une page n'a pas de fin à annoncer.
+ */
+export function showsSearchListEnd(response: Pick<SearchResponse, 'list' | 'query' | 'accounts' | 'nextCursor'>): boolean {
+  return response.list === 'all' && response.query === '' && response.nextCursor === null
+    && response.accounts.length >= SEARCH_MAX_LIMIT
+}
+
+export function searchCacheKey(list: SearchList, query: string): string {
+  return `${list}\n${query}`
+}
+
+/**
+ * Mémoire de la visite (13/10) : « Tous » à champ vide, et la liste de chaque filtre pour
+ * la saisie en cours. Les listes d'une saisie abandonnée sont oubliées, la mémoire reste à cinq
+ * entrées.
+ */
+export function pruneSearchCache<T>(cache: Map<string, T>, query: string): void {
+  for (const key of [...cache.keys()]) {
+    const cachedQuery = key.slice(key.indexOf('\n') + 1)
+    if (cachedQuery !== '' && cachedQuery !== query) cache.delete(key)
+  }
+}
+
+/**
+ * Le texte principal d'une ligne. Un membre : son nom, celui de son identité (29/10 ; une
+ * ligne d'identité n'a de nom que celui-là, posé par `withMemberIdentity`). Sinon le pseudo
+ * (`@pseudo`, `@pseudo@instance`), puis le nom (personne morale sans identité).
+ */
+export function searchAccountLabel(account: Pick<SearchAccount, 'handle' | 'name'> & Partial<Pick<SearchAccount, 'identityId'>>): string | null {
+  const name = account.name?.trim()
+  if (account.identityId && name) return name
+  const handle = account.handle?.trim().replace(/^@+/, '')
+  return handle ? `@${handle}` : name || null
+}
+
+export type SearchEmptyKind =
+  /** Une saisie qui ne trouve aucun compte. */
+  | 'no_result'
+  /** « Pertinent pour vous » : on ne connaît aucun suivi de la personne. */
+  | 'following_unknown'
+  /** « Tous » est vide, sans saisie. */
+  | 'empty_list'
+
+/** Pourquoi la liste des comptes est vide ; null quand elle ne l'est pas. */
+export function searchEmptyKind(response: Pick<SearchResponse, 'list' | 'query' | 'accounts' | 'followingKnown'>): SearchEmptyKind | null {
+  if (response.accounts.length > 0) return null
+  if (response.list === 'relevant' && !response.followingKnown) return 'following_unknown'
+  return response.query !== '' ? 'no_result' : 'empty_list'
+}
+
+/** La lecture de la carte d'une ligne (S8) : GET /api/search/profile, par la clé de la ligne. */
+export function searchProfileUrl(id: string): string {
+  return `/api/search/profile?${new URLSearchParams({ id }).toString()}`
+}
+
+/**
+ * Ce que la carte montre tant que le profil n'est pas lu, ou s'il ne peut pas l'être : ce que la
+ * ligne sait — le pseudo, la photo, la communauté, la relation, les icônes des réseaux. Aucun
+ * compte, aucune cible de suivi, pas de « Communs ».
+ */
+export function searchProfilePlaceholder(account: SearchAccount): ProfileItem {
+  return {
+    id: account.id,
+    name: searchAccountLabel(account),
+    avatarUrl: account.avatarUrl,
+    community: account.community,
+    relation: account.relation,
+    accounts: account.networks.map((network) => ({ network, accountId: null, handle: null, instance: null, followedViaGps: false })),
+    follow: null,
+    becameFollowableAt: null,
+    commonRelations: null,
+  }
+}
+
+/**
+ * La carte de cette ligne peut-elle avoir un bouton ? Non pour une personne morale sans identité,
+ * une relation non montrable, ni pour moi (145) : pendant la lecture du profil, on ne réserve pas
+ * la place d'un bouton qui ne viendra pas.
+ */
+export function searchProfileMayFollow(account: Pick<SearchAccount, 'identityId' | 'level' | 'self'>): boolean {
+  return account.identityId !== null && account.level !== null && !account.self
+}
+
+/**
+ * Le bouton de la carte ouverte depuis la recherche : les règles de la carte du feed (F8), sauf
+ * - une personne morale sans identité (`identityId` null) : rien à suivre ;
+ * - une relation de « Lié » non montrable (`level` null) : `searchAccount` la refuserait (garde
+ *   de 064) — pas de bouton (13/10) ;
+ * - moi (`self`, 145) : pas de bouton.
+ */
+export function searchProfileAction(
+  account: Pick<SearchProfile, 'identityId' | 'level' | 'relation' | 'follow' | 'handleNetwork' | 'self'>,
+  linked: Record<FeedPlatform, boolean>,
+  options: { needsReauth?: readonly FeedPlatform[]; pending?: boolean } = {},
+): ProfileAction {
+  if (!account.identityId || account.level === null) return { kind: 'none' }
+  return feedProfileAction({ self: account.self === true, relation: account.relation, follow: account.follow }, linked, {
+    ...options,
+    preferred: account.handleNetwork === 'twitter' ? undefined : account.handleNetwork,
+  })
+}
+
+/**
+ * Où mène la carte d'une communauté ou d'une sous-communauté trouvée (17/11) : l'onglet
+ * Communauté, la fiche ouverte, la carte placée sur elle à son échelle ; `&from=search` : fermer la
+ * fiche (mobile) ramène à la recherche.
+ */
+export function searchCommunityHref(community: Pick<SearchCommunity, 'id' | 'sub'>): string {
+  const sub = community.sub ? `&${V3_SUB_COMMUNITY_PARAM}=${community.sub}` : ''
+  return `${V3_APP_COMMUNITY_PATH}?${V3_COMMUNITY_PARAM}=${community.id}${sub}&${V3_FROM_ONBOARDING_PARAM}=${V3_FROM_SEARCH_VALUE}`
+}
+
+/**
+ * Le catalogue de l'onglet est-il en retard sur celui de la réponse (17/11 : un nom renommé dans
+ * `/admin` ou un graphe qui a basculé, alors que le layout de `/app` n'est relu qu'au rechargement) ? Une
+ * autre version, ou un nom qui n'est plus le même dans la langue de l'écran : l'app relit son catalogue.
+ * `tab.name` : le nom que l'onglet affiche (null : il ne la connaît pas).
+ */
+export function searchCatalogBehind(
+  response: Pick<SearchResponse, 'communities' | 'catalogVersion'>,
+  tab: { version: number | null; name: (community: SearchCommunity) => string | null },
+  locale: string,
+): boolean {
+  if (response.catalogVersion == null) return false
+  if (tab.version !== response.catalogVersion) return true
+  return response.communities.some((community) => tab.name(community) !== communityName(community.name, locale))
+}

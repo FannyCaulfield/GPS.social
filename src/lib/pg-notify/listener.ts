@@ -11,6 +11,12 @@ declare global {
   var __pgNotifyListenerStarted: boolean | undefined;
   // eslint-disable-next-line no-var
   var __pgNotifyDispatchChain: Promise<void> | undefined;
+  // eslint-disable-next-line no-var
+  var __pgNotifyReconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  // eslint-disable-next-line no-var
+  var __pgNotifyReconnectAttempt: number | undefined;
+  // eslint-disable-next-line no-var
+  var __pgNotifyStopped: boolean | undefined;
 }
 
 /**
@@ -33,34 +39,78 @@ function getDirectPgConfig() {
   };
 }
 
+const RECONNECT_BASE_DELAY_MS = 5_000
+const RECONNECT_MAX_DELAY_MS = 60_000
+
+/** Attente avant le n-ième nouvel essai : 5 s, 10 s, 20 s, 40 s, puis 60 s. */
+export function reconnectDelayMs(attempt: number): number {
+  return Math.min(RECONNECT_BASE_DELAY_MS * 2 ** Math.max(0, attempt), RECONNECT_MAX_DELAY_MS)
+}
+
+/**
+ * Reprogramme une connexion tant que l'écouteur n'a pas été arrêté volontairement (29/10/2026).
+ * Avant, un seul nouvel essai partait 5 s après une erreur ; s'il échouait (base encore redémarrée),
+ * plus rien n'écoutait jusqu'au redémarrage de l'app : plus aucun retrait du consentement feed ne
+ * partait vers le service, ni aucun autre canal. Un seul minuteur à la fois.
+ */
+function scheduleReconnect(reason: string): void {
+  if (globalThis.__pgNotifyStopped || globalThis.__pgNotifyReconnectTimer) return
+  const attempt = globalThis.__pgNotifyReconnectAttempt ?? 0
+  const delay = reconnectDelayMs(attempt)
+  globalThis.__pgNotifyReconnectAttempt = attempt + 1
+  logger.logWarning('PgNotify', 'scheduleReconnect', `Reconnecting in ${delay} ms (attempt ${attempt + 1}, ${reason})`, 'system')
+  globalThis.__pgNotifyReconnectTimer = setTimeout(() => {
+    globalThis.__pgNotifyReconnectTimer = undefined
+    void startPgNotifyListener()
+  }, delay)
+}
+
+function dropClient(client: Client): void {
+  if (globalThis.__pgNotifyClient === client) globalThis.__pgNotifyClient = undefined
+  client.end().catch(() => undefined)
+}
+
 /**
  * Start the PostgreSQL NOTIFY listener
  * Creates a dedicated connection to PostgreSQL (not through PgBouncer)
  * and subscribes to notification channels
  */
 export async function startPgNotifyListener(): Promise<boolean> {
+  globalThis.__pgNotifyStopped = false
+  if (globalThis.__pgNotifyReconnectTimer) {
+    clearTimeout(globalThis.__pgNotifyReconnectTimer)
+    globalThis.__pgNotifyReconnectTimer = undefined
+  }
   if (globalThis.__pgNotifyListenerStarted) {
     logger.logInfo('PgNotify', 'Listener already started', 'Skipping duplicate start', 'system');
     return true;
   }
 
+  let client: Client | undefined
   try {
     const config = getDirectPgConfig();
     logger.logInfo('PgNotify', 'Starting listener', `Connecting to ${config.host}:${config.port}/${config.database}`, 'system');
 
-    const client = new Client(config);
-    globalThis.__pgNotifyClient = client;
+    const current = new Client(config);
+    client = current
+    globalThis.__pgNotifyClient = current;
 
-    client.on('error', (err: Error) => {
+    current.on('error', (err: Error) => {
       logger.logError('PgNotify', 'Connection error', err.message, 'system');
       globalThis.__pgNotifyListenerStarted = false;
-      setTimeout(() => {
-        logger.logInfo('PgNotify', 'Attempting reconnection', '', 'system');
-        startPgNotifyListener();
-      }, 5000);
+      dropClient(current)
+      scheduleReconnect('connection error')
     });
 
-    client.on('notification', (msg: { channel: string; payload?: string }) => {
+    // Connexion fermée sans erreur (base arrêtée proprement) : même reprise.
+    current.on('end', () => {
+      if (globalThis.__pgNotifyClient !== current) return
+      globalThis.__pgNotifyListenerStarted = false;
+      globalThis.__pgNotifyClient = undefined
+      scheduleReconnect('connection ended')
+    });
+
+    current.on('notification', (msg: { channel: string; payload?: string }) => {
       if (msg.channel && msg.payload) {
         const chain = globalThis.__pgNotifyDispatchChain ?? Promise.resolve()
         globalThis.__pgNotifyDispatchChain = chain
@@ -71,21 +121,24 @@ export async function startPgNotifyListener(): Promise<boolean> {
       }
     });
 
-    await client.connect();
+    await current.connect();
     logger.logInfo('PgNotify', 'Connected to PostgreSQL', 'Direct connection established', 'system');
 
     for (const channel of Object.values(PG_NOTIFY_CHANNELS)) {
-      await client.query(`LISTEN ${channel}`);
+      await current.query(`LISTEN ${channel}`);
       logger.logInfo('PgNotify', 'Subscribed to channel', channel, 'system');
     }
 
     globalThis.__pgNotifyListenerStarted = true;
+    globalThis.__pgNotifyReconnectAttempt = 0
     logger.logInfo('PgNotify', 'Listener started successfully', `Listening on ${Object.values(PG_NOTIFY_CHANNELS).length} channels`, 'system');
 
     return true;
   } catch (error) {
     logger.logError('PgNotify', 'Failed to start listener', error instanceof Error ? error.message : String(error), 'system');
     globalThis.__pgNotifyListenerStarted = false;
+    if (client) dropClient(client)
+    scheduleReconnect('start failed')
     return false;
   }
 }
@@ -94,6 +147,12 @@ export async function startPgNotifyListener(): Promise<boolean> {
  * Stop the PostgreSQL NOTIFY listener
  */
 export async function stopPgNotifyListener(): Promise<void> {
+  globalThis.__pgNotifyStopped = true
+  if (globalThis.__pgNotifyReconnectTimer) {
+    clearTimeout(globalThis.__pgNotifyReconnectTimer)
+    globalThis.__pgNotifyReconnectTimer = undefined
+  }
+  globalThis.__pgNotifyReconnectAttempt = 0
   if (globalThis.__pgNotifyClient) {
     try {
       for (const channel of Object.values(PG_NOTIFY_CHANNELS)) {
@@ -116,36 +175,4 @@ export async function stopPgNotifyListener(): Promise<void> {
  */
 export function isPgNotifyListenerRunning(): boolean {
   return globalThis.__pgNotifyListenerStarted === true;
-}
-
-/**
- * Manually trigger a test notification (for testing purposes)
- */
-export async function sendTestNotification(channel: string, payload: object): Promise<boolean> {
-  try {
-    if (!globalThis.__pgNotifyClient) {
-      logger.logError('PgNotify', 'Cannot send test notification', 'Listener not started', 'system');
-      return false;
-    }
-
-    // SECURITY: NOTIFY does not accept bound identifiers, so an unvalidated
-    // channel name interpolated into the SQL string is injectable (and pg's
-    // simple-query protocol allows stacked statements). Restrict the channel to
-    // the known allowlist...
-    const allowedChannels = Object.values(PG_NOTIFY_CHANNELS) as string[];
-    if (!allowedChannels.includes(channel)) {
-      logger.logError('PgNotify', 'Rejected test notification', `Channel not in allowlist: ${channel}`, 'system');
-      return false;
-    }
-
-    const payloadStr = JSON.stringify(payload);
-    // ...and use pg_notify() with bound parameters so neither the channel nor
-    // the payload can break out of the statement.
-    await globalThis.__pgNotifyClient.query('SELECT pg_notify($1, $2)', [channel, payloadStr]);
-    logger.logInfo('PgNotify', 'Test notification sent', `channel=${channel}`, 'system');
-    return true;
-  } catch (error) {
-    logger.logError('PgNotify', 'Failed to send test notification', error instanceof Error ? error.message : String(error), 'system');
-    return false;
-  }
 }

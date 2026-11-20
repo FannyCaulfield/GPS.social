@@ -278,6 +278,29 @@ class RedisClient {
     }
   }
 
+  /**
+   * Une commande qui ne doit jamais faire attendre la requête (limites de débit) : rend null tout de
+   * suite si Redis n'est pas prêt (pas les 5 s d'`ensureConnection`), et null si la réponse ne vient
+   * pas dans `timeoutMs` ou si la commande échoue. L'appelant a un repli.
+   */
+  async withReadyClient<T>(run: (client: Redis) => Promise<T>, timeoutMs = 300): Promise<T | null> {
+    if (!this.isConnected) return null;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+        timer.unref?.();
+      });
+      return await Promise.race([run(this.client), timeout]);
+    } catch (error) {
+      const errorString = error instanceof Error ? error.message : String(error);
+      logger.logError('Redis', 'Fast command failed', errorString, 'system');
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   // Méthode pour vérifier la santé de Redis
   async healthCheck(): Promise<boolean> {
     try {
@@ -474,7 +497,7 @@ class RedisClient {
           // Support formats:
           // - JSON string: {"username":"...","id":"..."}
           // - Pipe format: "username|id"
-          // - Legacy handle: "fondationshoah.bsky.social"
+          // - Legacy handle: "exemple.bsky.social"
           let normalized: string | null = null;
           if (raw && raw.trim().startsWith('{')) {
             try {
@@ -643,6 +666,21 @@ class RedisClient {
   }
   async keys(pattern: string): Promise<string[]> {
     return await this.client.keys(pattern);
+  }
+
+  /**
+   * Efface les clés d'un motif par SCAN (jamais KEYS : ne bloque pas Redis) et UNLINK, par lots
+   * de 500. Rend le nombre de clés effacées. Lève en cas d'erreur Redis : l'appelant décide.
+   */
+  async deleteByPattern(pattern: string): Promise<number> {
+    let cursor = '0';
+    let deleted = 0;
+    do {
+      const [next, batch] = await this.client.scan(cursor, 'MATCH', pattern, 'COUNT', 500);
+      cursor = next;
+      if (batch.length > 0) deleted += await this.client.unlink(...batch);
+    } while (cursor !== '0');
+    return deleted;
   }
 
   // Méthodes pour les queues de tâches

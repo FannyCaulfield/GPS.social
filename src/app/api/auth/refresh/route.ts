@@ -4,6 +4,7 @@ import { AccountService } from "@/lib/services/accountService"
 import logger from '@/lib/log_utils'
 import { withValidation } from "@/lib/validation/middleware"
 import { z } from "zod"
+import { apiError, internalErrorResponse } from '@/lib/api-errors'
 
 // Schéma vide car cet endpoint n'a pas besoin de données d'entrée
 const EmptySchema = z.object({}).strict()
@@ -12,7 +13,7 @@ async function refreshHandler(_request: Request, _data: z.infer<typeof EmptySche
   try {
     if (!session?.user?.id) {
       logger.logWarning('API', 'POST /api/auth/refresh', 'Unauthorized access attempt')
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return apiError(401, 'ERR_AUTH_REQUIRED', 'Unauthorized')
     }
 
     const accountService = new AccountService()
@@ -43,7 +44,8 @@ async function refreshHandler(_request: Request, _data: z.infer<typeof EmptySche
     if (!session.user.bluesky_username && !session.user.mastodon_username) {
       return NextResponse.json({ 
         success: false,
-        error: 'No social accounts configured'
+        error: 'No social accounts configured',
+        code: 'ERR_AUTH_PROVIDER_MISSING',
       })
     }
 
@@ -54,16 +56,12 @@ async function refreshHandler(_request: Request, _data: z.infer<typeof EmptySche
         blueskyErrorCode,
         mastodonErrorCode 
       })
-      return NextResponse.json(
-        { 
-          success: false,
-          error: 'Token refresh failed',
-          requiresReauth: true,
-          providers: invalidProviders,
-          errorCode: blueskyErrorCode ?? mastodonErrorCode
-        },
-        { status: 401 }
-      )
+      return apiError(401, 'ERR_AUTH_REAUTH_REQUIRED', 'Token refresh failed', {
+        success: false,
+        requiresReauth: true,
+        providers: invalidProviders,
+        errorCode: blueskyErrorCode ?? mastodonErrorCode,
+      })
     }
 
     // Tout s'est bien passé
@@ -77,10 +75,7 @@ async function refreshHandler(_request: Request, _data: z.infer<typeof EmptySche
     const err = error instanceof Error ? error : new Error(String(error))
     logger.logError('API', 'POST /api/auth/refresh', err, userId)
     
-    return NextResponse.json(
-      { error: 'Failed to refresh tokens' },
-      { status: 500 }
-    )
+    return internalErrorResponse(error, 'Failed to refresh tokens')
   }
 }
 

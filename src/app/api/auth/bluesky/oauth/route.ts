@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createBlueskyOAuthClient } from "@/lib/services/blueskyOAuthClient";
 import { withPublicValidation } from "@/lib/validation/middleware";
+import { classifyBlueskyAuthorizeError, redirectPathFromState } from "@/lib/auth/bluesky-oauth-errors";
+import { onboardingErrorResponse } from "@/lib/auth/onboarding-error-redirect";
+import { isStartFromOurPages } from "@/lib/auth/same-origin-start";
+import { apiError } from "@/lib/api-errors";
 import { z } from "zod";
 import logger from "@/lib/log_utils";
 
@@ -12,7 +16,7 @@ const QuerySchema = z.object({
   handle: z.string()
     .trim()
     .transform((s) => (s.startsWith('@') ? s.slice(1) : s))
-    // Auto-append .bsky.social if handle has no dot (e.g., "thiboz" -> "thiboz.bsky.social")
+    // Auto-append .bsky.social if handle has no dot (e.g., "alice" -> "alice.bsky.social")
     .transform((s) => (s.includes('.') ? s : `${s}.bsky.social`))
     .refine((s) => s.length >= 1 && s.length <= 253, {
       message: 'Invalid Bluesky handle length',
@@ -26,6 +30,12 @@ const QuerySchema = z.object({
 export const GET = withPublicValidation(
   z.object({}).passthrough(),
   async (request: NextRequest) => {
+    // Le callback lie le compte Bluesky à la session ouverte : le départ n'est accepté que depuis
+    // une page de l'app (voir isStartFromOurPages).
+    if (!isStartFromOurPages(request)) {
+      return apiError(403, 'ERR_SRV_SECURITY_REJECTED', 'OAuth start not initiated from the app');
+    }
+
     let handle = request.nextUrl.searchParams.get("handle")!;
     const state = request.nextUrl.searchParams.get("state") || undefined;
 
@@ -41,11 +51,16 @@ export const GET = withPublicValidation(
       const client = await createBlueskyOAuthClient();
       const url = await client.authorize(handle, { state });
       return NextResponse.redirect(url);
-    } catch (err: any) {
-      logger.logError('API', 'GET /api/auth/bluesky/oauth', `Failed to resolve identity: ${handle}`, 'system', { 
-        error: err?.message 
+    } catch (err: unknown) {
+      // Le message de la bibliothèque va dans les journaux, jamais dans la réponse.
+      logger.logError('API', 'GET /api/auth/bluesky/oauth', `Failed to authorize handle: ${handle}`, 'system', {
+        error: err instanceof Error ? err.message : String(err),
+        cause: (err as { cause?: { message?: string } })?.cause?.message,
       });
-      return NextResponse.json({ error: err?.message || "Failed to initiate Bluesky OAuth" }, { status: 500 });
+      // Navigation, pas un fetch : depuis l'onboarding v3, l'échec revient sur l'écran d'erreur
+      // de la page de retour plutôt qu'en JSON à la place de l'écran.
+      const failure = await classifyBlueskyAuthorizeError(err, handle);
+      return onboardingErrorResponse(failure, redirectPathFromState(state), request.nextUrl.origin);
     }
   },
   {
@@ -53,6 +68,10 @@ export const GET = withPublicValidation(
     validateQueryParams: true,
     queryParamsSchema: QuerySchema,
     applySecurityChecks: true,
+    // Le handle échappe au filtre anti-injection : son `--` (« a--b.bsky.social », domaines
+    // accentués en `xn--`) y passerait pour un commentaire SQL et le départ tomberait sur un 400 JSON.
+    // Il reste tenu par QuerySchema (lettres, chiffres, `.` et `-` seulement).
+    excludeQueryParamsFromSecurity: ['handle'],
     // Modest rate-limiting on authorize initiation by IP
     customRateLimit: { identifier: 'ip', windowMs: 60_000, maxRequests: 60 },
   }

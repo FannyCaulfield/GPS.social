@@ -1,6 +1,6 @@
 import { queryJobs, queryNetwork } from '@/lib/database'
 
-export type NetworkCleanupProvider = 'bluesky' | 'mastodon'
+export type NetworkCleanupProvider = 'bluesky' | 'mastodon' | 'youtube'
 
 export async function cancelQueuedNetworkSyncJobs(userId: string, provider: NetworkCleanupProvider): Promise<number> {
   const result = await queryJobs(
@@ -20,6 +20,15 @@ export async function cancelQueuedNetworkSyncJobs(userId: string, provider: Netw
 }
 
 export async function deleteNetworkEdgesByUserId(userId: string, provider: NetworkCleanupProvider): Promise<number> {
+  // YouTube n'a que des abonnements (pas d'abonnés) : une seule table d'arêtes.
+  if (provider === 'youtube') {
+    const result = await queryNetwork(
+      `DELETE FROM network.youtube_followings_edges WHERE user_id = $1::uuid`,
+      [userId],
+    )
+    return result.rowCount ?? 0
+  }
+
   const result = await queryNetwork(
     provider === 'bluesky'
       ? `WITH deleted_followers AS (

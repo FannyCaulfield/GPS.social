@@ -4,6 +4,7 @@ import { UserService } from '@/lib/services/userServices';
 import { z } from 'zod';
 import { withValidation } from '@/lib/validation/middleware';
 import logger from '@/lib/log_utils';
+import { internalErrorResponse } from '@/lib/api-errors';
 
 const userService = new UserService();
 
@@ -37,10 +38,7 @@ async function getLanguageHandler(
       context: 'Getting language preference'
     });
     
-    return NextResponse.json(
-      { error: 'Failed to get language preference' },
-      { status: 500 }
-    );
+    return internalErrorResponse(error, 'Failed to get language preference');
   }
 }
 
@@ -67,10 +65,7 @@ async function updateLanguageHandler(
       context: 'Updating language preference'
     });
     
-    return NextResponse.json(
-      { error: 'Failed to update language preference' },
-      { status: 500 }
-    );
+    return internalErrorResponse(error, 'Failed to update language preference');
   }
 }
 

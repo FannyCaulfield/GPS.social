@@ -1,5 +1,5 @@
 import { DBUser, DBAccount, DBSession } from '../../types/database'
-import { CustomAdapterUser } from '../../supabase-adapter'
+import { CustomAdapterUser } from '../../pg-adapter'
 
 /**
  * Données de test pour les tests unitaires
@@ -112,6 +112,4 @@ export const mockAdapterUser: CustomAdapterUser = {
   mastodon_username: null,
   mastodon_image: null,
   mastodon_instance: null,
-  facebook_id: null,
-  facebook_image: null,
 }

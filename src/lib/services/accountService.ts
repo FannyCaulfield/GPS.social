@@ -3,9 +3,8 @@ import { pgAccountRepository } from '../repositories/auth/pg-account-repository'
 import { pgSocialAccountRepository } from '../repositories/auth/pg-social-account-repository';
 import { pgMastodonInstanceRepository } from '../repositories/auth/pg-mastodon-instance-repository';
 import { Provider, RefreshResult, TokenData, TokenUpdate } from '../types/account';
-// import { supabaseAdapter } from '../supabase-adapter';
-// import { supabase } from '../supabase';
 import logger from '../log_utils';
+import { assertSafeInstanceUrl } from '../validation/mastodon-host';
 
 export class AccountService {
   constructor() {
@@ -191,10 +190,13 @@ export class AccountService {
     }
 
     try {
+      // L'appel porte le jeton : garde d'adresses sur l'hôte, aucune redirection suivie.
+      await assertSafeInstanceUrl(mastodonInstance);
       const response = await fetch(`${mastodonInstance}/api/v1/accounts/verify_credentials`, {
         headers: {
           'Authorization': `Bearer ${account.access_token}`
-        }
+        },
+        redirect: 'error',
       });
 
       if (!response.ok) {

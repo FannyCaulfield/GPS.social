@@ -1,0 +1,214 @@
+/**
+ * Recherche v3 — règles pures de GET /api/search (S3, S4, S6) : la saisie, les communautés et sous-communautés
+ * dont le libellé matche, la mise en forme d'une ligne, et l'ordre d'un classement. Aucun accès à
+ * la base ici.
+ */
+import type { MyNetworkAccount, MyNetworkFollow, MyNetworkNetwork, MyNetworkRelation } from '../types/myNetwork'
+import {
+  SEARCH_QUERY_MAX,
+  SEARCH_QUERY_MIN,
+  type SearchAccount,
+  type SearchCommunity,
+  type SearchProfile,
+  type SearchHandleNetwork,
+  type SearchLevel,
+} from '../types/search'
+import type { CommunityCatalog } from './communities'
+
+/** Une ligne de network.search_accounts (migration 064). */
+export type SearchAccountRow = {
+  person_key: string
+  identity_id: string | null
+  name: string | null
+  avatar_url: string | null
+  community: number | null
+  relation: MyNetworkRelation | null
+  accounts: MyNetworkAccount[]
+  /** `identityId` null pour une personne morale sans identité. */
+  follow: (Omit<MyNetworkFollow, 'identityId'> & { identityId: string | null }) | null
+  handle: string | null
+  handle_network: SearchHandleNetwork
+  level: SearchLevel | null
+  common_relations: number | null
+  /** La clé de tri de la ligne (068) : « Tous » à champ vide seulement, null ailleurs. */
+  sort_key: string | null
+  /** L'avatar du compte dont `handle` est le pseudo (069). */
+  handle_avatar_url: string | null
+  /**
+   * C'est moi (145 : `follow.self` de la base) — dans « Tous » avec une saisie et dans ma carte,
+   * si je suis montrable. Rien à suivre, pas de « Communs ».
+   */
+  self?: boolean
+}
+
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/
+
+export type ParsedSearchQuery = { ok: true; query: string | null } | { ok: false }
+
+/**
+ * La saisie telle que la base la reçoit : bords et `@` initial retirés (ce que fait aussi
+ * network.search_accounts). Vide → null (la liste de la chip). Refusée : 1 ou 2 caractères, plus
+ * de 64, un caractère de contrôle. Tout le reste passe, apostrophes et tirets compris : la saisie
+ * est un paramètre lié, cherchée par `strpos`.
+ */
+export function parseSearchQuery(raw: string | null | undefined): ParsedSearchQuery {
+  if (raw == null) return { ok: true, query: null }
+  if (CONTROL_CHARACTERS.test(raw)) return { ok: false }
+  const query = raw.trim().replace(/^@+/, '').trim()
+  if (query === '') return { ok: true, query: null }
+  const length = [...query].length
+  if (length < SEARCH_QUERY_MIN || length > SEARCH_QUERY_MAX) return { ok: false }
+  return { ok: true, query }
+}
+
+/**
+ * Minuscules, sans accents, apostrophes courbes ramenées à l'apostrophe droite : l'équivalent
+ * côté app de network.search_norm, pour les libellés.
+ */
+export function searchNorm(text: string): string {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2019\u2018\u02bc\u2032]/g, "'").toLowerCase()
+}
+
+/**
+ * Un résultat du catalogue : une communauté, ou une sous-communauté (sa clé `C.k` et sa communauté).
+ */
+export type CatalogMatch =
+  | { kind: 'community'; community: number }
+  | { kind: 'sub'; community: number; sub: string }
+
+/**
+ * Les communautés et les sous-communautés dont un nom contient la saisie (français ou anglais, noms longs
+ * compris : 083, « luttes sociales » trouve « Médias indépendants »), dans le catalogue de la version en
+ * cours. La même règle pour `/discover` (l'écran, sur le catalogue déjà chargé) et pour la recherche de
+ * l'app (le serveur, sur le catalogue qu'il vient de lire : un nom renommé dans `/admin` est trouvé tout
+ * de suite). La route ne connaît pas la langue de l'écran : « science » trouve « Climat & science » comme
+ * « Climate & science ». Dès 2 caractères ; les communautés d'abord, par numéro, puis les
+ * sous-communautés, par clé ; `limit` au plus.
+ */
+export function matchCatalog(raw: string | null, catalog: CommunityCatalog | null, limit = 8): CatalogMatch[] {
+  const query = (raw ?? '').trim()
+  if (!catalog || [...query].length < 2) return []
+  const needle = searchNorm(query)
+  const has = (...labels: (string | null | undefined)[]) => labels.some((label) => label && searchNorm(label).includes(needle))
+  const communities: CatalogMatch[] = catalog.communities
+    .filter((c) => has(c.name.fr, c.name.en, c.description?.fr, c.description?.en))
+    .map((c) => ({ kind: 'community', community: c.id }))
+  const known = new Set(catalog.communities.map((c) => c.id))
+  const subs: CatalogMatch[] = (catalog.subCommunities ?? [])
+    .filter((s) => known.has(s.community) && has(s.name.fr, s.name.en))
+    .map((s) => ({ kind: 'sub', community: s.community, sub: s.key }))
+  return [...communities, ...subs].slice(0, limit)
+}
+
+/**
+ * Les cartes de la recherche de l'app (17/11 : les sous-communautés aussi, comme `/discover`) :
+ * les noms viennent du catalogue lu par le serveur pour CETTE réponse — l'écran les affiche tels quels,
+ * même si l'onglet garde un catalogue plus ancien. Les tailles : celles des communautés
+ * (`graph.graph_current`) et des sous-communautés (route des sous-communautés), null si illisibles.
+ */
+export function toSearchCommunities(
+  matches: readonly CatalogMatch[],
+  catalog: CommunityCatalog,
+  sizes: ReadonlyMap<number, number> | null,
+  subSizes: ReadonlyMap<string, number> | null,
+): SearchCommunity[] {
+  const byId = new Map(catalog.communities.map((c) => [c.id, c]))
+  const subs = new Map((catalog.subCommunities ?? []).map((s) => [s.key, s]))
+  const out: SearchCommunity[] = []
+  for (const match of matches) {
+    const community = byId.get(match.community)
+    if (!community) continue
+    const communityName = { fr: community.name.fr, en: community.name.en }
+    if (match.kind === 'community') {
+      out.push({ kind: 'community', id: community.id, sub: null, parentId: null, size: sizes?.get(community.id) ?? null, name: communityName, communityName })
+      continue
+    }
+    const sub = subs.get(match.sub)
+    if (!sub) continue
+    out.push({
+      kind: 'sub_community',
+      id: community.id,
+      sub: sub.key,
+      parentId: community.id,
+      size: subSizes?.get(sub.key) ?? null,
+      name: { fr: sub.name.fr, en: sub.name.en },
+      communityName,
+    })
+  }
+  return out
+}
+
+/** Les clés d'un classement (`i:<identité>`, `x:<id X>`) sans celles de `head`, ordre gardé. */
+export function withoutKeys(keys: readonly string[], head: readonly string[]): string[] {
+  const excluded = new Set(head)
+  return keys.filter(key => !excluded.has(key))
+}
+
+/**
+ * Les lignes d'un classement, dans l'ordre de ses clés, coupées à `limit`. Pour « Populaire » la
+ * base rend les suivables puis les personnes morales sans identité, jusqu'à `limit` de chaque
+ * sorte : c'est ici qu'elles se mêlent. Une ligne dont la clé n'est pas dans le classement est
+ * écartée.
+ */
+export function orderByKeys(rows: readonly SearchAccountRow[], keys: readonly string[], limit: number): SearchAccountRow[] {
+  const rank = new Map(keys.map((key, index) => [key, index]))
+  return rows
+    .filter(row => rank.has(row.person_key))
+    .sort((a, b) => rank.get(a.person_key)! - rank.get(b.person_key)!)
+    .slice(0, limit)
+}
+
+/** Le pseudo tel que le contrat le rend : sans `@`. */
+function cleanHandle(handle: string | null): string | null {
+  return handle ? handle.replace(/^@+/, '') || null : null
+}
+
+/**
+ * Une ligne de liste (S8) : ce qu'elle affiche. La base rend la ligne complète ; c'est ICI que
+ * les comptes, les cibles de suivi et « Communs » s'arrêtent. Ne rien y ajouter qui désigne un
+ * compte autre que celui du pseudo affiché (un avatar, un identifiant, un nom d'un autre réseau).
+ */
+export function toSearchAccount(row: SearchAccountRow): SearchAccount {
+  return {
+    id: row.person_key,
+    identityId: row.identity_id,
+    handle: cleanHandle(row.handle),
+    handleNetwork: row.handle_network,
+    name: row.identity_id ? null : row.name,
+    avatarUrl: row.handle_avatar_url,
+    community: row.community,
+    relation: row.relation,
+    level: row.level,
+    networks: [...new Set(row.accounts.map(account => account.network))],
+    ...(row.self ? { self: true as const } : {}),
+  }
+}
+
+/** Des réseaux de plus sur une ligne (ses icônes), sans doublon ; le réseau seul, rien du compte. */
+export function withRowNetworks(account: SearchAccount, networks: readonly MyNetworkNetwork[]): SearchAccount {
+  if (networks.length === 0) return account
+  return { ...account, networks: [...new Set([...account.networks, ...networks])] }
+}
+
+/** La carte d'une personne (GET /api/search/profile) : la ligne complète. */
+export function toSearchProfile(row: SearchAccountRow): SearchProfile {
+  const identityId = row.identity_id
+  return {
+    id: row.person_key,
+    identityId,
+    name: row.name,
+    avatarUrl: row.avatar_url,
+    community: row.community,
+    relation: row.relation,
+    accounts: row.accounts,
+    // Sans identité, ou moi (145) : rien à suivre, la carte n'a pas de bouton.
+    follow: identityId && row.follow && !row.self ? { ...row.follow, identityId } : null,
+    becameFollowableAt: null,
+    commonRelations: identityId && !row.self ? row.common_relations : null,
+    handle: cleanHandle(row.handle),
+    handleNetwork: row.handle_network,
+    level: row.level,
+    ...(row.self ? { self: true as const } : {}),
+  }
+}

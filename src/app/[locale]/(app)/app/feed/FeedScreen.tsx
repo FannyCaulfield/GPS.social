@@ -1,0 +1,843 @@
+'use client';
+
+import clsx from 'clsx';
+import { useLocale, useTranslations } from 'next-intl';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { EndFeedError, EndFeedNoPost, EndFeedUpToDate } from '@/components/v3/feed/EndFeed';
+import { FeedActionSheet } from '@/components/v3/feed/FeedActionSheet';
+import { FeedComposeButton } from '@/components/v3/feed/FeedComposeButton';
+import { FeedComposeSheet } from '@/components/v3/feed/FeedComposeSheet';
+import { FeedSubHeader, FeedTimeCapsule } from '@/components/v3/feed/FeedHeader';
+import { FeedPostCard, FeedPostSkeleton } from '@/components/v3/feed/FeedPostCard';
+import { useFeedMapLink } from '@/components/v3/feed/useFeedMapLink';
+import { FeedQuoteCard } from '@/components/v3/feed/FeedQuoteCard';
+import { FeedReportSheet, reportTargetOf, type FeedReportTarget } from '@/components/v3/feed/FeedReportSheet';
+import { FeedVideoCard } from '@/components/v3/feed/FeedVideoCard';
+import { FeedVideoPlaybackProvider } from '@/components/v3/feed/FeedVideoPlayer';
+import { feedTabId, FeedTabs } from '@/components/v3/feed/FeedTabs';
+import { FallbackToast, NewPostsToast, StaleToast } from '@/components/v3/feed/FeedToast';
+import { AccountCardSheets, useAccountCard } from '@/components/v3/relations/AccountCard';
+import { FollowJobSheet } from '@/components/v3/relations/FollowJobSheet';
+import { ProfileSheet, type ProfileSheetAction } from '@/components/v3/relations/ProfileSheet';
+import { UnfollowSheets, useProfileUnfollow } from '@/components/v3/relations/UnfollowSheets';
+import { useFeedCache } from '@/components/v3/FeedCacheProvider';
+import { StickyScreenHeader } from '@/components/v3/StickyScreenHeader';
+import { useFeed } from '@/hooks/useFeed';
+import { useFeedActions } from '@/hooks/useFeedActions';
+import { useFeedCompose } from '@/hooks/useFeedCompose';
+import { useFeedEnd } from '@/hooks/useFeedEnd';
+import { useListDepth, useTabTime } from '@/hooks/useScreenVisit';
+import { useFeedAuthor } from '@/hooks/useFeedAuthor';
+import { useProfileReturn } from '@/hooks/useProfileReturn';
+import { rememberProfileOpen } from '@/lib/v3/ficheBack';
+import { useFollowJob } from '@/hooks/useFollowJob';
+import { useScrollChrome } from '@/hooks/useScrollChrome';
+import { useTimelineCapsule } from '@/hooks/useTimelineCapsule';
+import { useRouter } from '@/i18n/navigation';
+import type { OnboardingNetworkId } from '@/lib/onboarding/networks';
+import { startConnection } from '@/lib/onboarding/startConnection';
+import { isNetworkPost, type FeedCommunitiesResponse, type FeedNetworkPost, type FeedPost, type FeedVideoPost } from '@/lib/types/feed';
+import type { FeedPlatform } from '@/lib/types/feedActions';
+import { apiRequest } from '@/lib/v3/apiRequest';
+import { clearAppReturn, markAppReturn } from '@/lib/v3/appReturn';
+import { applyPendingFeedScroll, feedArrival, recordFeedDeparture } from '@/lib/v3/feedCache';
+import { authorLastPost, feedProfileAction, followNetworksLabel, provisionalProfile } from '@/lib/v3/feedAuthor';
+import {
+  GLOBAL_PILL,
+  PERSONAL_PILL,
+  fallbackNotice,
+  feedBody,
+  feedPills,
+  feedStaleness,
+  nextFeed,
+  pillKey,
+  samePill,
+  timelineMarker,
+  memberVideoAuthorPost,
+  publicAccountPostAccount,
+  videoAuthorAccount,
+  type FeedPill,
+  type LinkedFeedNetworks,
+} from '@/lib/v3/feedScreen';
+import { V3_NETWORK_PATH } from '@/lib/v3/routes';
+import { useHomePanel } from '@/components/v3/HomePanelState';
+import { setUmamiPanelData, setUmamiScreenData, trackUmami } from '@/lib/v3/umami';
+import { scrollRootOf } from '@/lib/v3/scrollRoot';
+
+/**
+ * Feeds v3 (/app/feed, F7). Décisions : CLAUDE.md racine, « Front v3 — Feeds » ; contrats :
+ * docs/notes/NOTE_feeds_F6_2026-10-06.md (lecture) et docs/notes/NOTE_feeds_F10_2026-10-06.md (♡ ↻).
+ * Figma : dark 93:11646, light 93:14358 (75:11123 / 75:13896 avant la renumérotation du fichier).
+ *
+ * - Bande « N nouveaux posts en 48h » (`meta.windowPosts`, masquée s'il est inconnu) ; elle part
+ *   avec le logo au défilement (14/10 et 20/10).
+ * - « Mes feeds » n'est plus affiché (16/10 : pour gagner de la hauteur) : un <h1> sr-only,
+ *   où le focus revient après « Revenir en haut ».
+ * - Pastilles des feeds : collées en haut (StickyScreenHeader) ; elles partent au défilement vers
+ *   le bas avec la NavTab et reviennent vers le haut (20/10 ; useScrollChrome).
+ * - Par-dessus la liste, sous les pastilles (et en haut de l'écran quand elles sont parties) : le
+ *   bandeau « N nouveaux posts » (08/10 : il ne pousse plus la liste), ou, sans lui, la
+ *   capsule de temps, dès que la liste défile et 3 s après (16/10 et 20/10). Le bandeau gagne :
+ *   c'est une action, la capsule n'est qu'un repère.
+ * - Fin de liste : « Revenir en haut » (16/10).
+ * - L'onglet s'ouvre sur « Mes abonnements » (06/10) — sauf au retour d'un autre onglet dans
+ *   les 15 min (F12, 05/11 ; `src/lib/v3/feedCache.ts`) : la pastille quittée, sa liste
+ *   gardée sans squelette, au même endroit de `<main>`, puis une relecture aussitôt (des posts plus
+ *   récents attendent derrière le bandeau). `?community=` l'emporte sur la pastille quittée. Une
+ *   liste retrouvée n'est pas une nouvelle liste : son bout et sa profondeur ne sont pas recomptés.
+ * - États : `feedBody` (chargement, liste, liste vide, erreur), `fallbackNotice` (« Mes
+ *   abonnements » remplacé par le Global, un texte par raison), `feedStaleness` (fil pas à jour),
+ *   fin de liste « Vous êtes à jour ».
+ * - ♡ ↻ : useFeedActions (sur le post et son jumeau quand les deux réseaux sont liés) ; ce qui n'aboutit pas ouvre FeedActionSheet. « Connecter … » → choix du
+ *   réseau ; reconnexion → startConnection avec le handle / l'instance de la session ; retour ici
+ *   par le marqueur appReturn `feed`.
+ * - « Signaler » sur un post (F15 C2a) : FeedReportSheet ; le signalement enregistré, le post et
+ *   son jumeau quittent la liste (`feed.removePost`) sans attendre la relecture.
+ * - Tap sur l'auteur d'un post (F8) : sa carte de profil — celle de Relations (ProfileSheet) —
+ *   avec son dernier post pris dans la liste affichée. Bouton selon `feedProfileAction` :
+ *   « Suivre » / « Suivre en retour » → le job de follow de Relations (useFollowJob, entrée
+ *   `feedAuthor`) et sa sheet (FollowJobSheet) ; « Connecter … pour suivre » et la reconnexion →
+ *   les mêmes détours que ♡ ↻. La sheet du job ne s'ouvre ici que pour un suivi lancé d'ici.
+ *   Auteur suivi : « Ne plus suivre » (U3, `useProfileUnfollow`), confirmation puis sheet du retrait.
+ * - Une vidéo YouTube d'une personne morale (Y3) : FeedVideoCard, un lien vers YouTube et
+ *   « Signaler » (la même sheet, 27/10) ; ni ♡ ↻ ; le tap émet `feed_video_open`. L'initiale
+ *   ou le nom ouvre la carte de la personne morale (27/10) : celle de la recherche
+ *   (`useAccountCard`, GET /api/search/profile, quota des cartes), Suivre compris si elle a une
+ *   identité ; Umami `feed_profile_open` `{network: youtube}` et `feed_follow_click`. Pour le reste de l'écran (capsule, bandeau, relecture, fin de liste), elle
+ *   compte comme un post.
+ * - Une vidéo YouTube d'un MEMBRE (service, migration 022 ; 28/10) : la même FeedVideoCard, avec
+ *   l'avatar et le nom de son compte ; l'en-tête ouvre la carte d'auteur d'un post
+ *   (`memberVideoAuthorPost` → `useFeedAuthor`), Umami `feed_profile_open` `{network}` du compte
+ *   auteur ; le tap émet `feed_video_open`, comme pour une personne morale.
+ */
+type ReconnectTarget = { networkId: OnboardingNetworkId; input: string };
+export type FeedReconnectTargets = Partial<Record<FeedPlatform, ReconnectTarget>>;
+
+/**
+ * Hauteur du bloc collé (les pastilles seules depuis le 20/10) : un post caché dessous n'est pas
+ * « visible ». 72px = pt-4 (16) + rangée (py-1 + pastille min-h-9 : 44) + pb-3 (12), voir
+ * StickyScreenHeader et FeedTabs. Bloc rentré, la capsule couvre à peu près la même bande.
+ */
+const STICKY_HEADER_PX = 72;
+const STICKY_HEADER_MARGIN = `-${STICKY_HEADER_PX}px 0px 0px 0px`;
+/** Relectures de « Mes abonnements » après un suivi lancé d'ici : à 5 s, puis à 30 s si rien n'est venu. */
+const FOLLOW_REFRESH_FIRST_MS = 5_000;
+const FOLLOW_REFRESH_RETRY_MS = 25_000;
+
+/**
+ * L'index du premier post visible sous l'en-tête (IntersectionObserver : de la lecture, pas de la
+ * mise en page). Sans observateur : 0, la pastille reste sur l'âge du premier post.
+ */
+function useTopVisibleIndex(listRef: React.RefObject<HTMLElement | null>, signature: string): number {
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    setIndex(0);
+    const list = listRef.current;
+    if (!list || typeof IntersectionObserver === 'undefined') return;
+    const visible = new Set<number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const value = Number((entry.target as HTMLElement).dataset.index);
+          if (!Number.isInteger(value)) continue;
+          if (entry.isIntersecting) visible.add(value);
+          else visible.delete(value);
+        }
+        if (visible.size > 0) setIndex(Math.min(...visible));
+      },
+      { root: scrollRootOf(list), rootMargin: STICKY_HEADER_MARGIN },
+    );
+    list.querySelectorAll('[data-index]').forEach((node) => observer.observe(node));
+    return () => observer.disconnect();
+  }, [listRef, signature]);
+  return index;
+}
+
+export function FeedScreen({
+  linked,
+  reconnect,
+  initialCommunity = null,
+  inPanel = false,
+  selectedCommunity,
+  onSelectCommunity,
+  stickyTop = null,
+  stickyTopInFlow = false,
+  onCloseCommunity,
+}: {
+  linked: LinkedFeedNetworks;
+  reconnect: FeedReconnectTargets;
+  /** `/app/feed?community=<id>` (fiche d'une communauté) : l'écran s'ouvre sur le feed de cette communauté. */
+  initialCommunity?: number | null;
+  /**
+   * Dans le panneau de l'accueil desktop (DK1, `HomePanel`) : la carte est le premier écran de la
+   * page (titre de niveau 2, pas 1) et pose son propre `viewing` (le feed pose le sien à part,
+   * `setUmamiPanelData`). Le reste est le même écran.
+   */
+  inPanel?: boolean;
+  /**
+   * Desktop (DK2) : la communauté choisie sur l'accueil (`?community=`), que le feed du panneau suit.
+   * Choisie : pas de pastilles (05/11 : la fiche dit quel feed on lit) ; retirée (✕, Échap, un
+   * clic ailleurs sur la carte), le feed revient sur celui d'avant, Mes abonnements ou Global. Sans
+   * communauté : seulement Mes abonnements et Global (on choisit une communauté sur la carte).
+   * undefined (mobile) : l'écran choisit sa pastille seul, comme avant.
+   */
+  selectedCommunity?: number | null;
+  /** Desktop (DK2) : retirer la communauté (null : « Continuer avec le fil Global », le Global proposé par une communauté sans post). */
+  onSelectCommunity?: (community: number | null) => void;
+  /** Desktop (DK2) : la fiche réduite, collée en haut du panneau (null : la fiche est à l'écran). */
+  stickyTop?: ReactNode;
+  /**
+   * Desktop (09/11, le feed détaché de la fiche) : la barre est l'en-tête du feed de la communauté —
+   * elle prend sa place au-dessus des posts (sinon elle se pose par-dessus le premier), sans fond autour
+   * (le panneau est transparent : les posts sont posés sur la carte).
+   */
+  stickyTopInFlow?: boolean;
+  /**
+   * Desktop (09/11, « A ») : la communauté choisie est une pastille du feed, avec son ✕ — qui la
+   * retire (`community_sheet_close`, le panneau) ; le feed d'avant revient, sur le post lu.
+   */
+  onCloseCommunity?: () => void;
+}) {
+  const t = useTranslations('v3Feed');
+  // Desktop (DK2) : le feed suit la communauté choisie de l'accueil.
+  const controlled = selectedCommunity !== undefined;
+  const setHomeFeedView = useHomePanel().setFeedView;
+  const locale = useLocale();
+  const router = useRouter();
+  const panelId = useId();
+  const Heading = inPanel ? 'h2' : 'h1';
+  const topRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  // Arrivé ici au retour d'un détour par l'onboarding : le marqueur a servi.
+  useEffect(() => clearAppReturn(), []);
+
+  // Horloge de l'écran : âges des posts, pastille « Maintenant », bandeau « pas à jour ».
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  /* ── Retour d'un autre onglet (F12) ──────────────────────────────────── */
+
+  // La mémoire de Feeds (layout de `/app`) : lue une fois, à l'arrivée sur l'écran.
+  const cache = useFeedCache();
+  const [arrival] = useState(() => {
+    const found = feedArrival(cache, Date.now(), controlled ? selectedCommunity : initialCommunity);
+    // Desktop : une communauté laissée la dernière fois, sans communauté choisie aujourd'hui — le feed
+    // repart de « Mes abonnements » (la carte et le feed disent la même chose).
+    return controlled && selectedCommunity === null && found?.pill.kind === 'community' ? null : found;
+  });
+
+  /* ── Pastilles ───────────────────────────────────────────────────────── */
+
+  const [communities, setCommunities] = useState<FeedCommunitiesResponse | null>(() => (arrival ? cache.communities : null));
+  useEffect(() => {
+    let cancelled = false;
+    // En échec : « Mes abonnements » et Global seulement, sans message.
+    void apiRequest<FeedCommunitiesResponse>('/api/contents/communities', { cache: 'no-store' }).then((result) => {
+      if (cancelled || !result.ok) return;
+      cache.communities = result.data;
+      setCommunities(result.data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [cache]);
+  const listedPills = useMemo(() => feedPills(communities), [communities]);
+
+  const [pill, setPill] = useState<FeedPill>(
+    () => arrival?.pill ?? (initialCommunity === null ? PERSONAL_PILL : { kind: 'community', id: initialCommunity }),
+  );
+  // Desktop (DK4) : le feed du panneau reçoit aussi la place de ses auteurs sur la carte.
+  const feed = useFeed(pill, arrival?.response ?? null, { positions: inPanel });
+  const chrome = useScrollChrome(true);
+
+  // La position quittée : remise dès le montage (la liste gardée est déjà rendue), puis de nouveau
+  // par FeedCacheProvider si Next.js a ramené le haut de l'écran en vue ; secours ici, après tous les
+  // effets du rendu. La barre et les pastilles restent là (un saut n'est pas un geste), et la capsule
+  // de temps ne s'affiche pas (elle lit la position après ce secours).
+  useLayoutEffect(() => {
+    const main = scrollRootOf(topRef.current);
+    if (!main || !arrival || arrival.scrollTop <= 0) return;
+    main.scrollTop = arrival.scrollTop;
+    cache.pendingScroll = { main, top: arrival.scrollTop };
+  }, [arrival, cache]);
+  const revealChrome = chrome.reveal;
+  useEffect(() => {
+    if (applyPendingFeedScroll(cache)) revealChrome();
+  }, [cache, revealChrome]);
+  const scrollToTop = () => {
+    scrollRootOf(topRef.current)?.scrollTo({ top: 0 });
+    chrome.reveal();
+  };
+  // « Revenir en haut » : le focus va au titre de l'écran, pas au bouton resté en bas.
+  const backToTop = () => {
+    trackUmami('feed_back_to_top_click');
+    feedEnd.exit('back_to_top');
+    scrollToTop();
+    topRef.current?.focus({ preventScroll: true });
+  };
+
+  const openPill = (next: FeedPill) => {
+    if (samePill(next, pill)) return;
+    setPill(next);
+    scrollToTop();
+  };
+  // Umami : la pastille ou le feed visé, et le numéro d'une communauté.
+  const pillData = (next: FeedPill) => (next.kind === 'community' ? { feed: next.kind, community: next.id } : { feed: next.kind });
+  // Le numéro d'une communauté visée (le nom de l'événement dit déjà le feed).
+  const targetData = (next: FeedPill) => (next.kind === 'community' ? { community: next.id } : undefined);
+  const clickTab = (next: FeedPill) => {
+    if (!samePill(next, pill)) {
+      trackUmami(`feed_tab_${next.kind}_click`, targetData(next));
+      feedEnd.exit('tab');
+    }
+    // Desktop : une pastille de communauté choisit la communauté de l'accueil (sa bulle, sa fiche) ;
+    // le feed suit (ci-dessous). Mes abonnements ou Global la retire.
+    if (controlled && next.kind === 'community') {
+      onSelectCommunity?.(next.id);
+      return;
+    }
+    leaveTo(next);
+  };
+  // Desktop : quitter le feed d'une communauté choisie (Global proposé, « Continuer avec… ») la retire.
+  const leaveTo = (next: FeedPill) => {
+    openPill(next);
+    if (controlled && selectedCommunity !== null && next.kind !== 'community') onSelectCommunity?.(null);
+  };
+  // Desktop : la communauté choisie change (bulle, ✕, Échap, clic ailleurs, adresse) — le feed la
+  // suit ; retirée, le feed revient sur celui d'avant elle (Mes abonnements ou Global).
+  const lastOpenPillRef = useRef<FeedPill>(pill.kind === 'community' ? PERSONAL_PILL : pill);
+  if (pill.kind !== 'community') lastOpenPillRef.current = pill;
+  const followedSelectionRef = useRef(selectedCommunity);
+  useEffect(() => {
+    if (!controlled || selectedCommunity === followedSelectionRef.current) return;
+    followedSelectionRef.current = selectedCommunity;
+    const next = selectedCommunity === null ? (pill.kind === 'community' ? lastOpenPillRef.current : null) : ({ kind: 'community', id: selectedCommunity } as const);
+    if (next === null || samePill(next, pill)) return;
+    feedEnd.exit('tab');
+    // Revenir au feed d'avant (05/11) : au même endroit, sur le post qu'on lisait.
+    resumeRef.current = next.kind !== 'community' && readingRef.current?.key === pillKey(next) ? readingRef.current : null;
+    setPill(next);
+    scrollToTop();
+  });
+  const chosenCommunity = controlled && selectedCommunity !== null ? selectedCommunity : null;
+  // Desktop (05/11) : on choisit une communauté sur la carte, pas dans une rangée de pastilles —
+  // Mes abonnements et Global ; puis (09/11, « A » : un seul feed, on sait où l'on est) la
+  // communauté choisie, en troisième pastille, avec son ✕.
+  const pills = useMemo(() => {
+    if (!controlled) return listedPills;
+    const base = listedPills.filter((item) => item.pill.kind !== 'community');
+    if (chosenCommunity === null) return base;
+    const chosen = { kind: 'community', id: chosenCommunity } as const;
+    return [...base, { pill: chosen, key: pillKey(chosen), mine: false }];
+  }, [listedPills, controlled, chosenCommunity]);
+  // Les pastilles sont là sans communauté, et avec elle quand elle en est une (desktop, « A ») ; sinon (la
+  // barre de la fiche réduite, l'ancien dessin) l'en-tête ne porte que la capsule et la pilule.
+  const communityPill = chosenCommunity !== null && onCloseCommunity !== undefined;
+  const tabsShown = chosenCommunity === null || communityPill;
+
+  /* ── Ce qui s'affiche ────────────────────────────────────────────────── */
+
+  const posts = feed.response?.posts ?? [];
+  const body = feedBody({ loading: feed.loading, response: feed.response, code: feed.code });
+  const notice = body.kind === 'list' ? fallbackNotice(feed.response) : null;
+  const staleness = body.kind === 'list' ? feedStaleness(feed.response, now, feed.refreshFailed) : { stale: false, since: null };
+
+  const listSignature = `${body.kind}:${posts.length}:${posts[0]?.uri ?? ''}`;
+  const topIndex = useTopVisibleIndex(listRef, listSignature);
+  // Desktop (DK4) : l'auteur du post lu et ceux des autres posts à l'écran, allumés sur la carte.
+  useFeedMapLink({ enabled: inPanel && body.kind === 'list', listRef, posts, positions: feed.response?.positions });
+  // Desktop : le post lu en haut de Mes abonnements ou du Global, gardé tant qu'une communauté est
+  // ouverte ; à son retour, la liste relue (squelette, puis la liste fraîche) est remise sur lui,
+  // juste sous les pastilles. Le post n'y est plus : le haut de la liste.
+  const readingRef = useRef<{ key: string; uri: string } | null>(null);
+  const resumeRef = useRef<{ key: string; uri: string } | null>(null);
+  const readUri = body.kind === 'list' && topIndex > 0 ? (posts[topIndex]?.uri ?? null) : null;
+  if (controlled && pill.kind !== 'community' && body.kind === 'list') readingRef.current = readUri ? { key: pillKey(pill), uri: readUri } : null;
+  useLayoutEffect(() => {
+    const resume = resumeRef.current;
+    if (!resume || body.kind !== 'list' || resume.key !== pillKey(pill)) return;
+    resumeRef.current = null;
+    const index = posts.findIndex((post) => post.uri === resume.uri);
+    const root = scrollRootOf(topRef.current);
+    const row = index >= 0 ? listRef.current?.querySelector<HTMLElement>(`[data-index="${index}"]`) : null;
+    if (!root || !row) return;
+    root.scrollTop += row.getBoundingClientRect().top - root.getBoundingClientRect().top - STICKY_HEADER_PX;
+  });
+  const marker = timelineMarker(body.kind === 'list' ? (posts[Math.min(topIndex, posts.length - 1)]?.createdAt ?? null) : null, now);
+  const capsuleVisible = useTimelineCapsule(topRef, listSignature);
+  // Umami : le feed regardé, joint à tout événement émis sur l'écran (posts, cartes, sheets…).
+  useEffect(() => {
+    const data = pill.kind === 'community' ? { viewing: pill.kind, viewing_community: pill.id } : { viewing: pill.kind };
+    if (inPanel) setUmamiPanelData(data);
+    else setUmamiScreenData(data);
+    // Desktop (DK3) : le feed lu, pour le retour d'une carte de profil ouverte dans le panneau.
+    if (inPanel) setHomeFeedView(pill.kind);
+  }, [pill, inPanel, setHomeFeedView]);
+  useEffect(() => (inPanel ? () => setUmamiPanelData(null) : undefined), [inPanel]);
+
+  // Le bout de la liste (bloc de fin) et la façon d'en sortir.
+  const endRef = useRef<HTMLDivElement>(null);
+  const feedEnd = useFeedEnd(endRef, `${feedTabId(pill)}:${listSignature}`, pillData(pill), posts.length, arrival?.endReached ?? null);
+  // Jusqu'où on défile dans chaque liste, et le temps passé sur chaque pastille.
+  const communityData = pill.kind === 'community' ? { community: pill.id } : {};
+  const depth = useListDepth({
+    listRef,
+    listKey: body.kind === 'list' ? `${feedTabId(pill)}:${listSignature}` : null,
+    items: posts.length,
+    event: `feed_${pill.kind}_depth`,
+    data: { ...communityData, posts: posts.length },
+    resume: arrival?.depth ?? null,
+  });
+  useTabTime({ tabKey: feedTabId(pill), event: `feed_${pill.kind}_time`, data: communityData });
+
+  // Le départ de l'écran (F12) : la pastille, la position de `<main>` (suivie au défilement : au
+  // démontage, la page peut déjà avoir bougé), l'heure, et ce qu'Umami a déjà compté de cette liste.
+  const pillRef = useRef(pill);
+  useEffect(() => {
+    pillRef.current = pill;
+  }, [pill]);
+  const scrollTopRef = useRef(arrival?.scrollTop ?? 0);
+  useEffect(() => {
+    const main = scrollRootOf(topRef.current);
+    if (!main) return;
+    const onScroll = () => {
+      scrollTopRef.current = main.scrollTop;
+    };
+    main.addEventListener('scroll', onScroll, { passive: true });
+    return () => main.removeEventListener('scroll', onScroll);
+  }, []);
+  const reachedEnd = feedEnd.reached;
+  const deepest = depth.deepest;
+  useLayoutEffect(
+    () => () =>
+      recordFeedDeparture(cache, {
+        pill: pillRef.current,
+        leftAt: Date.now(),
+        scrollTop: scrollTopRef.current,
+        endReached: reachedEnd(),
+        depth: deepest(),
+      }),
+    [cache, reachedEnd, deepest],
+  );
+
+  // Le compteur des 48 h vaut pour tous les feeds : on garde le dernier connu pendant un changement
+  // de pastille, sinon la bande disparaît puis revient et tout l'écran saute.
+  const [windowPosts, setWindowPosts] = useState<number | null>(() => arrival?.response?.meta.windowPosts ?? null);
+  const servedWindowPosts = feed.response?.meta.windowPosts ?? null;
+  useEffect(() => {
+    if (servedWindowPosts !== null) setWindowPosts(servedWindowPosts);
+  }, [servedWindowPosts]);
+
+  const showNewPosts = () => {
+    trackUmami('feed_new_posts_click', { count: feed.newCount });
+    feedEnd.exit('new_posts');
+    feed.showNewPosts();
+    setNow(Date.now());
+    scrollToTop();
+  };
+
+  // Le feed illisible (EndFeedError) : une fois par erreur affichée, pas à chaque rendu.
+  const shownError = body.kind === 'error' ? body.code : null;
+  useEffect(() => {
+    if (shownError) trackUmami('feed_load_error', { code: shownError });
+  }, [shownError]);
+
+  /* ── ♡ et ↻ ──────────────────────────────────────────────────────────── */
+
+  const actions = useFeedActions({ linked, updatePost: feed.updatePost });
+  const [reconnecting, setReconnecting] = useState(false);
+
+  const connectNetwork = (network: FeedPlatform) => {
+    trackUmami('feed_action_connect_click', { network });
+    markAppReturn('feed');
+    router.push(V3_NETWORK_PATH);
+  };
+
+  // `event` null : une reconnexion partie de la sheet de rédaction, sans événement à elle (liste du 04/11 ;
+  // son échec est déjà compté en `feed_compose_error`). Le texte, gardé à chaque frappe, revient au prochain +.
+  const reconnectNetwork = async (network: FeedPlatform, event: 'feed_action_reconnect_click' | 'feed_follow_reconnect_click' | null = 'feed_action_reconnect_click') => {
+    if (event) trackUmami(event, { network });
+    markAppReturn('feed');
+    setReconnecting(true);
+    const target = reconnect[network];
+    const result = target ? await startConnection(target.networkId, { locale, input: target.input }) : null;
+    // Handle ou instance inconnus ou refusés : le choix du réseau, avec le même retour.
+    if (result?.status !== 'redirecting') router.push(V3_NETWORK_PATH);
+  };
+
+  /* ── Publier un post (le +, 04/11 ; famille des sheets centrées sur desktop, 10/11) ─────────── */
+
+  const compose = useFeedCompose({ linked });
+  const composeNetworks = (['bluesky', 'mastodon'] as const).filter((network) => linked[network]);
+
+  /* ── Signaler un post (F15 C2a) ──────────────────────────────────────── */
+
+  const [reportTarget, setReportTarget] = useState<FeedReportTarget | null>(null);
+  const openReport = (post: FeedPost) => {
+    trackUmami('feed_report_open', { network: post.platform });
+    setReportTarget(reportTargetOf(post));
+  };
+
+  /* ── Carte de profil de l'auteur, et le suivre (F8) ──────────────────── */
+
+  const author = useFeedAuthor();
+  const [jobSheetOpen, setJobSheetOpen] = useState(false);
+  // Un job lancé ailleurs (Relations, reconnexion automatique) ne fait rien apparaître ici.
+  const followedHere = useRef<string | null>(null);
+  const reloadAuthor = author.reload;
+  // Après un suivi lancé d'ici (05/11) : « Mes abonnements » relu post par post, pour que les
+  // posts de la personne suivie arrivent derrière le bandeau « N nouveaux posts » même s'ils sont
+  // plus anciens que le premier affiché. Le worker prévient le service APRÈS avoir publié la fin du
+  // job (jobProcessor.ts) : une première relecture à 5 s, une seconde à 30 s si rien n'est venu.
+  const refreshAfterFollowRef = useRef(feed.refreshAfterFollow);
+  useEffect(() => {
+    refreshAfterFollowRef.current = feed.refreshAfterFollow;
+  }, [feed.refreshAfterFollow]);
+  const followRefreshTimers = useRef<number[]>([]);
+  useEffect(() => () => followRefreshTimers.current.forEach((timer) => window.clearTimeout(timer)), []);
+  const refreshFeedAfterFollow = () => {
+    followRefreshTimers.current.forEach((timer) => window.clearTimeout(timer));
+    followRefreshTimers.current = [
+      window.setTimeout(() => {
+        void refreshAfterFollowRef.current().then((added) => {
+          if (added > 0) return;
+          followRefreshTimers.current.push(window.setTimeout(() => void refreshAfterFollowRef.current(), FOLLOW_REFRESH_RETRY_MS));
+        });
+      }, FOLLOW_REFRESH_FIRST_MS),
+    ];
+  };
+  const followJob = useFollowJob({
+    onEnded: (view) => {
+      if (!followedHere.current) return;
+      trackUmami('relations_follow_job_end', { state: view.state });
+      setJobSheetOpen(true);
+      reloadAuthor();
+      refreshFeedAfterFollow();
+    },
+  });
+
+  // La carte de la personne morale d'une vidéo (Y3) ou d'un de ses posts (13/11) : la carte de la
+  // recherche, retour sur le feed.
+  const videoAuthor = useAccountCard({
+    linked,
+    reconnect,
+    returnTo: 'feed',
+    source: 'feed',
+    onFollowClick: (networks, back) => trackUmami('feed_follow_click', { networks, back }),
+  });
+  const openVideoAuthor = (post: FeedVideoPost) => {
+    const account = videoAuthorAccount(post);
+    if (!account) return;
+    trackUmami('feed_profile_open', { network: 'youtube' });
+    videoAuthor.open(account);
+  };
+
+  const openAuthor = (post: FeedNetworkPost) => {
+    trackUmami('feed_profile_open', { network: post.platform });
+    // Le post d’une personne morale (13/11) : sa carte, comme depuis une de ses vidéos.
+    const publicAccount = publicAccountPostAccount(post);
+    if (publicAccount) {
+      videoAuthor.open(publicAccount);
+      return;
+    }
+    rememberProfileOpen('feed', 'feed-author', post.uri, post);
+    author.open(post);
+  };
+  // Desktop (09/11) : la flèche d'une fiche ouverte depuis l'étiquette de cette carte la rouvre.
+  useProfileReturn<FeedNetworkPost>('feed', 'feed-author', (post) => author.open(post));
+
+  // La vidéo d'un MEMBRE (022, 28/10) : la carte d'auteur d'un post, celle de son compte Bluesky
+  // ou Mastodon (suivre, ne plus suivre), comme depuis un de ses posts.
+  const videoAuthorOpener = (post: FeedVideoPost): (() => void) | undefined => {
+    const memberPost = memberVideoAuthorPost(post);
+    if (memberPost) return () => openAuthor(memberPost);
+    return post.authorKey ? () => openVideoAuthor(post) : undefined;
+  };
+
+  const retryFollow = () => {
+    if (!followedHere.current) return;
+    trackUmami('profile_follow_retry', { source: 'feed' });
+    void followAuthor(followedHere.current);
+  };
+
+  const followAuthor = async (identityId: string) => {
+    followedHere.current = identityId;
+    author.close();
+    const result = await followJob.startFeedAuthor(identityId);
+    if (result === 'started' || result === 'error') setJobSheetOpen(true);
+  };
+
+  // « Ne plus suivre » (U3) : sur la carte d'un auteur suivi ; à la fin, la carte se relit. Le feed,
+  // lui, change au prochain calcul du service (le worker le prévient en fin de job).
+  const unfollow = useProfileUnfollow({
+    linked,
+    source: 'feed',
+    onEnded: () => reloadAuthor(),
+    onReconnect: (network) => void reconnectNetwork(network, 'feed_follow_reconnect_click'),
+  });
+
+  const authorIdentityId = author.state?.profile?.follow?.identityId ?? null;
+  const jobReauth = followJob.job?.state === 'needs_reauth' && followJob.job.reauthProvider ? [followJob.job.reauthProvider] : [];
+  const authorAction = feedProfileAction(author.state?.profile ?? null, linked, {
+    needsReauth: jobReauth,
+    pending: authorIdentityId !== null && followJob.pendingIdentityIds.has(authorIdentityId),
+    preferred: author.state?.post.platform,
+  });
+  const authorButton: ProfileSheetAction | null =
+    author.state?.status === 'loading'
+      ? { label: t('author.loading'), onClick: () => undefined, loading: true }
+      : authorAction.kind === 'follow' && authorIdentityId
+      ? {
+          label: t(authorAction.back ? 'author.followBack' : 'author.follow'),
+          onClick: () => {
+            trackUmami('feed_follow_click', { networks: followNetworksLabel(authorAction.networks), back: authorAction.back });
+            void followAuthor(authorIdentityId);
+          },
+        }
+      : authorAction.kind === 'pending'
+        ? { label: t('author.pending'), onClick: () => undefined, disabled: true }
+        : authorAction.kind === 'connect'
+          ? {
+              label: t('author.connect', { network: t(`networks.${authorAction.network}`) }),
+              onClick: () => {
+                trackUmami('feed_follow_connect_click', { network: authorAction.network });
+                markAppReturn('feed');
+                router.push(V3_NETWORK_PATH);
+              },
+            }
+          : authorAction.kind === 'reconnect'
+            ? {
+                label: t('author.reconnect', { network: t(`networks.${authorAction.network}`) }),
+                onClick: () => void reconnectNetwork(authorAction.network, 'feed_follow_reconnect_click'),
+              }
+            : null;
+
+  /* ── Rendu ───────────────────────────────────────────────────────────── */
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <Heading ref={topRef} tabIndex={-1} className="sr-only">
+        {t('title')}
+      </Heading>
+      {chosenCommunity === null ? <FeedSubHeader windowPosts={windowPosts} className="mt-6" /> : null}
+
+      {/* Desktop (D3 v2) : la barre réduite de la fiche, collée en haut du panneau dans un bloc de
+          hauteur nulle (elle n'agrandit pas l'en-tête : rien ne saute dessous) ; les pastilles se
+          collent juste sous elle (80px : 16 de marge + 64 de barre). */}
+      {chosenCommunity !== null && stickyTop ? (
+        <div className={clsx('sticky top-0 z-30', !stickyTopInFlow && 'h-0')}>
+          <div data-sticky-header className={stickyTopInFlow ? 'px-0.5' : 'bg-page px-0.5 pt-4'}>
+            {stickyTop}
+          </div>
+        </div>
+      ) : null}
+      <StickyScreenHeader
+        // Desktop, une communauté choisie : les pastilles restent collées sous la fiche réduite (D3 v2),
+        // elles ne partent pas au défilement.
+        retracted={tabsShown && chrome.retracted}
+        // Sans pastilles, l'en-tête ne porte que la capsule et la pilule des nouveaux posts.
+        padding={tabsShown ? undefined : 'pt-2 pb-0'}
+        className={clsx(
+          chosenCommunity !== null && stickyTop && (stickyTopInFlow ? 'top-16!' : 'top-20!'),
+          // Desktop (09/11) : les feeds du panneau sont posés sur la carte — l'en-tête sans fond.
+          inPanel && 'bg-transparent!',
+        )}
+        onFocus={chrome.reveal}
+        overlay={
+          <>
+            <div role="status" className="flex w-full justify-center">
+              {feed.newCount > 0 ? <NewPostsToast count={feed.newCount} onRefresh={showNewPosts} compact={inPanel} className="pointer-events-auto" /> : null}
+            </div>
+            {feed.newCount > 0 ? null : <FeedTimeCapsule marker={marker} visible={capsuleVisible} />}
+          </>
+        }
+      >
+        {tabsShown ? (
+          <FeedTabs pills={pills} active={pill} onChange={clickTab} panelId={panelId} onRemoveCommunity={communityPill ? onCloseCommunity : undefined} />
+        ) : null}
+      </StickyScreenHeader>
+
+      <div
+        id={panelId}
+        // Desktop, une communauté choisie : pas de pastilles, donc pas d'onglet — la liste est nommée par la fiche.
+        role={tabsShown ? 'tabpanel' : undefined}
+        aria-labelledby={tabsShown ? feedTabId(pill) : undefined}
+        className="flex flex-1 flex-col gap-3 px-5 pb-4"
+      >
+        {notice ? <FallbackToast reason={notice} /> : null}
+        {staleness.stale ? <StaleToast since={staleness.since} now={now} /> : null}
+
+        {body.kind === 'loading' ? (
+          <div aria-busy="true" className="flex flex-col gap-3">
+            <p className="sr-only" role="status">
+              {t('loading')}
+            </p>
+            {[0, 1, 2].map((index) => (
+              <FeedPostSkeleton key={index} withMedia={index === 0} />
+            ))}
+          </div>
+        ) : body.kind === 'error' ? (
+          <EndFeedError
+            code={body.code}
+            onRetry={() => {
+              trackUmami('feed_load_retry');
+              void feed.reload();
+            }}
+            className="mt-4"
+          />
+        ) : body.kind === 'noPost' ? (
+          <EndFeedNoPost
+            community={body.community}
+            onOpenGlobal={
+              pill.kind === 'global'
+                ? undefined
+                : () => {
+                    trackUmami('feed_empty_global_click');
+                    leaveTo(GLOBAL_PILL);
+                  }
+            }
+          />
+        ) : (
+          <>
+            {/* Les vidéos se lisent ici, une à la fois (17/11) ; recréé à chaque pastille : un
+                changement de pastille détruit le lecteur. Seul cet écran le pose (pas l'admin). */}
+            <FeedVideoPlaybackProvider key={pillKey(pill)}>
+              <ul ref={listRef} className="flex flex-col gap-3">
+                {posts.map((post, index) => (
+                  <li key={post.uri} data-index={index}>
+                    {post.platform === 'youtube' ? (
+                      <FeedVideoCard
+                        post={post}
+                        now={now}
+                        onOpenAuthor={videoAuthorOpener(post)}
+                        onReport={() => openReport(post)}
+                        playVideos
+                      />
+                    ) : (
+                      <FeedPostCard
+                        post={post}
+                        now={now}
+                        onAction={(action) => void actions.act(post, action)}
+                        onOpenAuthor={() => openAuthor(post)}
+                        onReport={() => openReport(post)}
+                        pending={{ like: actions.isPending(post.uri, 'like'), repost: actions.isPending(post.uri, 'repost') }}
+                        quote={post.quote ? <FeedQuoteCard quote={post.quote} /> : null}
+                        playVideos
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </FeedVideoPlaybackProvider>
+            <div ref={endRef}>
+              <EndFeedUpToDate
+                next={nextFeed(pill)}
+                onOpen={(next) => {
+                  trackUmami(`feed_end_to_${next.kind}_click`, targetData(next));
+                  feedEnd.exit('next');
+                  leaveTo(next);
+                }}
+                onBackToTop={backToTop}
+              />
+            </div>
+          </>
+        )}
+      </div>
+
+      <FeedActionSheet
+        state={actions.sheet}
+        busy={reconnecting}
+        onOpenChange={(open) => {
+          if (open || reconnecting) return;
+          // « Fermer » ou fermeture sans « Connecter », « Reconnecter », « Réessayer ».
+          if (actions.sheet) trackUmami('feed_action_cancel', { network: actions.sheet.network });
+          actions.closeSheet();
+        }}
+        onConnect={() => actions.sheet && connectNetwork(actions.sheet.network)}
+        onReconnect={() => actions.sheet && void reconnectNetwork(actions.sheet.network)}
+        onRetry={() => {
+          if (actions.sheet) trackUmami('feed_action_retry', { network: actions.sheet.network });
+          actions.retry();
+        }}
+      />
+
+      <AccountCardSheets sheets={videoAuthor.sheets} />
+
+      <FeedReportSheet
+        post={reportTarget}
+        onOpenChange={(open) => {
+          if (!open) setReportTarget(null);
+        }}
+        onReported={(post) => feed.removePost(post.uri)}
+      />
+
+      <ProfileSheet
+        item={author.state ? (author.state.profile ?? provisionalProfile(author.state.post)) : null}
+        source="feed"
+        onOpenChange={(open) => {
+          if (!open) author.close();
+        }}
+        action={authorButton}
+        unfollow={
+          author.state?.status === 'ready' && author.state.profile && !author.state.profile.self
+            ? unfollow.action(author.state.profile, authorIdentityId, author.close, ['follow', 'pending', 'reconnect'].includes(authorAction.kind))
+            : null
+        }
+        showRelation={author.state?.status === 'ready' && (authorAction.kind !== 'follow' || authorAction.back)}
+        lastPost={author.state ? authorLastPost(posts.filter(isNetworkPost), author.state.post) : null}
+        now={now}
+      />
+      <FollowJobSheet
+        open={jobSheetOpen}
+        onOpenChange={(open) => {
+          setJobSheetOpen(open);
+          if (!open) followJob.clearLaunchError();
+        }}
+        job={followJob.launchError ? null : followJob.job}
+        launchError={followJob.launchError}
+        retrying={followJob.starting}
+        onContinue={() => setJobSheetOpen(false)}
+        onClose={() => {
+          setJobSheetOpen(false);
+          followJob.clearLaunchError();
+        }}
+        onRetry={retryFollow}
+        onReconnect={(network) => void reconnectNetwork(network, 'feed_follow_reconnect_click')}
+        mastodonInstance={reconnect.mastodon?.input ?? null}
+      />
+      <UnfollowSheets sheets={unfollow.sheets} />
+
+      {/* Le bouton + : seulement avec un compte Bluesky ou Mastodon lié (choix de la session, 04/11). */}
+      {composeNetworks.length > 0 ? <FeedComposeButton onClick={compose.openCompose} retracted={chrome.retracted} /> : null}
+      <FeedComposeSheet
+        open={compose.open}
+        onDismiss={() => compose.close({ discard: false })}
+        available={[...composeNetworks]}
+        limits={compose.limits}
+        text={compose.text}
+        networks={compose.networks}
+        published={compose.published}
+        images={compose.images}
+        imageError={compose.imageError}
+        blocker={compose.blocker}
+        status={compose.status}
+        reconnecting={reconnecting}
+        onTextChange={compose.setText}
+        onToggleNetwork={compose.toggleNetwork}
+        onAddFiles={compose.addFiles}
+        onRemoveImage={compose.removeImage}
+        onAltChange={compose.setAlt}
+        onPublish={compose.publish}
+        onCancel={() => compose.close({ discard: true })}
+        onRetry={compose.retry}
+        onReconnect={(network) => void reconnectNetwork(network, null)}
+        onOpenPost={compose.openPost}
+        onResultClose={() => (compose.status.kind === 'done' ? compose.close({ discard: true }) : compose.backToForm())}
+      />
+    </div>
+  );
+}

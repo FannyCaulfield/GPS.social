@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Inter, Space_Grotesk } from 'next/font/google'
 import Script from "next/script";
+import { umamiWebsiteId } from "@/lib/v3/umamiSite";
 import "../globals.css";
 import { Providers } from "../providers";
 import { auth } from "@/app/auth";
@@ -9,6 +10,11 @@ import { MotionWrapper } from "../_components/layouts/MotionWrapper";
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
 import { Toaster } from 'sonner';
+import { fragmentMono, generalSans } from '../fonts/tokens';
+import { VisitCountryPing } from '@/components/v3/VisitCountryPing';
+import { CspNonceProvider } from '@/components/v3/CspNonce';
+import { NONCE_HEADER } from '@/lib/security/csp';
+import { headers } from 'next/headers';
 
 const geistSans = localFont({
   src: "../fonts/GeistVF.woff",
@@ -32,9 +38,14 @@ export const metadata: Metadata = {
   title: "OpenPortability",
   description: "Libérez vos espaces numériques",
   icons: {
-    icon: '/favicon.ico',
-    shortcut: '/favicon.svg',
-    apple: '/favicon.svg',
+    // La boussole de gps.social (20/11), tirée du logo de la maquette (groupe `loader-compas`) :
+    // le SVG (anneau blanc quand le navigateur est en sombre), l'ICO pour les autres, un PNG opaque pour iOS.
+    icon: [
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/favicon.ico', sizes: '16x16 32x32 48x48 256x256' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: '/apple-touch-icon.png',
   },
 };
 
@@ -51,18 +62,27 @@ export default async function RootLayout({ children, params }: Props) {
   const messages = await getMessages();
   const session = await getSession();
   const { locale } = await params;
+  // Le nonce de la CSP, tiré par le middleware (src/lib/security/csp.ts).
+  const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
 
   return (
-    <html lang={locale} className={`${inter.variable} ${spaceGrotesk.variable}`}>
+    <html lang={locale} className={`${inter.variable} ${spaceGrotesk.variable} ${fragmentMono.variable} ${generalSans.variable}`}>
       <head>
+        {/* Umami par le relais de l'app (`/api/op`, next.analytics-proxy.js) : moins arrêté par les bloqueurs.
+            `UMAMI_WEBSITE_ID` : le site de l'Umami installé à côté de l'app (avec `UMAMI_HOST`) ; sinon celui d'Umami Cloud.
+            `data-exclude-search` : l'adresse part sans ce qui suit le `?` (le compte regardé sur la carte, une recherche…). */}
         <Script
-          src="https://cloud.umami.is/script.js"
-          data-website-id="7cf60f23-a610-4b31-839f-418e1ea9516f"
+          src="/api/op/o.js"
+          data-host-url="/api/op"
+          data-website-id={umamiWebsiteId()}
+          data-exclude-search="true"
           strategy="afterInteractive"
+          nonce={nonce}
         />
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} ${inter.className} antialiased bg-gray-800`}>
           <NextIntlClientProvider messages={messages} locale={locale}>
+            <CspNonceProvider nonce={nonce}>
             <Providers session={session}>
               <main className="min-h-screen">
               <MotionWrapper>
@@ -71,7 +91,9 @@ export default async function RootLayout({ children, params }: Props) {
               </main>
               <Toaster position="top-right" />
             </Providers>
+            </CspNonceProvider>
           </NextIntlClientProvider>
+          <VisitCountryPing />
       </body>
     </html>
   );

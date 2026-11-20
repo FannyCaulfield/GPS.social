@@ -1,6 +1,7 @@
 import { UserUpdate, ShareEvent } from '../types/user'
 import { pgUserRepository } from './auth/pg-user-repository'
-import { pgConsentRepository } from './public/pg-consent-repository'
+import { pgConsentRepository, type ConsentWriteOptions } from './public/pg-consent-repository'
+import type { FeedConsentState } from '../consent/feedConsentPolicy'
 import { pgShareEventsRepository } from './public/pg-share-events-repository'
 import { pgLanguagePrefRepository } from './public/pg-language-pref-repository'
 import { pgNewsletterListingRepository } from './public/pg-newsletter-listing-repository'
@@ -114,9 +115,20 @@ export class UserRepository {
     metadata?: {
       ip_address?: string
       user_agent?: string
-    }
+    },
+    options?: ConsentWriteOptions
   ): Promise<void> {
-    return pgConsentRepository.updateConsent(userId, type, value, metadata)
+    return pgConsentRepository.updateConsent(userId, type, value, metadata, options)
+  }
+
+  /** État du consentement `feed` (valeur, origine, « sheet vue le ») — F13, 131. */
+  async getFeedConsentState(userId: string): Promise<FeedConsentState> {
+    return pgConsentRepository.getFeedConsentState(userId)
+  }
+
+  /** La sheet d'information du partage des posts a été vue (131). */
+  async markFeedNoticeSeen(userId: string): Promise<void> {
+    return pgConsentRepository.markFeedNoticeSeen(userId)
   }
 
   /**

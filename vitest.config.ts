@@ -22,7 +22,6 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
-      '@/lib/supabase': path.resolve(__dirname, './src/lib/__tests__/mocks/supabase.ts'),
       'next/server': path.resolve(__dirname, './src/lib/__tests__/mocks/next-server.ts'),
       '@/app/auth': path.resolve(__dirname, './src/lib/__tests__/mocks/auth.ts'),
     },

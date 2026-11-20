@@ -8,6 +8,8 @@ import { pgUserRepository } from '@/lib/repositories/auth/pg-user-repository'
 import { deleteAllUserNetworkProjectionData } from '@/lib/repositories/jobs/networkCleanupRepository'
 import { publishSSEEvent, publishNodeTypeChanges } from '@/lib/sse-publisher'
 import { pgGraphNodesRepository } from '@/lib/repositories/graph/pg-graph-nodes-repository'
+import { apiError, internalErrorResponse } from '@/lib/api-errors'
+import { notifyFeedConsentChange } from '@/lib/consent/feed-consent-notifier'
 
 // Schéma vide car cette route ne nécessite pas de body
 const EmptySchema = z.object({}).strict()
@@ -16,10 +18,7 @@ async function deleteHandler(_request: Request, _validatedData: {}, session: any
   try {
     if (!session?.user?.id) {
       logger.logWarning('API', 'DELETE /api/delete', 'Unauthorized deletion attempt: No valid session')
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      )
+      return apiError(401, 'ERR_AUTH_REQUIRED', 'Unauthorized')
     }
 
     const userId = session.user.id
@@ -36,6 +35,12 @@ async function deleteHandler(_request: Request, _validatedData: {}, session: any
         logger.logWarning('API', 'DELETE /api/delete', 'Failed to get coord_hash for SSE (non-critical)', userId);
       }
     }
+
+    // 0 bis. AVANT l'effacement (F13, règle 6 — l'opposition prend effet tout de suite) : prévenir le
+    // service feed que les posts de la personne ne doivent plus être servis. Jamais bloquant, pas
+    // rejoué : le CASCADE efface ses lignes consent sans que le trigger 057 notifie (pas de DELETE),
+    // la réconciliation du worker reste le filet. Fait ici, tant que ses comptes sont encore lisibles.
+    await notifyFeedConsentChange(userId, false)
 
     // 1. Si l'utilisateur a has_onboarded = true
     if (session.user.has_onboarded) {
@@ -134,10 +139,7 @@ async function deleteHandler(_request: Request, _validatedData: {}, session: any
     const err = error instanceof Error ? error : new Error(String(error))
 
     logger.logError('API', 'DELETE /api/delete', err, userId, { context: 'Account deletion process' })
-    return NextResponse.json(
-      { error: 'Failed to delete account' },
-      { status: 500 }
-    )
+    return internalErrorResponse(error, 'Failed to delete account')
   }
 }
 

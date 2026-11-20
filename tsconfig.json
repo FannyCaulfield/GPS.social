@@ -42,6 +42,7 @@
     "embedding-atlas",
     "worker",
     "watcher",
-    "worker_network"
+    "worker_network",
+    "e2e"
   ]
 }

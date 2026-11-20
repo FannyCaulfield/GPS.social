@@ -7,6 +7,7 @@ import { createBlueskyOAuthClient } from "@/lib/services/blueskyOAuthClient";
 import logger from '@/lib/log_utils';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { apiError, internalErrorResponse } from '@/lib/api-errors';
 
 // Les images que le front joint à un partage (src/lib/utils.ts, MigrationSuccessModal).
 const SHAREABLE_IMAGES = ['/share_image.jpeg'] as const;
@@ -31,19 +32,13 @@ async function blueskyShareHandler(req: Request, data: BlueskyShareRequest, sess
     
     if (!session?.user?.id) {
       logger.logWarning('API', 'POST /api/share/bluesky', 'User not authenticated');
-      return NextResponse.json(
-        { success: false, error: 'User not authenticated' },
-        { status: 401 }
-      );
+      return apiError(401, 'ERR_AUTH_REQUIRED', 'User not authenticated', { success: false });
     }
 
     const account = await accountService.getAccountByProviderAndUserId('bluesky', session.user.id);    
     if (!account || !account.provider_account_id) {
       logger.logWarning('API', 'POST /api/share/bluesky', 'Not authorized to share on BlueSky', session.user.id);
-      return NextResponse.json(
-        { success: false, error: 'Not authorized to share on Bluesky' },
-        { status: 401 }
-      );
+      return apiError(401, 'ERR_AUTH_PROVIDER_MISSING', 'Not authorized to share on Bluesky', { success: false });
     }
 
     const did = account.provider_account_id;
@@ -57,10 +52,11 @@ async function blueskyShareHandler(req: Request, data: BlueskyShareRequest, sess
           logger.logError('API', 'POST /api/share/bluesky', new Error('Failed to restore OAuth session'), session.user.id, {
             context: 'BlueSky OAuth session restoration'
           });
-          return NextResponse.json(
-            { success: false, error: 'Bluesky session expired - please reconnect your account' },
-            { status: 401 }
-          );
+          return apiError(401, 'ERR_AUTH_REAUTH_REQUIRED', 'Bluesky session expired - please reconnect your account', {
+            success: false,
+            requiresReauth: true,
+            providers: ['bluesky'],
+          });
         }
         
         // Create agent with OAuth session
@@ -154,10 +150,7 @@ async function blueskyShareHandler(req: Request, data: BlueskyShareRequest, sess
         logger.logError('API', 'POST /api/share/bluesky', err, session.user.id, {
           context: 'BlueSky post creation'
         });
-        return NextResponse.json(
-            { success: false, error: err.message || 'Internal server error' },
-            { status: 500 }
-        );
+        return internalErrorResponse(error, 'Failed to post on Bluesky', { success: false });
     }
   } catch (error) {
     const userId = session?.user?.id || 'unknown';
@@ -166,10 +159,7 @@ async function blueskyShareHandler(req: Request, data: BlueskyShareRequest, sess
     logger.logError('API', 'POST /api/share/bluesky', err, userId, {
       context: 'Unexpected error in BlueSky share process'
     });
-    return NextResponse.json(
-      { success: false, error: err.message || 'Internal server error' },
-      { status: 500 }
-    );
+    return internalErrorResponse(error, 'Failed to share on Bluesky', { success: false });
   }
 }
 

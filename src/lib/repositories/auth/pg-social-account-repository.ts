@@ -1,8 +1,10 @@
 import { queryNextAuth } from '../../database'
 import type { DBSocialAccount } from '../../types/database'
 import logger from '../../log_utils'
+import { recordMemberHistory } from '../../services/memberHistoryService'
+import { linkedAccountLabel } from '../../v3/memberHistory'
 
-type SocialProvider = 'twitter' | 'bluesky' | 'mastodon'
+type SocialProvider = 'twitter' | 'bluesky' | 'mastodon' | 'youtube' | 'linkedin'
 
 interface UpsertSocialAccountInput {
   user_id: string
@@ -152,6 +154,15 @@ export const pgSocialAccountRepository = {
       )
 
       if (inserted.rows[0]) {
+        // Une ligne CRÉÉE = un compte lié (toutes les liaisons passent ici, le premier compte d'une
+        // inscription compris ; une reconnexion passe par l'UPDATE plus haut). Journal de « Votre
+        // historique » (136), jamais bloquant.
+        await recordMemberHistory({
+          userId: input.user_id,
+          kind: 'account_link',
+          platform: input.provider,
+          detail: { account: linkedAccountLabel(inserted.rows[0]) },
+        })
         return inserted.rows[0]
       }
 

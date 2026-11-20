@@ -10,5 +10,4 @@ export {
   startPgNotifyListener,
   stopPgNotifyListener,
   isPgNotifyListenerRunning,
-  sendTestNotification,
 } from './pg-notify/listener';
