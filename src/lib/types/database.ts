@@ -92,5 +92,10 @@ export interface DBMastodonInstance {
   client_secret: string
   /** Droits de l'application enregistrée (migration 058). Absent tant que 058 n'est pas appliquée. */
   scopes?: string
+  /**
+   * Adresse de retour pour laquelle l'application a été enregistrée (migration 158). Absente (clé
+   * manquante) tant que 158 n'est pas appliquée ; `null` = application d'avant 158, adresse inconnue.
+   */
+  redirect_uri?: string | null
   created_at: Date
 }

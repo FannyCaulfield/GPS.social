@@ -53,8 +53,10 @@ export const handleShare = async (
   
   try {
     let url;
-    // Remove any existing URLs from the text to prevent duplication
-    const textWithoutUrl = text.replace(/➡️ https:\/\/OpenPortability\.org.*$/, '➡️ https://OpenPortability.org');
+    // Remove any existing URLs from the text to prevent duplication. L'ancien domaine
+    // (OpenPortability.org, encore dans des textes déjà écrits) et le nouveau sont reconnus ; le
+    // lien gardé est celui de gps.social (20/11/2026).
+    const textWithoutUrl = text.replace(/➡️ https:\/\/(?:www\.)?(?:OpenPortability\.org|gps\.social)\b.*$/i, '➡️ https://gps.social');
     
     if (platform === 'bluesky') {
       // Utiliser l'API pour poster directement sur BlueSky (avec image par défaut)

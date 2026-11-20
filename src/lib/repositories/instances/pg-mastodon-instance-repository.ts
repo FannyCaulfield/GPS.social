@@ -1,6 +1,7 @@
 import { queryInstances } from '../../database'
 import type { DBMastodonInstance } from '../../types/database'
 import logger from '../../log_utils'
+import { isUndefinedColumnError } from '../../auth/app-origin'
 
 export const pgMastodonInstanceRepository = {
   async getInstance(instance: string): Promise<DBMastodonInstance | null> {
@@ -37,22 +38,37 @@ export const pgMastodonInstanceRepository = {
     client_secret: string
     /** Droits de l'application enregistrée (migration 058). Omis : la valeur par défaut de la colonne. */
     scopes?: string
+    /** Adresse de retour de l'application (migration 158). Sans 158, la ligne s'écrit sans elle. */
+    redirect_uri?: string | null
   }): Promise<DBMastodonInstance> {
+    const insert = (withRedirect: boolean) => {
+      const columns = ['instance', 'client_id', 'client_secret']
+      const values: unknown[] = [instanceData.instance.toLowerCase(), instanceData.client_id, instanceData.client_secret]
+      if (instanceData.scopes !== undefined) {
+        columns.push('scopes')
+        values.push(instanceData.scopes)
+      }
+      if (withRedirect && instanceData.redirect_uri !== undefined) {
+        columns.push('redirect_uri')
+        values.push(instanceData.redirect_uri)
+      }
+      const placeholders = values.map((_, i) => `$${i + 1}`).join(', ')
+      return queryInstances<DBMastodonInstance>(
+        `INSERT INTO instances.mastodon_instances (${columns.join(', ')})
+         VALUES (${placeholders})
+         RETURNING *`,
+        values
+      )
+    }
+
     try {
-      const values = [instanceData.instance.toLowerCase(), instanceData.client_id, instanceData.client_secret]
-      const result = instanceData.scopes === undefined
-        ? await queryInstances<DBMastodonInstance>(
-            `INSERT INTO instances.mastodon_instances (instance, client_id, client_secret)
-             VALUES ($1, $2, $3)
-             RETURNING *`,
-            values
-          )
-        : await queryInstances<DBMastodonInstance>(
-            `INSERT INTO instances.mastodon_instances (instance, client_id, client_secret, scopes)
-             VALUES ($1, $2, $3, $4)
-             RETURNING *`,
-            [...values, instanceData.scopes]
-          )
+      let result
+      try {
+        result = await insert(true)
+      } catch (error) {
+        if (instanceData.redirect_uri === undefined || !isUndefinedColumnError(error)) throw error
+        result = await insert(false)
+      }
 
       if (!result.rows[0]) {
         throw new Error('Failed to create instance')
@@ -60,8 +76,50 @@ export const pgMastodonInstanceRepository = {
 
       return result.rows[0]
     } catch (error) {
+      // Jamais le client_secret dans les journaux.
       logger.logError('Repository', 'pgMastodonInstanceRepository.createInstance', 'Error creating instance', undefined, {
-        instanceData,
+        instance: instanceData.instance,
+        error
+      })
+      throw error
+    }
+  },
+
+  /**
+   * Remplace l'application de l'instance par une nouvelle (droits ou adresse de retour qui ont
+   * changé), SEULEMENT si la ligne porte encore `previousClientId`. Si quelqu'un l'a remplacée
+   * entre-temps, sa ligne gagne : on la relit et c'est elle qui sert (le départ et le retour d'une
+   * même connexion utilisent ainsi la même application). `redirect_uri` omis : colonne absente
+   * (base sans 158).
+   */
+  async replaceApp(
+    instance: string,
+    previousClientId: string,
+    app: { client_id: string; client_secret: string; scopes: string; redirect_uri?: string }
+  ): Promise<DBMastodonInstance> {
+    const lcInstance = instance.toLowerCase()
+    try {
+      const sets = ['client_id = $3', 'client_secret = $4', 'scopes = $5']
+      const values: unknown[] = [lcInstance, previousClientId, app.client_id, app.client_secret, app.scopes]
+      if (app.redirect_uri !== undefined) {
+        sets.push('redirect_uri = $6')
+        values.push(app.redirect_uri)
+      }
+      const result = await queryInstances<DBMastodonInstance>(
+        `UPDATE instances.mastodon_instances
+         SET ${sets.join(', ')}
+         WHERE instance = $1 AND client_id = $2
+         RETURNING *`,
+        values
+      )
+      if (result.rows[0]) return result.rows[0]
+
+      const current = await this.getInstance(lcInstance)
+      if (!current) throw new Error('Instance not found')
+      return current
+    } catch (error) {
+      logger.logError('Repository', 'pgMastodonInstanceRepository.replaceApp', 'Error replacing instance app', undefined, {
+        instance: lcInstance,
         error
       })
       throw error

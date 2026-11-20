@@ -252,15 +252,15 @@ function TextLinkStates() {
   return (
     <>
       <Demo label="href → <a>">
-        <TextLink href="https://openportability.org">openportability.org</TextLink>
+        <TextLink href="https://gps.social">gps.social</TextLink>
       </Demo>
       <Demo label="href + icon">
-        <TextLink href="https://openportability.org" icon={<BookOpen className="size-4" />}>
+        <TextLink href="https://gps.social" icon={<BookOpen className="size-4" />}>
           Lire le tutoriel
         </TextLink>
       </Demo>
       <Demo label="target=_blank" note="rel est complété avec noopener noreferrer.">
-        <TextLink href="https://openportability.org" target="_blank">
+        <TextLink href="https://gps.social" target="_blank">
           Ouvrir dans un nouvel onglet
         </TextLink>
       </Demo>
@@ -273,7 +273,7 @@ function TextLinkStates() {
         <TextLink onClick={() => setActivations((count) => count + 1)}>Passer cette étape</TextLink>
       </Demo>
       <Demo label="disabled · href">
-        <TextLink href="https://openportability.org" disabled>
+        <TextLink href="https://gps.social" disabled>
           Lire le tutoriel
         </TextLink>
       </Demo>

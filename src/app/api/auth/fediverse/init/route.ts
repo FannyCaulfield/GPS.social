@@ -6,6 +6,7 @@ import { withPublicValidation } from '@/lib/validation/middleware'
 import { pgFediverseInstanceRepository } from '@/lib/repositories/auth/pg-fediverse-instance-repository'
 import { apiError, internalErrorResponse } from '@/lib/api-errors'
 import { assertSafeMastodonHost, MastodonHostError } from '@/lib/validation/mastodon-host'
+import { appWebsite } from '@/lib/auth/app-origin'
 
 export const runtime = 'nodejs'
 
@@ -121,23 +122,27 @@ async function detectInstanceType(host: string): Promise<'mastodon' | 'misskey' 
   }
 }
 
-async function createOAuthApp(host: string, instanceType: 'mastodon' | 'misskey' | 'pixelfed', redirectUri: string) {
+/**
+ * Enregistre notre application sur l'instance, pour l'adresse de retour d'aujourd'hui. `website` :
+ * l'origine de `NEXTAUTH_URL` (sinon de la requête), plus jamais écrite en dur.
+ */
+async function createOAuthApp(host: string, instanceType: 'mastodon' | 'misskey' | 'pixelfed', redirectUri: string, website: string | undefined) {
   const isMisskey = instanceType === 'misskey'
   const endpoint = isMisskey ? `https://${host}/api/app/create` : `https://${host}/api/v1/apps`
   const scopes = getDefaultScopes(instanceType)
 
   const payload = isMisskey
     ? {
-        name: 'OpenPortability',
-        description: 'OpenPortability',
+        name: 'GPS.social',
+        description: 'GPS.social',
         permission: scopes,
         callbackUrl: redirectUri,
       }
     : {
-        client_name: 'OpenPortability',
+        client_name: 'GPS.social',
         redirect_uris: redirectUri,
         scopes: scopes.join(' '),
-        website: 'https://app.beta.v2.helloquitx.com/',
+        ...(website ? { website } : {}),
       }
 
   let response: Response
@@ -180,6 +185,7 @@ async function createOAuthApp(host: string, instanceType: 'mastodon' | 'misskey'
     token_endpoint: isMisskey ? `https://${host}/api/auth/session/userkey` : `https://${host}/oauth/token`,
     userinfo_endpoint: isMisskey ? `https://${host}/api/i` : `https://${host}/api/v1/accounts/verify_credentials`,
     scopes,
+    redirect_uri: redirectUri,
   }
 }
 
@@ -215,9 +221,16 @@ export const POST = withPublicValidation(
       const callbackBase = process.env.NEXTAUTH_URL || request.nextUrl.origin
       const redirectUri = `${callbackBase}/api/auth/fediverse/callback`
       const instanceType = await detectInstanceType(host)
-      const instance = existing ?? await pgFediverseInstanceRepository.registerInstance(
-        await createOAuthApp(host, instanceType, redirectUri)
-      )
+      // Une application n'accepte que l'adresse de retour de son enregistrement : quand le domaine
+      // de l'app change (ou pour une application d'avant 158, adresse inconnue), on en enregistre une
+      // nouvelle et elle remplace l'ancienne. Sans la colonne (158 pas appliquée), rien n'est comparé.
+      const redirectChanged = existing != null && 'redirect_uri' in existing && existing.redirect_uri !== redirectUri
+      const website = appWebsite(callbackBase)
+      const instance = !existing
+        ? await pgFediverseInstanceRepository.registerInstance(await createOAuthApp(host, instanceType, redirectUri, website))
+        : redirectChanged
+          ? await pgFediverseInstanceRepository.replaceApp(host, existing.client_id, await createOAuthApp(host, instanceType, redirectUri, website))
+          : existing
 
       const { codeVerifier, codeChallenge } = generatePkce()
       const state = crypto.randomUUID()
