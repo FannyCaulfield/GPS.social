@@ -9,7 +9,7 @@ import { MigrationBanner } from '@/components/v3/MigrationBanner';
 import { PrimaryButton } from '@/components/v3/ui/PrimaryButton';
 import { TextLink } from '@/components/v3/ui/TextLink';
 import { Link, useRouter } from '@/i18n/navigation';
-import { V3_NETWORK_PATH, V3_PUBLIC_MAP_PATH } from '@/lib/v3/routes';
+import { PRIVACY_POLICY_PATH, V3_NETWORK_PATH, V3_PUBLIC_MAP_PATH } from '@/lib/v3/routes';
 import { trackUmami } from '@/lib/v3/umami';
 // Importées et non désignées par URL : voir la note sur les logos dans BottomCard.
 import checkIcon from '@/../public/v3/icons/check.svg';
@@ -44,6 +44,7 @@ const SHEET_VARS = {
  */
 export function LandingScreen() {
   const t = useTranslations('landing');
+  const tAbout = useTranslations('v3About');
   const router = useRouter();
 
   return (
@@ -122,6 +123,14 @@ export function LandingScreen() {
               </TextLink>
             </div>
           </div>
+
+          {/* La page d'accueil doit mener aux règles de confidentialité (vérification de Google pour
+              l'app OAuth de YouTube, 20/11). Hors maquette : un lien discret, le libellé de « À propos ». */}
+          <p className="text-center font-body text-caption leading-copy text-subtle">
+            <Link href={PRIVACY_POLICY_PATH} className="underline underline-offset-2 hover:text-default">
+              {tAbout('links.privacy')}
+            </Link>
+          </p>
         </div>
       </OnboardingShell>
     </div>
