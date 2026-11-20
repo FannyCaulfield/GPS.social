@@ -50,7 +50,7 @@ vi.mock('@/lib/repositories/network/pg-onboarding-results-repository', () => ({
 vi.mock('@/lib/repositories/jobs/pg-follow-jobs-repository', () => ({
   pgFollowJobsRepository: { getStatus: mockFollowJobStatus },
 }))
-vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { current: vi.fn() } }))
+vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { current: vi.fn() , hidden: async () => new Set<number>() } }))
 vi.mock('@/lib/services/graphMapService', () => ({ graphMapService: { currentVersion: mockVersion, clusters: vi.fn() } }))
 
 const relationsRoute = await import('@/app/api/graph/v3/map/relations/route')

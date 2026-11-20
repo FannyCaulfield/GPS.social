@@ -56,7 +56,7 @@ vi.mock('@/lib/log_utils', () => ({
 }))
 vi.mock('@/lib/services/memberIdentityService', () => ({ memberIdentitiesByIdentityOf: vi.fn(async () => new Map()) }))
 vi.mock('@/lib/services/communityCatalogService', () => ({
-  communityCatalogService: { has: vi.fn(async (c: number) => [0, 3, 5].includes(c)) },
+  communityCatalogService: { has: vi.fn(async (c: number) => [0, 3, 5].includes(c)), hidden: async () => new Set<number>() },
 }))
 vi.mock('@/lib/services/searchService', () => ({
   searchService: { communitySize: vi.fn(async (c: number) => (c === 3 ? 42931 : null)) },

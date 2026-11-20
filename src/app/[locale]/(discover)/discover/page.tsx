@@ -30,7 +30,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * (`communityCatalogService`, `graphMapService`) : rien n'y dépend d'une session. Les chiffres de la carte
  * de chiffres (16/11, trois) : le nombre de communautés du catalogue ; les relations (abonnés +
  * abonnements des membres, les stats globales en cache : le chiffre de la Landing) ; les comptes sur la
- * carte (la somme des tailles des communautés, la route publique des communautés, en cache). Un chiffre
+ * carte (la somme des tailles de TOUTES les communautés, masquées comprises : leurs comptes restent des
+ * points de la carte ; en cache). Un chiffre
  * illisible : sa ligne est masquée.
  */
 export default async function DiscoverPage() {
@@ -39,7 +40,7 @@ export default async function DiscoverPage() {
   const [catalog, version, graph, global] = await Promise.all([
     communityCatalogService.current(),
     graphMapService.currentVersion().catch(() => null),
-    graphMapService.communities().catch(() => null),
+    graphMapService.allCommunities().catch(() => null),
     new StatsService(pgStatsRepository).getGlobalStats().catch(() => null),
   ]);
   const accounts = graph ? graph.communities.reduce((sum, c) => sum + (Number.isFinite(c.size) ? c.size : 0), 0) : null;

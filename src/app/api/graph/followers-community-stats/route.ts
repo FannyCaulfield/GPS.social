@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { pgMatchingHashRepository } from '@/lib/repositories/network/pg-matching-hash-repository';
 import { getOwnFollowerCommunityStats } from '@/lib/services/followerCommunityStats';
+import { communityCatalogService } from '@/lib/services/communityCatalogService';
 import { withValidation } from "@/lib/validation/middleware"
 import { z } from "zod"
 import { apiError, internalErrorResponse } from '@/lib/api-errors';
@@ -91,6 +92,10 @@ async function getFollowersCommunityStatsHandler(_request: Request, _data: z.inf
         }));
       }
     }
+
+    // Les communautés masquées (159, « Contenus adultes ») ne sortent pas : Relations ne les montre nulle part.
+    const hidden = await communityCatalogService.hidden();
+    communities = communities.filter((c) => !hidden.has(c.community));
 
     console.log('📊 [followers-community-stats] Retrieved', communities.length, 'communities for', totalFollowersInGraph, 'followers');
 

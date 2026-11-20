@@ -4,9 +4,9 @@
  * l'app (tous les écrans, `CommunitiesProvider`), par les routes qui reçoivent un numéro (fiche,
  * Feeds) et par la recherche (noms dans les deux langues).
  *
- * Cache : 1 h dans Redis, une clé PAR VERSION (`graph:catalog2:<version>` depuis les sous-communautés,
- * C5 ; `graph:catalog:` avant, `graph:communities:` avant les noms courts : les anciennes formes ne
- * sont plus relues) — un nouveau graphe a
+ * Cache : 1 h dans Redis, une clé PAR VERSION (`graph:catalog3:<version>` depuis les communautés
+ * masquées, 159 ; `graph:catalog2:` depuis les sous-communautés, C5 ; `graph:catalog:` avant,
+ * `graph:communities:` avant les noms courts : les anciennes formes ne sont plus relues) — un nouveau graphe a
  * une autre clé ; un nom corrigé en base pour la version en cours se voit en 1 h au plus. La version
  * vient de `graphMapService.currentVersion` (5 min). Redis en panne : on relit la base.
  *
@@ -20,7 +20,7 @@ import { graphMapService } from '@/lib/services/graphMapService'
 import type { CommunityCatalog } from '@/lib/v3/communities'
 
 const CATALOG_TTL_SECONDS = 3600
-export const communityCatalogKey = (version: number) => `graph:catalog2:${version}`
+export const communityCatalogKey = (version: number) => `graph:catalog3:${version}`
 
 /** Une entrée de cache gardée seulement si elle a la forme attendue. */
 export function parseCatalog(raw: string | null): CommunityCatalog | null {
@@ -48,7 +48,8 @@ export function parseCatalog(raw: string | null): CommunityCatalog | null {
               Number.isInteger(sub.community) &&
               typeof sub.name?.fr === 'string' &&
               typeof sub.name?.en === 'string',
-          )))
+          ))) &&
+      (value.hidden === undefined || (Array.isArray(value.hidden) && value.hidden.every((id) => Number.isInteger(id))))
     return valid ? value : null
   } catch {
     return null
@@ -89,6 +90,15 @@ export const communityCatalogService = {
       })
       return null
     }
+  },
+
+  /**
+   * Les numéros masqués de la version en cours (159). Catalogue illisible : aucun (les écrans
+   * s'affichent alors sans noms ni couleurs de communauté, la bulle d'une masquée resterait sans nom).
+   */
+  async hidden(): Promise<ReadonlySet<number>> {
+    const catalog = await this.current()
+    return new Set(catalog?.hidden ?? [])
   },
 
   /** Ce numéro est-il une communauté de la version en cours ? Faux si le catalogue est illisible. */

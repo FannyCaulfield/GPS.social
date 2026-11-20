@@ -51,6 +51,7 @@ vi.mock('@/lib/services/communityCatalogService', () => ({
         { id: 7, name: { fr: 'Recherche', en: 'Research' }, hue: 7 },
       ],
     }),
+    hidden: async () => new Set<number>(),
   },
 }))
 vi.mock('@/lib/services/graphMapService', () => ({

@@ -38,8 +38,8 @@ beforeEach(() => {
 describe('communityCatalogService', () => {
   it('lu en base, gardé 1 h sous une clé par version', async () => {
     expect(await communityCatalogService.current()).toEqual(CATALOG)
-    expect(mockRedisGet).toHaveBeenCalledWith('graph:catalog2:3')
-    expect(mockRedisSet).toHaveBeenCalledWith('graph:catalog2:3', JSON.stringify(CATALOG), 3600)
+    expect(mockRedisGet).toHaveBeenCalledWith('graph:catalog3:3')
+    expect(mockRedisSet).toHaveBeenCalledWith('graph:catalog3:3', JSON.stringify(CATALOG), 3600)
   })
 
   it('en cache pour la version en cours : la base n’est pas lue', async () => {
@@ -85,7 +85,21 @@ describe('communityCatalogService', () => {
     const described = { version: 3, communities: [{ id: 0, name: { fr: 'Tech', en: 'Tech' }, description: { fr: 'Tech, web et design', en: 'Tech, web and design' }, hue: 2 }] }
     expect(parseCatalog(JSON.stringify(described))).toEqual(described)
     expect(parseCatalog(JSON.stringify({ version: 3, communities: [{ id: 0, name: { fr: 'Tech', en: 'Tech' }, description: { fr: 'x' }, hue: 2 }] }))).toBeNull()
-    // Nouvelle clé avec les noms courts : un catalogue gardé sous l'ancienne n'est plus relu.
-    expect(communityCatalogKey(9)).toBe('graph:catalog2:9')
+    // Nouvelle clé avec les communautés masquées (159) : un catalogue gardé sous l'ancienne n'est plus relu.
+    expect(communityCatalogKey(9)).toBe('graph:catalog3:9')
+    // 159 : `hidden` facultatif, une liste de numéros entiers.
+    expect(parseCatalog(JSON.stringify({ ...CATALOG, hidden: [13] }))).toEqual({ ...CATALOG, hidden: [13] })
+    expect(parseCatalog(JSON.stringify({ ...CATALOG, hidden: ['13'] }))).toBeNull()
+    expect(parseCatalog(JSON.stringify({ ...CATALOG, hidden: 13 }))).toBeNull()
+  })
+
+  it('hidden : les numéros masqués du catalogue (159) ; aucun sans la liste ou sans catalogue', async () => {
+    mockCatalog.mockResolvedValue({ ...CATALOG, hidden: [13] })
+    expect([...(await communityCatalogService.hidden())]).toEqual([13])
+    expect(await communityCatalogService.has(13)).toBe(false)
+    mockCatalog.mockResolvedValue(CATALOG)
+    expect((await communityCatalogService.hidden()).size).toBe(0)
+    mockCatalog.mockResolvedValue(null)
+    expect((await communityCatalogService.hidden()).size).toBe(0)
   })
 })

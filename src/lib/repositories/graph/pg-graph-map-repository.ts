@@ -89,6 +89,7 @@ type CatalogRow = {
   short_fr: string | null
   short_en: string | null
   hue: number | string | null
+  hidden?: boolean | null
 }
 type ClusterRow = VersionRow & {
   key: string | null
@@ -227,12 +228,15 @@ export const pgGraphMapRepository = {
    * long devient la description ; lus par `to_jsonb(c)`, la requête marche aussi sans les colonnes
    * de 083 (les noms longs seulement). null : aucune version en cours, ou aucune
    * communauté nommée pour elle (set_current_version le refuse : ne devrait pas arriver).
+   * Une communauté masquée (159 : `hidden`, lue elle aussi par `to_jsonb` : sans 159, aucune) n'est
+   * pas dans `communities`, ses sous-communautés pas dans `subCommunities` ; son numéro va dans `hidden`.
    */
   async communityCatalog(): Promise<CommunityCatalog | null> {
     try {
       const res = await queryGraph<CatalogRow>(
         `SELECT v.id AS version, c.community, c.name_fr, c.name_en, c.hue,
-                to_jsonb(c) ->> 'short_fr' AS short_fr, to_jsonb(c) ->> 'short_en' AS short_en
+                to_jsonb(c) ->> 'short_fr' AS short_fr, to_jsonb(c) ->> 'short_en' AS short_en,
+                COALESCE((to_jsonb(c) ->> 'hidden')::boolean, false) AS hidden
          FROM graph.versions v
          JOIN graph.communities c ON c.nodes_table = v.nodes_table
          WHERE v.is_current
@@ -240,10 +244,13 @@ export const pgGraphMapRepository = {
       )
       if (res.rows.length === 0) return null
       const communities: CatalogCommunity[] = []
+      const hidden: number[] = []
       for (const row of res.rows) {
         const id = toNumber(row.community)
         const hue = row.hue === null ? null : toNumber(row.hue)
-        if (Number.isInteger(id) && row.name_fr && row.name_en) {
+        if (Number.isInteger(id) && row.hidden === true) {
+          hidden.push(id)
+        } else if (Number.isInteger(id) && row.name_fr && row.name_en) {
           const long = { fr: row.name_fr, en: row.name_en }
           const short = row.short_fr?.trim() && row.short_en?.trim() ? { fr: row.short_fr, en: row.short_en } : null
           communities.push({
@@ -254,7 +261,8 @@ export const pgGraphMapRepository = {
           })
         }
       }
-      return { version: toNumber(res.rows[0].version), communities, subCommunities: await subCommunityCatalog() }
+      const subCommunities = (await subCommunityCatalog()).filter((s) => !hidden.includes(s.community))
+      return { version: toNumber(res.rows[0].version), communities, subCommunities, hidden }
     } catch (error) {
       logger.logError('Repository', 'pgGraphMapRepository.communityCatalog',
         error instanceof Error ? error.message : String(error), 'system')

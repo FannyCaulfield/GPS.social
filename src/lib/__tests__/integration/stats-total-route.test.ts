@@ -33,7 +33,11 @@ vi.mock('@/lib/database', () => ({
 // Le catalogue de la version en cours (16/11 : la source du nombre de communautés) ; illisible par défaut,
 // pour que `communities_total` serve de repli.
 const mockCatalog = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null))
-vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { current: mockCatalog } }))
+vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: {
+  current: mockCatalog,
+  // 159 : les numéros masqués, lus dans le catalogue simulé.
+  hidden: async () => new Set<number>(((await mockCatalog()) as { hidden?: number[] } | null)?.hidden ?? []),
+} }))
 
 vi.mock('@/lib/log_utils', () => ({
   default: { logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn(), logDebug: vi.fn() },

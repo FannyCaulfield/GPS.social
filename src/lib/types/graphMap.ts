@@ -32,9 +32,10 @@ export type GraphMapCommunity = {
 /**
  * Révision du centre des communautés (`&r=` dans l'URL de GET /api/graph/v3/communities, clé Redis) :
  * à monter quand son calcul change, sinon nginx (7 jours) et Redis (24 h) servent l'ancien centre.
- * 2 : le barycentre des sous-communautés, pondéré par leur taille (03/11).
+ * 2 : le barycentre des sous-communautés, pondéré par leur taille (03/11) ; 3 : sans les communautés
+ * masquées (159, 20/11).
  */
-export const MAP_COMMUNITIES_REVISION = 2
+export const MAP_COMMUNITIES_REVISION = 3
 
 export type GraphMapCommunitiesResponse = {
   version: GraphVersion
@@ -68,9 +69,11 @@ export type GraphMapCluster = {
 /**
  * Révision de la géométrie de la route (`&r=` dans l'URL, clé Redis) : à monter quand le calcul des
  * disques change, pour que nginx et les navigateurs ne servent pas l'ancienne réponse (gardée 7 jours
- * par nginx sous l'URL). 2 : les disques du calcul (085), 19/10 ; 3 : sans le bruit, 19/10.
+ * par nginx sous l'URL). 2 : les disques du calcul (085), 19/10 ; 3 : sans le bruit, 19/10 ; 4 : sans
+ * les sous-communautés des communautés masquées (159, 20/11). Le filtre se fait après Redis : un
+ * masquage changé en base demande une révision de plus (nginx garde l'URL 7 jours).
  */
-export const MAP_CLUSTERS_REVISION = 3
+export const MAP_CLUSTERS_REVISION = 4
 
 /**
  * GET /api/graph/v3/map/clusters?v= — publique. `clusters` vide : la version n'a pas de

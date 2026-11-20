@@ -26,6 +26,9 @@ vi.mock('@/lib/log_utils', () => ({
 vi.mock('@/lib/validation/middleware', () => ({
   withPublicValidation: (_schema: unknown, handler: unknown) => handler,
 }))
+// Les communautés masquées (159) viennent du catalogue, testé à part : aucune par défaut.
+const mockHidden = vi.fn(async (): Promise<ReadonlySet<number>> => new Set())
+vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { hidden: mockHidden } }))
 
 const { GET } = await import('@/app/api/graph/v3/communities/route')
 const { graphMapService } = await import('@/lib/services/graphMapService')
@@ -50,6 +53,7 @@ beforeEach(() => {
   mockQueryGraph.mockReset()
   mockClientQuery.mockReset()
   mockQueryGraph.mockResolvedValue({ rows: [VERSION_ROW] })
+  mockHidden.mockResolvedValue(new Set())
   mockClientQuery.mockImplementation(async (text: string) => (text.startsWith('SET LOCAL') ? { rows: [] } : { rows: COMMUNITY_ROWS }))
 })
 
@@ -153,9 +157,31 @@ describe('repository : ce qui part à la base', () => {
         { id: 16, name: { fr: 'Sport', en: 'Sports' }, description: null, hue: 17 },
       ],
       subCommunities: [],
+      hidden: [],
     })
     // Lus par to_jsonb : la requête marche avant 083 (colonnes absentes → null → noms longs).
     expect(String(mockQueryGraph.mock.calls[0][0])).toContain("to_jsonb(c) ->> 'short_fr'")
+  })
+
+  it('159 : une communauté masquée sort du catalogue, ses sous-communautés aussi, son numéro va dans hidden', async () => {
+    mockQueryGraph.mockResolvedValueOnce({
+      rows: [
+        { version: 2, community: 0, name_fr: 'Écologie', name_en: 'Ecology', short_fr: null, short_en: null, hue: 1, hidden: false },
+        { version: 2, community: 13, name_fr: 'Contenus adultes', name_en: 'Adult content', short_fr: 'Adultes', short_en: 'Adult', hue: 5, hidden: true },
+      ],
+    })
+    mockQueryGraph.mockResolvedValueOnce({
+      rows: [
+        { key: '0.1', community: 0, name_fr: 'Climat', name_en: 'Climate' },
+        { key: '13.0', community: 13, name_fr: 'Contenus adultes', name_en: 'Adult content' },
+      ],
+    })
+    const catalog = await pgGraphMapRepository.communityCatalog()
+    expect(catalog!.communities.map((c) => c.id)).toEqual([0])
+    expect(catalog!.subCommunities!.map((s) => s.key)).toEqual(['0.1'])
+    expect(catalog!.hidden).toEqual([13])
+    // Lue par to_jsonb : une base sans 159 ne masque rien (et la requête marche).
+    expect(String(mockQueryGraph.mock.calls[0][0])).toContain("COALESCE((to_jsonb(c) ->> 'hidden')::boolean, false)")
   })
 })
 
@@ -195,7 +221,7 @@ describe('service : cache Redis par version', () => {
   it('premier appel : la base, puis gardé sous la clé de SA version', async () => {
     await graphMapService.communities()
     expect(mockClientQuery).toHaveBeenCalled()
-    expect(redisStore.has('graph:map:communities:3:r2')).toBe(true)
+    expect(redisStore.has('graph:map:communities:3:r3')).toBe(true)
     expect(redisStore.has('graph:map:current_version')).toBe(true)
 
     mockClientQuery.mockClear()
@@ -204,6 +230,15 @@ describe('service : cache Redis par version', () => {
     expect(mockClientQuery).not.toHaveBeenCalled()
     expect(mockQueryGraph).not.toHaveBeenCalled()
     expect(again?.communities).toHaveLength(2)
+  })
+
+  it('159 : sans les communautés masquées (après Redis) ; allCommunities les garde', async () => {
+    mockHidden.mockResolvedValue(new Set([11]))
+    expect((await graphMapService.communities())?.communities.map((c) => c.id)).toEqual([0])
+    expect((await graphMapService.allCommunities())?.communities.map((c) => c.id)).toEqual([0, 11])
+    // Redis garde la réponse entière : le masquage se lit à chaque appel.
+    expect(JSON.parse(redisStore.get('graph:map:communities:3:r3')!).communities).toHaveLength(2)
+    expect((await call('v=3&r=3')).data.communities.map((c: { id: number }) => c.id)).toEqual([0])
   })
 
   it('une nouvelle version : une autre clé, l’ancienne réponse n’est pas servie', async () => {
@@ -215,7 +250,7 @@ describe('service : cache Redis par version', () => {
     )
     const response = await graphMapService.communities()
     expect(response?.version.id).toBe(4)
-    expect(redisStore.has('graph:map:communities:4:r2')).toBe(true)
+    expect(redisStore.has('graph:map:communities:4:r3')).toBe(true)
   })
 
   it('GROUP BY au-delà du plafond (57014) : 503', async () => {
@@ -240,13 +275,13 @@ describe('route GET /api/graph/v3/communities', () => {
     expect(reply.headers?.['Cache-Control']).toBe('public, max-age=3600, s-maxage=604800')
   })
 
-  it('la révision du centre dans l’URL (r=2) ; sans elle, une page d’avant le changement est servie', async () => {
-    expect((await call('v=3&r=2')).data.communities).toHaveLength(2)
+  it('la révision du centre dans l’URL (r=3) ; sans elle, une page d’avant le changement est servie', async () => {
+    expect((await call('v=3&r=3')).data.communities).toHaveLength(2)
     expect((await call('v=3')).data.communities).toHaveLength(2)
   })
 
   it('400 : version absente, pas un entier, autre révision, ou paramètre inconnu', async () => {
-    for (const query of ['', 'v=abc', 'v=0', 'v=3&x=1', 'v=1e3', 'v=-1', 'v=3&r=1', 'v=3&r=3']) {
+    for (const query of ['', 'v=abc', 'v=0', 'v=3&x=1', 'v=1e3', 'v=-1', 'v=3&r=2', 'v=3&r=4']) {
       const reply = await call(query)
       expect(reply.status).toBe(400)
       expect(reply.data.code).toBe('ERR_SRV_VALIDATION')
@@ -261,10 +296,10 @@ describe('route GET /api/graph/v3/communities', () => {
   })
 
   it('un numéro de version pas encore attribué : no-store (nginx ne garde pas le graphe en cours sous son URL)', async () => {
-    const reply = await call('v=4&r=2')
+    const reply = await call('v=4&r=3')
     expect(reply.data.version.id).toBe(3)
     expect(reply.headers?.['Cache-Control']).toBe('no-store')
-    expect((await call('v=3&r=2')).headers?.['Cache-Control']).toBe('public, max-age=3600, s-maxage=604800')
+    expect((await call('v=3&r=3')).headers?.['Cache-Control']).toBe('public, max-age=3600, s-maxage=604800')
   })
 
   it('un 400 n’est jamais gardé par un cache partagé', async () => {

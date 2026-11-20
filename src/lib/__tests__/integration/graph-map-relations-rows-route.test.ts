@@ -29,7 +29,11 @@ vi.mock('@/lib/database', () => ({
 vi.mock('@/lib/log_utils', () => ({
   default: { logError: vi.fn(), logWarning: mockLogWarning, logInfo: vi.fn(), logDebug: vi.fn() },
 }))
-vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { current: mockCatalog } }))
+vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: {
+  current: mockCatalog,
+  // 159 : les numéros masqués, lus dans le catalogue simulé.
+  hidden: async () => new Set<number>(((await mockCatalog()) as { hidden?: number[] } | null)?.hidden ?? []),
+} }))
 vi.mock('@/lib/services/graphMapService', () => ({ graphMapService: { currentVersion: mockVersion, clusters: mockClusters } }))
 // Les compléments d'une ligne (relations en commun, LinkedIn, YouTube, identité de membre) : jamais
 // bloquants, vides ici.

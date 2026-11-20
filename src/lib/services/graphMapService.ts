@@ -47,6 +47,20 @@ import type {
 } from '@/lib/types/graphMap'
 import { MAP_CLUSTERS_REVISION, MAP_COMMUNITIES_REVISION } from '@/lib/types/graphMap'
 
+/**
+ * Les communautés masquées de la version en cours (159), lues dans le catalogue. Import à la demande :
+ * le catalogue lit lui-même `graphMapService.currentVersion` (dépendance circulaire sinon). Catalogue
+ * illisible : aucune.
+ */
+async function hiddenCommunities(): Promise<ReadonlySet<number>> {
+  try {
+    const { communityCatalogService } = await import('@/lib/services/communityCatalogService')
+    return await communityCatalogService.hidden()
+  } catch {
+    return new Set()
+  }
+}
+
 const VERSION_KEY = 'graph:map:current_version'
 const VERSION_TTL_SECONDS = 300
 const COMMUNITIES_TTL_SECONDS = 24 * 3600
@@ -167,10 +181,21 @@ export const graphMapService = {
   },
 
   /**
-   * Les communautés de la version en cours. null : aucune version en cours.
-   * 503 ERR_SRV_UNAVAILABLE si le GROUP BY dépasse son plafond.
+   * Les communautés de la version en cours que l'app montre : sans les masquées (159, le catalogue).
+   * Lu par la route des bulles, les vues Liste (`/app`, `/discover`). null : aucune version en cours.
    */
   async communities(): Promise<GraphMapCommunitiesResponse | null> {
+    const [response, hidden] = await Promise.all([this.allCommunities(), hiddenCommunities()])
+    if (!response || hidden.size === 0) return response
+    return { ...response, communities: response.communities.filter((c) => !hidden.has(c.id)) }
+  },
+
+  /**
+   * Toutes les communautés de la version en cours, masquées comprises (le total des comptes de la
+   * carte de `/discover` : leurs comptes restent des points). null : aucune version en cours.
+   * 503 ERR_SRV_UNAVAILABLE si le GROUP BY dépasse son plafond.
+   */
+  async allCommunities(): Promise<GraphMapCommunitiesResponse | null> {
     const version = await this.currentVersion()
     if (version) {
       const cached = parseCommunities(await readCache(communitiesKey(version.id)))
@@ -191,10 +216,18 @@ export const graphMapService = {
   },
 
   /**
-   * Les sous-communautés de la version en cours (C5). null : aucune version en cours ;
-   * `clusters` vide : la version n'a pas de sous-communautés. 503 au-delà du plafond.
+   * Les sous-communautés de la version en cours (C5), sans celles des communautés masquées (159).
+   * null : aucune version en cours ; `clusters` vide : la version n'a pas de sous-communautés.
+   * 503 au-delà du plafond.
    */
   async clusters(): Promise<GraphMapClustersResponse | null> {
+    const [response, hidden] = await Promise.all([this.allClusters(), hiddenCommunities()])
+    if (!response || hidden.size === 0) return response
+    return { ...response, clusters: response.clusters.filter((c) => !hidden.has(c.community)) }
+  },
+
+  /** Toutes les sous-communautés de la version en cours, masquées comprises (Redis, 24 h). */
+  async allClusters(): Promise<GraphMapClustersResponse | null> {
     const version = await this.currentVersion()
     if (version) {
       const cached = parseCached<GraphMapClustersResponse>(await readCache(clustersKey(version.id)), 'clusters')

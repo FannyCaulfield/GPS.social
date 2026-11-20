@@ -37,7 +37,11 @@ vi.mock('@/lib/repositories/network/pg-matching-hash-repository', () => ({
 vi.mock('@/lib/repositories/network/pg-onboarding-results-repository', () => ({
   pgOnboardingResultsRepository: { getJobsFingerprint: vi.fn(async () => 'empreinte') },
 }))
-vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { current: mockCatalog } }))
+vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: {
+  current: mockCatalog,
+  // 159 : les numéros masqués, lus dans le catalogue simulé.
+  hidden: async () => new Set<number>(((await mockCatalog()) as { hidden?: number[] } | null)?.hidden ?? []),
+} }))
 vi.mock('@/lib/services/graphMapService', () => ({ graphMapService: { currentVersion: mockVersion, clusters: mockClusters } }))
 
 const relationsRoute = await import('@/app/api/graph/v3/map/relations/route')
@@ -109,6 +113,14 @@ describe('GET /api/graph/v3/map/relations (pourcentages)', () => {
       expect(res.body.code).toBe('ERR_SRV_VALIDATION')
     }
     expect(mockCommunityStats).not.toHaveBeenCalled()
+  })
+
+  it('159 : une communauté masquée et ses sous-communautés ne sortent pas', async () => {
+    mockCatalog.mockResolvedValue({ ...CATALOG, communities: CATALOG.communities.filter((c) => c.id !== 17), hidden: [17] })
+    const res = await call(relationsRoute, { v: '7' })
+    expect(res.status).toBe(200)
+    expect(res.body.communities.map((c: { community: number }) => c.community)).toEqual([1, 0])
+    expect(res.body.subs.map((s: { key: string }) => s.key)).toEqual(['1.0'])
   })
 
   it('les parts des pastilles (046) et de la fiche d’une sous-communauté (084), private no-store', async () => {

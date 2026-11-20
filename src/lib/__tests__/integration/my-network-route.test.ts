@@ -56,7 +56,7 @@ vi.mock('@/lib/repositories/network/pg-video-author-repository', () => ({
 }))
 // 090 : le catalogue de la version en cours (numéros acceptés, version portée par le curseur).
 vi.mock('@/lib/services/communityCatalogService', () => ({
-  communityCatalogService: { current: mockCatalog },
+  communityCatalogService: { current: mockCatalog, hidden: async () => new Set<number>() },
 }))
 // 122 : les sous-communautés de la version en cours (nommées ou non).
 vi.mock('@/lib/services/graphMapService', () => ({

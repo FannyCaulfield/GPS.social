@@ -79,6 +79,22 @@ describe('le catalogue des communautés (C6)', () => {
     expect(communityLookup(catalog, 'fr').description(99)).toBeNull()
   })
 
+  it('159 : le nom d’une sous-communauté dont la communauté est hors catalogue (masquée) : null', () => {
+    const catalog: CommunityCatalog = {
+      ...CATALOG,
+      subCommunities: [
+        { key: '0.1', community: 0, name: { fr: 'Esport', en: 'Esports' } },
+        { key: '13.0', community: 13, name: { fr: 'Contenus adultes', en: 'Adult content' } },
+      ],
+      hidden: [13],
+    }
+    const lookup = communityLookup(catalog, 'fr')
+    expect(lookup.subName('0.1')).toBe('Esport')
+    expect(lookup.subName('13.0')).toBeNull()
+    expect(lookup.has(13)).toBe(false)
+    expect(lookup.name(13)).toBeNull()
+  })
+
   it('communityName : français pour fr…, anglais sinon', () => {
     expect(communityName({ fr: 'Recherche', en: 'Research' }, 'fr')).toBe('Recherche')
     expect(communityName({ fr: 'Recherche', en: 'Research' }, 'de')).toBe('Research')

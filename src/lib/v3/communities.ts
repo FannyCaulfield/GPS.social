@@ -61,6 +61,12 @@ export type CommunityCatalog = {
   communities: CatalogCommunity[]
   /** Les sous-communautés nommées (C5), par communauté puis par numéro. Absent : aucune. */
   subCommunities?: CatalogSubCommunity[]
+  /**
+   * Les numéros masqués de la version (159 : `graph.communities.hidden`, « Contenus adultes »), absents
+   * de `communities` et de `subCommunities` : les routes qui lisent le graphe sans le catalogue
+   * (bulles, disques, parts de Relations, ma communauté dans Feeds) les retirent. Absent : aucun.
+   */
+  hidden?: number[]
 }
 
 export type CommunityStyle = {
@@ -164,7 +170,8 @@ export function communityLookup(catalog: CommunityCatalog | null, locale: string
     style: (community) => (has(community) ? hueStyle(byId.get(community)!.hue) : null),
     subName: (key) => {
       const sub = key ? subs.get(key) : undefined
-      return sub ? communityName(sub.name, locale) : null
+      // Une sous-communauté d'une communauté hors catalogue (masquée, 159) n'a pas de nom.
+      return sub && byId.has(sub.community) ? communityName(sub.name, locale) : null
     },
   }
 }

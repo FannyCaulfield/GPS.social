@@ -86,6 +86,18 @@ export const mapRelationsService = {
    * la part de mes contacts À suivre, de même ; sans 125 (22023) : listes vides.
    */
   async relations(userId: string, tab: GraphMapRelationTab = 'followers'): Promise<GraphMapRelationsResponse | null> {
+    const [response, hidden] = await Promise.all([this.allRelations(userId, tab), communityCatalogService.hidden()])
+    if (!response || hidden.size === 0) return response
+    // Les communautés masquées (159) et leurs sous-communautés ne sortent pas (pas de bulle à colorer).
+    return {
+      ...response,
+      communities: response.communities.filter((c) => !hidden.has(c.community)),
+      subs: response.subs.filter((s) => !hidden.has(Number(s.key.split('.')[0]))),
+    }
+  },
+
+  /** `relations`, masquées comprises. */
+  async allRelations(userId: string, tab: GraphMapRelationTab = 'followers'): Promise<GraphMapRelationsResponse | null> {
     const version = await graphMapService.currentVersion()
     if (!version) return null
     if (tab !== 'followers') return relationsOfTab(userId, tab, version)

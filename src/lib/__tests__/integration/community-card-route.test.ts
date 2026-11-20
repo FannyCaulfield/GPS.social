@@ -26,7 +26,7 @@ vi.mock('@/lib/validation/middleware', () => ({
   },
 }))
 vi.mock('@/lib/services/searchService', () => ({ searchService: { communitySize: mockCommunitySize } }))
-vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { has: mockHas } }))
+vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { has: mockHas , hidden: async () => new Set<number>() } }))
 vi.mock('@/lib/services/graphMapService', () => ({ graphMapService: { currentVersion: mockCurrentVersion } }))
 vi.mock('@/lib/services/followerCommunityStats', () => ({ getOwnFollowerCommunityStats: mockStats }))
 vi.mock('@/lib/services/feedService', () => ({ feedService: { getFeed: mockGetFeed } }))

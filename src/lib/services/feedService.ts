@@ -127,8 +127,18 @@ async function authorPositions(userId: string, posts: FeedPost[]): Promise<FeedA
 }
 
 export const feedService = {
-  /** Ma communauté dans le graphe, ou null sans pont vers lui. Cache Redis 10 min par personne. */
+  /**
+   * Ma communauté dans le graphe, ou null sans pont vers lui ou si elle est masquée (159 : Feeds la
+   * traite comme « sans communauté », le Global). Cache Redis 10 min par personne (la communauté
+   * brute : le masquage se lit à chaque appel).
+   */
   async getViewerCommunity(userId: string): Promise<number | null> {
+    const [community, hidden] = await Promise.all([this.rawViewerCommunity(userId), communityCatalogService.hidden()])
+    return community !== null && hidden.has(community) ? null : community
+  },
+
+  /** Ma communauté dans le graphe, masquée comprise, ou null sans pont vers lui. */
+  async rawViewerCommunity(userId: string): Promise<number | null> {
     const key = viewerCommunityKey((await graphMapService.currentVersion())?.id ?? null, userId)
     const cached = await redis.get(key)
     if (cached) {
@@ -174,7 +184,9 @@ export const feedService = {
   async getFeed(userId: string, mode: FeedMode, community?: number, options: { positions?: boolean } = {}): Promise<FeedResponse> {
     let request: FeedRequestKind
     if (mode === 'community') {
-      request = { mode, community: community ?? (await this.getViewerCommunity(userId)) }
+      // Une communauté masquée (159) demandée par son numéro : comme aucune (la mienne, sinon le Global).
+      const asked = community !== undefined && (await communityCatalogService.hidden()).has(community) ? undefined : community
+      request = { mode, community: asked ?? (await this.getViewerCommunity(userId)) }
     } else {
       request = { mode }
     }

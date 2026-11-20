@@ -45,7 +45,11 @@ vi.mock('@/lib/repositories/network/pg-feed-reports-repository', () => ({
 vi.mock('@/lib/repositories/network/pg-video-author-repository', () => ({
   pgVideoAuthorRepository: { findByXUsernames: mockVideoAuthors, findPublicAccountsByIds: mockPublicAuthors },
 }))
-vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { current: mockCatalog } }))
+vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: {
+  current: mockCatalog,
+  // 159 : les numéros masqués, lus dans le catalogue simulé.
+  hidden: async () => new Set<number>(((await mockCatalog()) as { hidden?: number[] } | null)?.hidden ?? []),
+} }))
 vi.mock('@/lib/services/graphMapService', () => ({ graphMapService: { currentVersion: mockCurrentVersion, feedAuthors: mockFeedAuthors } }))
 vi.mock('@/lib/redis', () => ({ redis: { get: mockRedisGet, set: mockRedisSet } }))
 vi.mock('@/lib/log_utils', () => ({ default: log }))
@@ -285,6 +289,17 @@ describe('GET /api/contents/feed', () => {
     const body = (await getFeed({ mode: 'community' })).data
     expect(sent()).toEqual({ limit: '200' })
     expect(body.meta).toMatchObject({ served: 'global', fallbackReason: 'no_community', community: null })
+  })
+
+  it('159 : ma communauté masquée = sans communauté (le Global) ; une masquée demandée par son id = comme aucune', async () => {
+    mockCatalog.mockResolvedValue({ ...catalogOf([0, 1, 2, 4]), hidden: [3] })
+    service(200, [BLUESKY_POST])
+    expect((await getFeed({ mode: 'community' })).data.meta).toMatchObject({ served: 'global', fallbackReason: 'no_community', community: null })
+    expect(sent()).toEqual({ limit: '200' })
+
+    mockResolveCommunity.mockResolvedValue(1)
+    service(200, [BLUESKY_POST], { 'X-Feed-Community': 'ranked' })
+    expect((await getFeed({ mode: 'community', community: '3' })).data.meta.community).toEqual({ id: 1, state: 'ranked' })
   })
 
   it('Communauté sans post récent : liste vide et son état, pas de repli', async () => {

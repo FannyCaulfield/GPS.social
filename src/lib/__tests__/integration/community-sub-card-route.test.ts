@@ -22,7 +22,7 @@ vi.mock('@/lib/validation/middleware', () => ({
     return async (request: any, data: any, session: any) => handler(request, data, session)
   },
 }))
-vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { has: mockHas } }))
+vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { has: mockHas , hidden: async () => new Set<number>() } }))
 vi.mock('@/lib/services/graphMapService', () => ({ graphMapService: { clusters: mockClusters, currentVersion: mockCurrentVersion } }))
 vi.mock('@/lib/services/searchService', () => ({ searchService: { communitySize: vi.fn() } }))
 vi.mock('@/lib/services/feedService', () => ({ feedService: { getFeed: mockGetFeed } }))
