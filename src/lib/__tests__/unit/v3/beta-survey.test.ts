@@ -301,29 +301,29 @@ describe('l’avis des beta testeurs : ce que l’appareil retient', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('une visite par onglet ; le bandeau à partir de la 3ᵉ, pendant une seule visite', () => {
+  it('une visite par onglet ; le bandeau à partir de la 3ᵉ, puis à chaque visite', () => {
     expect(countSurveyVisit().visits).toBe(1)
     expect(countSurveyVisit().visits).toBe(1)
     expect(surveyBannerVisible(writeSurveyState({ visits: 2 }))).toBe(false)
-    const third = writeSurveyState({ visits: 3 })
-    expect(surveyBannerVisible(third)).toBe(true)
-    // Vu pendant la 3ᵉ visite : il y reste (rechargement), puis plus jamais.
-    expect(surveyBannerVisible(writeSurveyState({ bannerVisit: 3 }))).toBe(true)
-    expect(surveyBannerVisible(writeSurveyState({ visits: 4 }))).toBe(false)
+    expect(surveyBannerVisible(writeSurveyState({ visits: 3 }))).toBe(true)
+    // Vu pendant la 3ᵉ visite : il revient aux suivantes.
+    expect(surveyBannerVisible(writeSurveyState({ visits: 3, bannerSeen: true }))).toBe(true)
+    expect(surveyBannerVisible(writeSurveyState({ visits: 4 }))).toBe(true)
   })
 
-  it('le bandeau disparaît quand on le ferme, ou quand la première partie (Contexte) est envoyée', () => {
-    expect(surveyBannerVisible(writeSurveyState({ visits: 5, bannerDone: true }))).toBe(false)
-    writeSurveyState({ bannerDone: false })
-    expect(surveyBannerVisible(readSurveyState())).toBe(true)
+  it('la croix le cache jusqu’à la visite suivante ; la première partie (Contexte) envoyée le retire pour de bon', () => {
+    expect(surveyBannerVisible(writeSurveyState({ visits: 5, closedVisit: 5 }))).toBe(false)
+    expect(surveyBannerVisible(writeSurveyState({ visits: 6 }))).toBe(true)
     rememberSentStep(step('experience'))
     expect(surveyBannerVisible(readSurveyState())).toBe(true)
     rememberSentStep(step('context'))
     expect(surveyBannerVisible(readSurveyState())).toBe(false)
+    expect(surveyBannerVisible(writeSurveyState({ visits: 7 }))).toBe(false)
   })
 
-  it('l’état d’avant (partie 1 / partie 2) est oublié', () => {
-    window.localStorage.setItem('op.v3.betaSurvey', JSON.stringify({ visits: 4, part1Sent: true, part2Done: false }))
-    expect(readSurveyState()).toEqual({ visits: 4, bannerVisit: undefined, bannerDone: false })
+  it('l’état d’avant (parties 1 / 2 du 13/11, `bannerDone` et `bannerVisit`) est oublié', () => {
+    window.localStorage.setItem('op.v3.betaSurvey', JSON.stringify({ visits: 4, part1Sent: true, part2Done: false, bannerDone: true, bannerVisit: 3 }))
+    expect(readSurveyState()).toEqual({ visits: 4, bannerSeen: false, closedVisit: undefined, answered: false })
+    expect(surveyBannerVisible(readSurveyState())).toBe(true)
   })
 })

@@ -382,13 +382,16 @@ export async function sendSurveyStep(step: SurveyStep, data: SurveyEventData): P
 /**
  * Retenu sur l'appareil (`localStorage`), jamais en base (choix de la session, 13/11) :
  * - `visits` : les onglets ouverts sur `/app` (une fois par `sessionStorage`) ;
- * - `bannerVisit` : la visite où le bandeau a été vu (il reste pendant cette visite, puis plus jamais) ;
- * - `bannerDone` : le bandeau fermé, ou la première partie (`context`) envoyée.
+ * - `bannerSeen` : le bandeau déjà vu une fois sur l'appareil (pour `beta_survey_banner_view`, une fois) ;
+ * - `closedVisit` : la visite où sa croix a été touchée (il revient à la visite suivante, Fanny, 20/11) ;
+ * - `answered` : la première partie (`context`) envoyée : le bandeau ne revient plus.
+ * L'ancien `bannerDone` (croix ou réponse, 13/11) n'est plus lu : on ne sait plus lequel des deux.
  */
 export type SurveyDeviceState = {
   visits: number
-  bannerVisit?: number
-  bannerDone?: boolean
+  bannerSeen?: boolean
+  closedVisit?: number
+  answered?: boolean
 }
 
 const STORAGE_KEY = 'op.v3.betaSurvey'
@@ -402,8 +405,9 @@ export function readSurveyState(): SurveyDeviceState {
     const parsed = raw ? (JSON.parse(raw) as Partial<SurveyDeviceState>) : {}
     return {
       visits: typeof parsed.visits === 'number' && parsed.visits >= 0 ? parsed.visits : 0,
-      bannerVisit: typeof parsed.bannerVisit === 'number' ? parsed.bannerVisit : undefined,
-      bannerDone: parsed.bannerDone === true,
+      bannerSeen: parsed.bannerSeen === true,
+      closedVisit: typeof parsed.closedVisit === 'number' ? parsed.closedVisit : undefined,
+      answered: parsed.answered === true,
     }
   } catch {
     return { visits: 0 }
@@ -431,14 +435,17 @@ export function countSurveyVisit(): SurveyDeviceState {
   return writeSurveyState({ visits: readSurveyState().visits + 1 })
 }
 
-/** Le bandeau : à partir de la 3ᵉ visite, pendant une seule visite, jusqu'à sa croix ou la première partie envoyée. */
+/**
+ * Le bandeau : à partir de la 3ᵉ visite, à chaque visite tant que la première partie n'est pas
+ * envoyée ; sa croix le cache jusqu'à la visite suivante (Fanny, 20/11).
+ */
 export function surveyBannerVisible(state: SurveyDeviceState): boolean {
-  if (state.bannerDone) return false
+  if (state.answered) return false
   if (state.visits < SURVEY_BANNER_FROM_VISIT) return false
-  return state.bannerVisit === undefined || state.bannerVisit === state.visits
+  return state.closedVisit !== state.visits
 }
 
 /** Une partie envoyée : la première (`context`) retire le bandeau pour de bon. */
 export function rememberSentStep(step: SurveyStep): void {
-  if (step.id === 'context') writeSurveyState({ bannerDone: true })
+  if (step.id === 'context') writeSurveyState({ answered: true })
 }

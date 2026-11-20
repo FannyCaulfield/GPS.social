@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* Le code de /admin est ignoré par le .gitignore de `main` (dépôt public, 20/11) et recopié avant le
+   build par `deploy.sh --admin` : Tailwind ne lit pas un fichier ignoré, ses classes propres
+   (`max-w-[1600px]`…) manquaient en prod. Ce chemin explicite le fait lire quand même (20/11). */
+@source "./*/admin";
 @import "./tokens.css";
 
 /*
