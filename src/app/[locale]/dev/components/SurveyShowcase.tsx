@@ -85,7 +85,7 @@ const SCREENS: { label: string; note?: string; start: SurveyPhase; initial?: Sur
 export function SurveyParts() {
   return (
     <div className="flex flex-col gap-8">
-      <Demo label="SurveyBannerContent — le bandeau du haut de l’app" note="À partir de la 3ᵉ visite, pendant une seule visite ; part à sa croix ou quand la première partie (Contexte) est envoyée.">
+      <Demo label="SurveyBannerContent — le bandeau du haut de l’app" note="À chaque visite dès la 1ʳᵉ ; sa croix le cache jusqu’à la visite suivante, la première partie (Contexte) envoyée le retire.">
         <div className="w-full max-w-[380px]">
           <SurveyBannerContent onOpen={noop} onClose={noop} />
         </div>

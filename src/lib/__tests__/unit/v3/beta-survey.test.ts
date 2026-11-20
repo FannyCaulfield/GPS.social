@@ -301,13 +301,13 @@ describe('l’avis des beta testeurs : ce que l’appareil retient', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('une visite par onglet ; le bandeau à partir de la 3ᵉ, puis à chaque visite', () => {
+  it('une visite par onglet ; le bandeau dès la 1ʳᵉ, puis à chaque visite', () => {
+    expect(surveyBannerVisible(readSurveyState())).toBe(false)
     expect(countSurveyVisit().visits).toBe(1)
     expect(countSurveyVisit().visits).toBe(1)
-    expect(surveyBannerVisible(writeSurveyState({ visits: 2 }))).toBe(false)
-    expect(surveyBannerVisible(writeSurveyState({ visits: 3 }))).toBe(true)
-    // Vu pendant la 3ᵉ visite : il revient aux suivantes.
-    expect(surveyBannerVisible(writeSurveyState({ visits: 3, bannerSeen: true }))).toBe(true)
+    expect(surveyBannerVisible(readSurveyState())).toBe(true)
+    // Vu pendant la 1ʳᵉ visite : il revient aux suivantes.
+    expect(surveyBannerVisible(writeSurveyState({ visits: 1, bannerSeen: true }))).toBe(true)
     expect(surveyBannerVisible(writeSurveyState({ visits: 4 }))).toBe(true)
   })
 

@@ -53,8 +53,8 @@ export const dynamic = 'force-dynamic';
  * La fin de la récupération des réseaux (`AppSyncWatcher`, 03/11) : un seul suivi des syncs pour
  * tous les onglets, le bandeau du haut « en cours » au retour d'un détour, puis celui de fin quand
  * les syncs en cours à l'arrivée sont finis ; rien n'est lu en continu si rien ne tourne.
- * L'avis des beta testeurs (`SurveyBanner`, 13/11, beta seulement) : le bandeau du haut, à partir de la
- * 3ᵉ visite, une seule fois, quand le haut de l'écran est libre.
+ * L'avis des beta testeurs (`SurveyBanner`, 13/11) : le bandeau du haut, à chaque visite tant que la
+ * première partie n'est pas envoyée, quand le haut de l'écran est libre.
  * Desktop (à partir de 1024px, DK1, `docs/etat/ETAT_desktop.md`) : le shell passe en ligne — la
  * barre latérale (`DesktopRail`, cachée sous le seuil) à gauche, `<main>` à droite ; la NavTab et
  * l'en-tête mobile sont cachés en CSS. `AppViewModePing` : `app_view_desktop` / `app_view_mobile`.
@@ -90,7 +90,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </Suspense>
         {notice ? <IdentityNotice notice={notice} /> : null}
         <AppSyncWatcher />
-        {/* L'avis des beta testeurs (13/11, sur la beta seulement) : le bandeau, à partir de la 3ᵉ visite. */}
+        {/* L'avis des beta testeurs (13/11, sur la beta seulement) : le bandeau, à chaque visite. */}
         <SurveyBanner />
         <AppViewModePing />
       </DesktopAppProviders>

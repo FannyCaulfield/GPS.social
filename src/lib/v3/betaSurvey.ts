@@ -396,8 +396,8 @@ export type SurveyDeviceState = {
 
 const STORAGE_KEY = 'op.v3.betaSurvey'
 const VISIT_KEY = 'op.v3.betaSurvey.visit'
-/** Le bandeau, à partir de la 3ᵉ visite (13/11). */
-export const SURVEY_BANNER_FROM_VISIT = 3
+/** Le bandeau, dès la 1ʳᵉ visite (Fanny, 20/11 ; la 3ᵉ depuis le 13/11). */
+export const SURVEY_BANNER_FROM_VISIT = 1
 
 export function readSurveyState(): SurveyDeviceState {
   try {
@@ -436,7 +436,7 @@ export function countSurveyVisit(): SurveyDeviceState {
 }
 
 /**
- * Le bandeau : à partir de la 3ᵉ visite, à chaque visite tant que la première partie n'est pas
+ * Le bandeau : dès la 1ʳᵉ visite, à chaque visite tant que la première partie n'est pas
  * envoyée ; sa croix le cache jusqu'à la visite suivante (Fanny, 20/11).
  */
 export function surveyBannerVisible(state: SurveyDeviceState): boolean {

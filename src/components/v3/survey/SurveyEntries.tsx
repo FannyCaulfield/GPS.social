@@ -114,7 +114,7 @@ const CHECK_MS = 1000;
 
 /**
  * Le bandeau « Vous testez la beta : donnez-nous votre avis → » (13/11), posé par le layout de
- * `/app` : à partir de la 3ᵉ visite (un onglet ouvert sur `/app`), à chaque visite ; sa croix le cache
+ * `/app` : dès la 1ʳᵉ visite (un onglet ouvert sur `/app`), à chaque visite ; sa croix le cache
  * jusqu'à la visite suivante, la première partie (Contexte) envoyée le retire pour de bon (Fanny, 20/11),
  * retenu sur l'appareil. Il attend que le haut de
  * l'écran soit libre (bandeau de la récupération, overlay de position) et ne s'affiche pas sur la page de
