@@ -40,6 +40,8 @@ export interface DBAccount {
   type: string
   provider: string
   provider_account_id: string
+  /** Mastodon : origine de l'instance (`https://hote`) ; '' pour les autres réseaux (160). */
+  instance?: string
   refresh_token: string | null
   access_token: string | null
   expires_at: number | null

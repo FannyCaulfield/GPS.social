@@ -284,7 +284,13 @@ describe('GET /api/auth/fediverse/callback', () => {
     })
   })
 
-  describe('ligne de jetons déjà à un autre membre (même id, autre instance)', () => {
+  describe('ligne de jetons de ce compte (même id, même instance) déjà à un autre membre', () => {
+    it('la ligne de jetons se cherche par id ET instance ; elle s’écrit avec son instance (160, 161)', async () => {
+      await appeler({ code: 'code-ok', state: ETAT })
+      expect(mockGetAccount).toHaveBeenCalledWith('mastodon', '42', 'https://piaille.fr')
+      expect(mockUpsertAccount).toHaveBeenCalledWith(expect.objectContaining({ provider_account_id: '42', instance: 'https://piaille.fr' }))
+    })
+
     it('sans session : refus « déjà lié », ni membre créé ni ligne écrite', async () => {
       mockGetAccount.mockResolvedValue({ user_id: 'autre-membre', provider: 'mastodon', provider_account_id: '42' })
       const res = await appeler({ code: 'code-ok', state: ETAT })
@@ -310,7 +316,7 @@ describe('GET /api/auth/fediverse/callback', () => {
       expect(mockSignIn).toHaveBeenCalled()
     })
 
-    it('écriture refusée par la base (course) : refus « déjà lié », pas une 500', async () => {
+    it('écriture refusée par la base (course, ou ancienne clé avant 161) : refus « déjà lié », pas une 500', async () => {
       const { AccountLinkedToAnotherUserError } = await import('@/lib/repositories/auth/pg-account-repository')
       mockUpsertAccount.mockRejectedValue(new AccountLinkedToAnotherUserError('mastodon'))
       const res = await appeler({ code: 'code-ok', state: ETAT })

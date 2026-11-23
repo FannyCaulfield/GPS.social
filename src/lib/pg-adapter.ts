@@ -104,6 +104,15 @@ async function syncSocialAccountFromProfile(userId: string, provider: SocialProv
       is_primary: true,
       last_seen_at: new Date(),
     })
+    // La ligne de jetons écrite par linkAccount n'a pas d'instance (NextAuth ne la donne pas) : elle
+    // reçoit ici celle du profil, confirmée au signIn (verifyMastodonIdentity). Jamais bloquant.
+    try {
+      await pgAccountRepository.setMastodonInstance(userId, mastodonData.id, getMastodonInstance(mastodonData))
+    } catch (error) {
+      logger.logWarning('Auth', 'syncSocialAccountFromProfile', 'Mastodon token row not given its instance (non-blocking)', userId, {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
     // Le nom et la photo du compte, pour l'identité de la personne (102). Jamais bloquant.
     await recordAccountProfile(userId, 'mastodon', { id: mastodonData.id, instance: getMastodonInstance(mastodonData) },
       { displayName: mastodonData.display_name, avatar: mastodonData.avatar, username: mastodonData.username })

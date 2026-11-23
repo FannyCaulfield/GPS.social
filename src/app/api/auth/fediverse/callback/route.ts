@@ -252,9 +252,9 @@ async function callbackHandler(request: NextRequest) {
       return alreadyLinked()
     }
 
-    // La ligne de jetons (`accounts`) est indexée sans instance : le même id sur une autre
-    // instance peut déjà y appartenir à un autre membre. Refus avant toute écriture.
-    const tokenRow = await pgAccountRepository.getAccount('mastodon', profile.id)
+    // La ligne de jetons de CE compte : même id, même instance (160, 161). Le même id sur une autre
+    // instance est un autre compte et ne bloque plus. Refus avant toute écriture.
+    const tokenRow = await pgAccountRepository.getAccount('mastodon', profile.id, socialInstance)
     if (tokenRow && tokenRow.user_id !== (existingUser?.id ?? userId)) {
       return alreadyLinked()
     }
@@ -306,6 +306,7 @@ async function callbackHandler(request: NextRequest) {
       type: 'oauth',
       provider: 'mastodon',
       provider_account_id: profile.id,
+      instance: socialInstance,
       access_token: accessToken,
       refresh_token: tokenResponse.refresh_token ?? null,
       scope: tokenResponse.scope ?? cookiePayload.scopes.join(' '),
