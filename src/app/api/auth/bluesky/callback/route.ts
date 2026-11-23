@@ -182,7 +182,13 @@ async function callbackHandler(request: NextRequest) {
     const currentSession = await auth()
     let userId = currentSession?.user?.id || undefined
 
-    const existingUser = await pgBlueskyRepository.getUserByBlueskyId(did)
+    // Le propriétaire du DID se lit d'abord là où le reste de l'app le lit (social_accounts), puis
+    // dans les jetons (accounts). Lu dans `accounts` seulement, une ligne de jetons absente faisait
+    // créer un nouvel utilisateur, et upsertSocialAccount y déplaçait le DID : le membre arrivait
+    // dans un compte vide. getUserByProviderId lève sur une erreur de base (pas de « personne »).
+    const existingUser =
+      (await pgUserRepository.getUserByProviderId('bluesky', did)) ??
+      (await pgBlueskyRepository.getUserByBlueskyId(did))
 
     // Check if this Bluesky account is already linked to ANOTHER user
     if (existingUser && userId && existingUser.id !== userId) {

@@ -207,6 +207,19 @@ describe('POST /api/auth/unlink', () => {
       expect(mockDeleteSocialAccount).not.toHaveBeenCalled()
     })
 
+    it('500 ERR_SRV_INTERNAL quand une suppression échoue : jamais « délié » avec des jetons restés en base', async () => {
+      mockDeleteAccount.mockRejectedValueOnce(new Error('db down'))
+      const res = await appeler('bluesky')
+      expect(res.status).toBe(500)
+      expect(res.data.code).toBe('ERR_SRV_INTERNAL')
+
+      mockDeleteSocialAccount.mockRejectedValueOnce(new Error('db down'))
+      const res2 = await appeler('bluesky')
+      expect(res2.status).toBe(500)
+      expect(res2.data.code).toBe('ERR_SRV_INTERNAL')
+      expect(mockHistoryRecord).not.toHaveBeenCalled()
+    })
+
     it('400 ERR_AUTH_LAST_ACCOUNT : on ne délie pas le dernier compte', async () => {
       mockGetSocialAccountsByUserId.mockResolvedValue([BLUESKY])
       const res = await appeler('bluesky')

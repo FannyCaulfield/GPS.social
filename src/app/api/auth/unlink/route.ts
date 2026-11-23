@@ -111,7 +111,9 @@ async function unlinkHandler(_req: Request, data: UnlinkRequest, session: any) {
     // Vérifier si c'est une instance Piaille pour Mastodon
     const isPiaille = provider === 'mastodon' && matchingSocialAccount.instance === 'piaille.fr'
     
-    // Supprimer le compte de la table accounts (via repo)
+    // Supprimer les jetons (accounts) puis le compte lié (social_accounts). Une ligne absente de
+    // `accounts` n'est pas une erreur (getProviderAccount rend null) ; une suppression qui échoue en
+    // est une : répondre « délié » laisserait en base des jetons que la personne croit retirés.
     try {
       const providerForAccounts = isPiaille ? 'piaille' : provider
       const account = await pgAccountRepository.getProviderAccount(providerForAccounts, userId)
@@ -124,19 +126,25 @@ async function unlinkHandler(_req: Request, data: UnlinkRequest, session: any) {
         matchingSocialAccount.provider_account_id,
         matchingSocialAccount.instance
       )
-      // Journal de « Votre historique » (136), après la suppression réussie ; jamais bloquant.
-      // Pas d'équivalent dans DELETE /api/delete : la cascade du compte efface le journal.
-      await recordMemberHistory({
-        userId,
-        kind: 'account_unlink',
-        platform: provider,
-        detail: { account: linkedAccountLabel(matchingSocialAccount) },
-      })
     } catch (deleteErr) {
       logger.logError('API', 'POST /api/auth/unlink', 'Error deleting account', userId, { provider, error: deleteErr })
-      // Continuer même en cas d'erreur car le compte peut ne pas exister dans accounts
+      throw new UnlinkError('Database error', 'ERR_SRV_INTERNAL', 500)
     }
-    
+
+    // Journal de « Votre historique » (136), après la suppression réussie ; jamais bloquant.
+    // Pas d'équivalent dans DELETE /api/delete : la cascade du compte efface le journal.
+    await recordMemberHistory({
+      userId,
+      kind: 'account_unlink',
+      platform: provider,
+      detail: { account: linkedAccountLabel(matchingSocialAccount) },
+    }).catch((historyErr) => {
+      logger.logWarning('API', 'POST /api/auth/unlink', 'Member history not recorded (non-blocking)', userId, {
+        provider,
+        error: historyErr instanceof Error ? historyErr.message : String(historyErr),
+      })
+    })
+
     return NextResponse.json({ success: true })
   } catch (error) {
     const userId = session?.user?.id || 'unknown'
