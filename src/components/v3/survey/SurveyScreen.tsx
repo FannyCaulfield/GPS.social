@@ -205,8 +205,7 @@ function StepQuestions({
                   disabled={disabled || (full && !checked)}
                   onChange={() => onAnswer(question.key, checked ? chosen.filter((value) => value !== option) : [...chosen, option])}
                 >
-                  {/* « Découvrir les nouveautés de cette nouvelle version » en gras (David, 20/11). */}
-                  {question.key === 'reason' && option === 'news' ? <strong className="font-bold">{t(`options.${question.key}.${option}`)}</strong> : t(`options.${question.key}.${option}`)}
+                  {t(`options.${question.key}.${option}`)}
                 </ChoicePill>
               );
             })}
