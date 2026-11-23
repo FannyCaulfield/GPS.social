@@ -26,6 +26,15 @@ const MAX_BODY_BYTES = MAX_FILES * MAX_UPLOAD_FILE_SIZE + 1024 * 1024;
 // Types MIME acceptés (le navigateur envoie application/javascript ; vide = non renseigné).
 const ACCEPTED_MIME_TYPES = new Set(['', 'application/javascript', 'text/javascript', 'application/json']);
 
+// Une archive se lit en mémoire en entier (jusqu'à environ 1 Go par fichier, deux fichiers). La
+// garde par job (`hasActiveJob`) ne voit rien tant que le job n'est pas créé, à la fin : deux envois
+// lancés ensemble par la même personne passaient tous les deux. L'app tourne en un seul processus :
+// une personne n'envoie qu'une archive à la fois (400 ERR_UPLOAD_JOB_IN_PROGRESS), et tout le monde
+// confondu, pas plus de MAX_CONCURRENT_UPLOADS en même temps (503 ERR_SRV_UNAVAILABLE, à réessayer).
+// Un envoi refusé n'est pas lu.
+export const MAX_CONCURRENT_UPLOADS = 2;
+const uploadsInFlight = new Set<string>();
+
 async function ensureUserTempDir(userId: string) {
   const userDir = join(TEMP_UPLOAD_DIR, userId);
   await mkdir(userDir, { recursive: true });
@@ -217,9 +226,30 @@ async function largeFilesUploadHandler(request: Request, _validatedData: z.infer
   }
 }
 
+async function guardedUploadHandler(request: Request, validatedData: z.infer<typeof LargeFilesUploadSchema>, session: any) {
+  const userId: string | undefined = session?.user?.id;
+  if (!userId) return largeFilesUploadHandler(request, validatedData, session);
+
+  if (uploadsInFlight.has(userId)) {
+    logger.logWarning('API', 'POST /api/upload/large-files', 'Upload already in flight for this user', userId);
+    return apiError(400, 'ERR_UPLOAD_JOB_IN_PROGRESS', 'You already have a file upload in progress');
+  }
+  if (uploadsInFlight.size >= MAX_CONCURRENT_UPLOADS) {
+    logger.logWarning('API', 'POST /api/upload/large-files', 'Too many uploads in flight', userId, { inFlight: uploadsInFlight.size });
+    return apiError(503, 'ERR_SRV_UNAVAILABLE', 'Too many uploads in progress, retry in a moment');
+  }
+
+  uploadsInFlight.add(userId);
+  try {
+    return await largeFilesUploadHandler(request, validatedData, session);
+  } finally {
+    uploadsInFlight.delete(userId);
+  }
+}
+
 export const POST = withValidation(
   LargeFilesUploadSchema,
-  largeFilesUploadHandler,
+  guardedUploadHandler,
   {
     requireAuth: true,
     applySecurityChecks: true,

@@ -227,4 +227,53 @@ describe('POST /api/upload/large-files', () => {
       expect(mockEnqueueJob).not.toHaveBeenCalled()
     })
   })
+
+  describe('envois en même temps (une archive se lit en mémoire en entier)', () => {
+    beforeEach(() => {
+      mockWriteFile.mockResolvedValue(undefined)
+      mockMkdir.mockResolvedValue(undefined)
+    })
+
+    /** Un envoi dont la lecture du corps attend qu'on la libère : il reste « en cours ». */
+    function envoiSuspendu() {
+      let liberer!: () => void
+      const pret = new Promise<void>((resolve) => { liberer = resolve })
+      const fd = new FormData()
+      fd.append('files', fichier())
+      return { requete: { formData: async () => { await pret; return fd } }, liberer }
+    }
+
+    it('la même personne : le second envoi est refusé tant que le premier n’est pas fini, sans être lu', async () => {
+      const premier = envoiSuspendu()
+      const enCours = appeler(premier.requete)
+      await Promise.resolve()
+
+      const second = { formData: vi.fn(async () => new FormData()) }
+      const res = await appeler(second)
+      expect(res.status).toBe(400)
+      expect(res.data.code).toBe('ERR_UPLOAD_JOB_IN_PROGRESS')
+      expect(second.formData).not.toHaveBeenCalled()
+
+      premier.liberer()
+      expect((await enCours).data.jobId).toBe('job-1')
+
+      // Fini : la personne peut renvoyer.
+      expect((await appeler(requeteAvec(fichier()))).data.jobId).toBe('job-1')
+    })
+
+    it('tout le monde confondu : au-delà de MAX_CONCURRENT_UPLOADS, 503 à réessayer', async () => {
+      const { MAX_CONCURRENT_UPLOADS } = await import('@/app/api/upload/large-files/route')
+      const envois = Array.from({ length: MAX_CONCURRENT_UPLOADS }, () => envoiSuspendu())
+      const enCours = envois.map((e, i) => appeler(e.requete, { user: { id: `user-${i + 10}` } }))
+      await Promise.resolve()
+
+      const res = await appeler(requeteAvec(fichier()), { user: { id: 'user-99' } })
+      expect(res.status).toBe(503)
+      expect(res.data.code).toBe('ERR_SRV_UNAVAILABLE')
+
+      for (const e of envois) e.liberer()
+      await Promise.all(enCours)
+      expect((await appeler(requeteAvec(fichier()), { user: { id: 'user-99' } })).data.jobId).toBe('job-1')
+    })
+  })
 })
