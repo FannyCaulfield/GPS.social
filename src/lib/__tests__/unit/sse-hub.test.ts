@@ -49,6 +49,14 @@ describe('le filtre par destinataire (inchangé)', () => {
     expect(sseDeliverable(event('labels', null), null)).toBe(true)
     expect(sseDeliverable(event('labels', null), 'a')).toBe(true)
   })
+
+  it('un événement interne du worker sans destinataire ne part à personne, anonyme ou connecté', () => {
+    const runtime = { type: 'workerRuntime', data: { scope: 'network_sync', error: 'boom' }, userId: null, timestamp: 1 } as unknown as SSEEvent
+    expect(sseDeliverable(runtime, null)).toBe(false)
+    expect(sseDeliverable(runtime, 'a')).toBe(false)
+    expect(sseDeliverable(event('importJob', null), null)).toBe(false)
+    expect(sseDeliverable(event('stats:global', null), null)).toBe(true)
+  })
 })
 
 describe('le registre du processus', () => {

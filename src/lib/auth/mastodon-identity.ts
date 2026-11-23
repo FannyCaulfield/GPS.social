@@ -1,4 +1,5 @@
 import { assertSafeMastodonHost } from '@/lib/validation/mastodon-host'
+import { readResponseJson } from '@/lib/security/boundedResponse'
 
 /**
  * Confirms that a Mastodon sign-in really belongs to the instance named in its profile.
@@ -47,7 +48,7 @@ export async function verifyMastodonIdentity(
       signal: AbortSignal.timeout(VERIFY_TIMEOUT_MS),
     })
     if (response.status !== 200) return null
-    const data = (await response.json()) as { id?: unknown } | null
+    const data = await readResponseJson<{ id?: unknown } | null>(response)
     if (data?.id === undefined || data?.id === null || String(data.id) !== String(profile.id)) return null
     return `https://${host}`
   } catch {

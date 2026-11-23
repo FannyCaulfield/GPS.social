@@ -30,6 +30,7 @@ import {
   type FeedPublishResponse,
 } from '@/lib/v3/feedCompose'
 import { MASTODON_MEDIA_SCOPE, MASTODON_PUBLISH_SCOPE, mastodonScopeAllows } from '@/lib/v3/mastodonScopes'
+import { readResponseJson } from '@/lib/security/boundedResponse'
 
 /**
  * Publier un post depuis l'onglet Feeds, avec le compte de la personne (bouton +, 04/11/2026).
@@ -159,7 +160,7 @@ async function mastodonInstanceLimits(host: string): Promise<MastodonLimits> {
       signal: AbortSignal.timeout(5_000),
     })
     if (!response.ok) return DEFAULT_MASTODON_LIMITS
-    const body = (await response.json().catch(() => null)) as unknown
+    const body = (await readResponseJson(response).catch(() => null)) as unknown
     const limits = readMastodonLimits(body)
     await redis.set(cacheKey, JSON.stringify({ configuration: { statuses: {
       max_characters: limits.maxCharacters,
@@ -295,7 +296,7 @@ async function scopeMissing(host: string, scope: string): Promise<ApiError> {
 
 async function refusedForScope(response: Response, host: string, scope: string): Promise<ApiError | null> {
   if (response.status !== 403) return null
-  const refusal = (await response.json().catch(() => null)) as { error?: unknown } | null
+  const refusal = (await readResponseJson(response).catch(() => null)) as { error?: unknown } | null
   return typeof refusal?.error === 'string' && refusal.error.toLowerCase().includes('scope') ? scopeMissing(host, scope) : null
 }
 
@@ -313,7 +314,7 @@ async function uploadMastodonMedia(origin: string, host: string, token: string, 
   if (response.status === 413 || response.status === 422 || response.status === 403) throw mediaRejected('mastodon')
   if (!response.ok) throw networkUnavailable('mastodon')
 
-  const media = (await response.json().catch(() => null)) as { id?: unknown } | null
+  const media = (await readResponseJson(response).catch(() => null)) as { id?: unknown } | null
   const id = typeof media?.id === 'string' || typeof media?.id === 'number' ? String(media.id) : null
   if (!id) throw networkUnavailable('mastodon')
 
@@ -371,13 +372,13 @@ async function publishMastodon(input: PublishInput): Promise<FeedPublishResponse
   const scope = await refusedForScope(response, host, MASTODON_PUBLISH_SCOPE)
   if (scope) throw scope
   if (response.status === 403 || response.status === 422) {
-    const body = (await response.json().catch(() => null)) as { error?: unknown } | null
+    const body = (await readResponseJson(response).catch(() => null)) as { error?: unknown } | null
     if (typeof body?.error === 'string' && /character limit|too long/i.test(body.error)) throw tooLong('mastodon', limits.mastodon!.maxCharacters)
     throw publishRejected('mastodon')
   }
   if (!response.ok) throw networkUnavailable('mastodon')
 
-  const status = (await response.json().catch(() => null)) as { uri?: unknown; url?: unknown } | null
+  const status = (await readResponseJson(response).catch(() => null)) as { uri?: unknown; url?: unknown } | null
   const uri = typeof status?.uri === 'string' ? status.uri : null
   const url = safePostUrl(status?.url) ?? safePostUrl(uri)
   // Publié mais corps illisible : on le dit publié (republier ferait un doublon).

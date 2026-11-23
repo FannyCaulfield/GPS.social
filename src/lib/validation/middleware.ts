@@ -138,6 +138,17 @@ async function getRateLimitIdentifier(
 }
 
 /**
+ * Plafonds du filtre anti-injection. Ses regex coûtent de l'ordre de 10 ms par Ko : sans plafond,
+ * un corps de 2 Mo (la limite de nginx) tenait le process plusieurs secondes, et une seule route
+ * publique suffisait. Un champ plus long que SECURITY_SCAN_MAX_FIELD_CHARS est refusé sans être lu ;
+ * au-delà de SECURITY_SCAN_MAX_TOTAL_CHARS lus dans une requête, elle est refusée. Le plus gros corps
+ * légitime filtré (1 000 comptes de l'ancien front, `SendFollowRequestSchema`) reste loin dessous ;
+ * les champs longs voulus (CSV, textes de l'admin, archives) sont dans `excludeFromSecurityChecks`.
+ */
+export const SECURITY_SCAN_MAX_FIELD_CHARS = 10_000
+export const SECURITY_SCAN_MAX_TOTAL_CHARS = 500_000
+
+/**
  * Applique les vérifications de sécurité sur les données
  */
 async function performSecurityValidation(
@@ -147,10 +158,13 @@ async function performSecurityValidation(
   excludeFromSecurityChecks: string[] = []
 ): Promise<{ isSecure: boolean; errors: string[] }> {
   const errors: string[] = [];
+  let scannedChars = 0;
+  let budgetExceeded = false;
 
   // Vérification SQL injection et XSS sur tous les champs string
   const checkSecurityPatterns = (obj: any, path = ''): void => {
     for (const [key, value] of Object.entries(obj)) {
+      if (budgetExceeded) return;
       const currentPath = path ? `${path}.${key}` : key;
       
       // Vérifier si le champ actuel est dans la liste des exclusions
@@ -160,6 +174,17 @@ async function performSecurityValidation(
       }
       
       if (typeof value === 'string') {
+        if (value.length > SECURITY_SCAN_MAX_FIELD_CHARS) {
+          errors.push(`Field too long for security checks: ${currentPath} (${value.length} chars)`);
+          continue;
+        }
+        scannedChars += value.length;
+        if (scannedChars > SECURITY_SCAN_MAX_TOTAL_CHARS) {
+          errors.push(`Request too large for security checks (> ${SECURITY_SCAN_MAX_TOTAL_CHARS} chars)`);
+          budgetExceeded = true;
+          return;
+        }
+
         // Check SQL injection
         const sqlResult = detectSqlInjectionPayload(value);
         if (sqlResult.isVulnerable) {

@@ -7,6 +7,7 @@ import { pgFediverseInstanceRepository } from '@/lib/repositories/auth/pg-fedive
 import { apiError, internalErrorResponse } from '@/lib/api-errors'
 import { assertSafeMastodonHost, MastodonHostError } from '@/lib/validation/mastodon-host'
 import { appWebsite } from '@/lib/auth/app-origin'
+import { readResponseJson, readResponseTextPrefix } from '@/lib/security/boundedResponse'
 
 export const runtime = 'nodejs'
 
@@ -14,10 +15,11 @@ const BodySchema = z.object({
   handle: z.string().min(1).max(255),
   redirect: z.boolean().optional(),
   redirectTo: z.string().max(512).optional(),
-}).passthrough()
+})
 // Pas de `userId` : la route est publique, le compte n'est jamais rattaché à un utilisateur désigné
 // par le client. Le callback lie à la session ouverte, et à elle seule. Un `userId` encore envoyé
-// (vieux front) est ignoré : `.passthrough()` le laisse passer, rien ne le lit.
+// (vieux front) est retiré par zod sans erreur. Pas de `.passthrough()` : un champ en plus, de
+// taille quelconque, passerait au filtre anti-injection de la validation.
 
 function base64url(input: Buffer): string {
   return input.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
@@ -80,7 +82,7 @@ async function detectInstanceType(host: string): Promise<'mastodon' | 'misskey' 
       return 'mastodon'
     }
 
-    const nodeInfoData = await nodeInfoResp.json().catch(() => null) as any
+    const nodeInfoData = await readResponseJson<any>(nodeInfoResp).catch(() => null)
     const href = Array.isArray(nodeInfoData?.links)
       ? nodeInfoData.links.find((link: any) => typeof link?.href === 'string')?.href
       : null
@@ -105,7 +107,7 @@ async function detectInstanceType(host: string): Promise<'mastodon' | 'misskey' 
       return 'mastodon'
     }
 
-    const softwareData = await softwareResp.json().catch(() => null) as any
+    const softwareData = await readResponseJson<any>(softwareResp).catch(() => null)
     const softwareName = String(softwareData?.software?.name ?? '').toLowerCase()
 
     if (softwareName.includes('misskey')) {
@@ -163,11 +165,13 @@ async function createOAuthApp(host: string, instanceType: 'mastodon' | 'misskey'
   }
 
   if (!response.ok) {
-    const text = await response.text().catch(() => 'Unknown error')
+    const text = await readResponseTextPrefix(response).catch(() => 'Unknown error')
     throw new FediverseUnreachableError(host, `OAuth app creation failed (${response.status}): ${text}`)
   }
 
-  const json = await response.json() as any
+  const json = await readResponseJson<any>(response).catch(() => {
+    throw new FediverseUnreachableError(host, 'OAuth app creation: unreadable response')
+  })
 
   const clientId = json.client_id ?? json.id
   const clientSecret = json.client_secret ?? json.secret ?? null

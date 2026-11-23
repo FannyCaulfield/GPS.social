@@ -23,20 +23,20 @@ export function sseClientKey(userId: string | null, ip: string): { key: string; 
 }
 
 /**
- * Ce qu'un flux reçoit (filtre par destinataire, inchangé) : un événement adressé à une autre
- * personne, un job de follow ou de retrait sans destinataire, un événement personnel pour un anonyme
- * ne partent pas.
+ * Les seuls événements qui partent sans destinataire, à tout flux (anonymes compris) : des données
+ * publiques du graphe. Tout autre événement sans destinataire n'est remis à personne — c'est le cas
+ * des événements internes du worker (`workerRuntime` : type de job, identifiant, PID, message
+ * d'erreur d'une synchro), publiés sur le même canal Redis.
+ */
+const PUBLIC_EVENT_TYPES: ReadonlySet<string> = new Set(['labels', 'nodeTypes', 'stats:global']);
+
+/**
+ * Ce qu'un flux reçoit : un événement adressé ne part qu'à sa personne ; un événement sans
+ * destinataire ne part que s'il est public (`PUBLIC_EVENT_TYPES`).
  */
 export function sseDeliverable(event: SSEEvent, userId: string | null): boolean {
-  // If event has userId and it doesn't match current user, skip
-  if (event.userId && event.userId !== userId) return false;
-  // Un job de follow ou de retrait appartient à une personne : sans destinataire, l'événement n'est remis à personne.
-  if ((event.type === 'followJob' || event.type === 'unfollowJob') && !event.userId) return false;
-  // For user-specific event types, only send to authenticated users
-  if ((event.type === 'followers' || event.type === 'followings' || event.type === 'stats:user' || event.type === 'followJob' || event.type === 'unfollowJob') && !userId) {
-    return false;
-  }
-  return true;
+  if (event.userId) return event.userId === userId;
+  return PUBLIC_EVENT_TYPES.has(event.type);
 }
 
 /** Ce que le registre attend de l'abonné Redis (un client ioredis, ou un faux dans les tests). */

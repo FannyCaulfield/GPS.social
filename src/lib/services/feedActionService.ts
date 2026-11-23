@@ -20,6 +20,7 @@ import {
 } from '@/lib/v3/feedActions'
 import { MASTODON_LIKE_SCOPE, MASTODON_REPOST_SCOPE, mastodonScopeAllows } from '@/lib/v3/mastodonScopes'
 import { blueskyPostUrl, feedHistoryKind, mastodonAuthor } from '@/lib/v3/memberHistory'
+import { readResponseJson } from '@/lib/security/boundedResponse'
 
 /**
  * Liker et partager un post du feed avec le compte de la personne (F10, 06/10/2026).
@@ -309,7 +310,7 @@ async function mastodonAction(input: ActionInput): Promise<boolean> {
   if (found.status === 403) throw await scopeMissing(host, 'read:search')
   if (!found.ok) throw networkUnavailable('mastodon')
 
-  const body = await found.json().catch(() => null) as { statuses?: MastodonSearchStatus[] } | null
+  const body = await readResponseJson(found).catch(() => null) as { statuses?: MastodonSearchStatus[] } | null
   const status = (body?.statuses ?? []).find((candidate) => sameMastodonStatus(candidate, uri))
   if (!status || (typeof status.id !== 'string' && typeof status.id !== 'number')) {
     throw await diagnoseMissingStatus(uri, host)
@@ -322,7 +323,7 @@ async function mastodonAction(input: ActionInput): Promise<boolean> {
   })
   throwForMastodonStatus(done)
   if (done.status === 403) {
-    const refusal = await done.json().catch(() => null) as { error?: unknown } | null
+    const refusal = await readResponseJson(done).catch(() => null) as { error?: unknown } | null
     if (typeof refusal?.error === 'string' && refusal.error.toLowerCase().includes('scope')) {
       throw await scopeMissing(host, neededScope)
     }

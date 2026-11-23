@@ -73,7 +73,9 @@ const SQL_PATTERNS = {
   BASIC_PATTERNS: [
     /\b(UNION\s+SELECT|SELECT\s+@@|SLEEP\s*\(|BENCHMARK\s*\(|WAITFOR\s+DELAY)/gi,
     /\b(OR|AND)\s+['"]?\s*\d+\s*=\s*\d+\s*['"]?/gi,
-    /\b(OR|AND)\s+['"]?[^'"]*['"]?\s*=\s*['"]?[^'"]*['"]?/gi,
+    // Bornée : `[^'"]*` sans limite relisait tout le reste de la chaîne à chaque « or » (temps
+    // quadratique, 100 Ko de « or » = 9 s de process bloqué).
+    /\b(OR|AND)\s+['"]?[^'"]{0,200}?['"]?\s*=\s*['"]?[^'"]{0,200}['"]?/gi,
     /--\s*$/m,
     /;\s*--/gi,
   ],

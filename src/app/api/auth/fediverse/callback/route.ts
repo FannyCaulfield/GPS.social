@@ -14,6 +14,7 @@ import { recordAccountProfile } from '@/lib/services/memberIdentityService'
 import { ApiError, type ApiErrorCode } from '@/lib/api-errors'
 import { connectionErrorPath, onboardingErrorResponse, unexpectedApiError } from '@/lib/auth/onboarding-error-redirect'
 import { assertSafeMastodonHost } from '@/lib/validation/mastodon-host'
+import { readResponseJson, readResponseTextPrefix } from '@/lib/security/boundedResponse'
 
 export const runtime = 'nodejs'
 
@@ -108,18 +109,18 @@ async function exchangeToken(options: {
   })
 
   if (!response.ok) {
-    const text = await response.text().catch(() => 'Unknown error')
+    const text = await readResponseTextPrefix(response).catch(() => 'Unknown error')
     throw new FediverseExchangeError(`Token exchange failed (${response.status}): ${text}`)
   }
 
-  return response.json() as Promise<{
+  return readResponseJson<{
     access_token?: string
     refresh_token?: string
     token_type?: string
     scope?: string
     expires_in?: number
     token?: string
-  }>
+  }>(response)
 }
 
 async function fetchProfile(options: {
@@ -137,11 +138,11 @@ async function fetchProfile(options: {
     })
 
     if (!response.ok) {
-      const text = await response.text().catch(() => 'Unknown error')
+      const text = await readResponseTextPrefix(response).catch(() => 'Unknown error')
       throw new FediverseExchangeError(`Misskey userinfo failed (${response.status}): ${text}`)
     }
 
-    const data = await response.json() as any
+    const data = await readResponseJson<any>(response)
     return {
       id: String(data.id),
       username: data.username ? String(data.username) : String(data.id),
@@ -157,11 +158,11 @@ async function fetchProfile(options: {
   })
 
   if (!response.ok) {
-    const text = await response.text().catch(() => 'Unknown error')
+    const text = await readResponseTextPrefix(response).catch(() => 'Unknown error')
     throw new FediverseExchangeError(`Fediverse userinfo failed (${response.status}): ${text}`)
   }
 
-  const data = await response.json() as any
+  const data = await readResponseJson<any>(response)
   return {
     id: String(data.id),
     username: data.username ? String(data.username) : String(data.id),

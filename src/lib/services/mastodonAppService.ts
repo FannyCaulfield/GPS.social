@@ -3,6 +3,7 @@ import { pgMastodonInstanceRepository } from '@/lib/repositories/auth/pg-mastodo
 import { assertSafeMastodonHost, MastodonHostError } from '@/lib/validation/mastodon-host'
 import { MASTODON_APP_SCOPES, MASTODON_LEGACY_SCOPES, mastodonScopesCover } from '@/lib/v3/mastodonScopes'
 import { appWebsite } from '@/lib/auth/app-origin'
+import { readResponseJson, readResponseTextPrefix } from '@/lib/security/boundedResponse';
 
 /**
  * Notre application OAuth sur une instance Mastodon : une par instance, gardée dans
@@ -86,7 +87,7 @@ async function registerMastodonApp(lcInstance: string, scopes: string, redirectU
   }
 
   if (!response.ok) {
-    const errorText = await response.text().catch(() => 'Unknown error');
+    const errorText = await readResponseTextPrefix(response).catch(() => 'Unknown error');
     logger.logError('Auth', 'createMastodonApp',
       `Erreur lors de la création de l'app OAuth Mastodon (${response.status})`,
       undefined,
@@ -114,7 +115,7 @@ async function registerMastodonApp(lcInstance: string, scopes: string, redirectU
     );
   }
 
-  const json = await response.json();
+  const json = await readResponseJson<any>(response).catch(() => null);
   if (typeof json?.client_id !== 'string' || typeof json?.client_secret !== 'string') {
     throw new MastodonAppError('OAUTH_CREATION_FAILED', lcInstance, `L'instance ${lcInstance} n'a pas rendu d'identifiants d'application.`);
   }
