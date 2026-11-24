@@ -4,6 +4,7 @@ import { JoseKey } from "@atproto/jwk-jose";
 import logger from "../log_utils";
 import { encrypt, decrypt } from "../encryption";
 import { queryNextAuth } from "../database";
+import { BLUESKY_CLIENT_METADATA_SCOPE } from "../auth/bluesky-scopes";
 
 // Singleton cache for OAuth client (avoid recreating on every request)
 let cachedClient: NodeOAuthClient | null = null;
@@ -44,7 +45,7 @@ function getClientMetadata(baseUrl: string) {
     redirect_uris,
     grant_types,
     response_types,
-    scope: "atproto transition:generic",
+    scope: BLUESKY_CLIENT_METADATA_SCOPE,
     dpop_bound_access_tokens: true,
     token_endpoint_auth_method: 'private_key_jwt' as 'private_key_jwt',
     jwks_uri: `${baseUrl}/jwks.json`,

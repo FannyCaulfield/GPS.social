@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withPublicValidation } from "@/lib/validation/middleware";
 import { z } from "zod";
+import { BLUESKY_CLIENT_METADATA_SCOPE } from "@/lib/auth/bluesky-scopes";
 
 export const GET = withPublicValidation(
   z.object({}).passthrough(),
@@ -17,7 +18,7 @@ export const GET = withPublicValidation(
       ],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
-      scope: "atproto transition:generic",
+      scope: BLUESKY_CLIENT_METADATA_SCOPE,
       dpop_bound_access_tokens: true,
       token_endpoint_auth_method: "private_key_jwt",
       jwks_uri: `${baseUrl}/jwks.json`,

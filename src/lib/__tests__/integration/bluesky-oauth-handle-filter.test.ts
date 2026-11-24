@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { BLUESKY_REQUESTED_SCOPE } from '@/lib/auth/bluesky-scopes'
 
 /**
  * GET /api/auth/bluesky/oauth avec le VRAI middleware de validation (l'autre fichier le mocke).
@@ -71,7 +72,7 @@ describe('GET /api/auth/bluesky/oauth — filtre de sécurité sur le handle', (
     async (handle) => {
       const res = await appeler(new URLSearchParams({ handle }).toString())
       expect(res.status).toBe(307)
-      expect(mockAuthorize).toHaveBeenCalledWith(handle, { state: undefined })
+      expect(mockAuthorize).toHaveBeenCalledWith(handle, { state: undefined, scope: BLUESKY_REQUESTED_SCOPE })
     },
   )
 

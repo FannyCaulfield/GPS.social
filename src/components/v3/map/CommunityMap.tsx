@@ -144,6 +144,8 @@ export type DiscoverMapControls = {
    * (16/11) — la carte la montre à son échelle, en dézoomant depuis l'échelle Réseau.
    */
   showToken?: number;
+  /** La vue Liste montrée ou retirée (24/11) : la page cache sa carte de chiffres et son champ de recherche sur la liste. */
+  onListChange?: (list: boolean) => void;
 };
 
 /** « Suivre la lecture » (DK4) : retenu pour la visite, en mémoire seulement (un rechargement le rallume). */
@@ -842,6 +844,10 @@ export function CommunityMap({
     setDrawn(true);
   }, [markReady]);
   const showList = view === 'list' || unsupported;
+  const onDiscoverListChange = discover?.onListChange;
+  useEffect(() => {
+    onDiscoverListChange?.(showList);
+  }, [showList, onDiscoverListChange]);
 
   // Soit la carte, soit la liste : la carte repart de la vue d'ensemble (le canevas est recréé),
   // sans rejouer une ancienne demande de caméra.

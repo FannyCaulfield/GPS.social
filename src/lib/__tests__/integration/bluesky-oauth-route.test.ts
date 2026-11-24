@@ -7,6 +7,7 @@ import {
   FetchResponseError,
   OAuthCallbackError,
 } from '@atproto/oauth-client-node'
+import { BLUESKY_LEGACY_SCOPE, BLUESKY_REQUESTED_SCOPE } from '@/lib/auth/bluesky-scopes'
 
 /**
  * GET /api/auth/bluesky/oauth — l'écran de saisie du handle.
@@ -139,12 +140,41 @@ describe('GET /api/auth/bluesky/oauth', () => {
       const res = await appeler('alice.bsky.social')
       expect(res.init.status).toBe(307)
       expect(res.redirectedTo).toContain('https://bsky.social/oauth/authorize')
-      expect(mockAuthorize).toHaveBeenCalledWith('alice.bsky.social', { state: undefined })
+      expect(mockAuthorize).toHaveBeenCalledWith('alice.bsky.social', { state: undefined, scope: BLUESKY_REQUESTED_SCOPE })
+    })
+
+    it('demande les droits précis, jamais transition:generic', async () => {
+      await appeler('alice.bsky.social')
+      const { scope } = mockAuthorize.mock.calls[0][1]
+      expect(scope.split(' ')).toContain('atproto')
+      expect(scope).not.toContain('transition:generic')
+      expect(scope).not.toContain('identity:')
+      expect(scope).not.toContain('account:')
     })
 
     it('retire le @ et complète en .bsky.social avant de résoudre', async () => {
       await appeler('@alice')
-      expect(mockAuthorize).toHaveBeenCalledWith('alice.bsky.social', { state: undefined })
+      expect(mockAuthorize).toHaveBeenCalledWith('alice.bsky.social', { state: undefined, scope: BLUESKY_REQUESTED_SCOPE })
+    })
+  })
+
+  describe('un PDS qui ne connaît pas les droits précis', () => {
+    it('invalid_scope → redemande transition:generic, la connexion passe', async () => {
+      const reponse = new Response(JSON.stringify({ error: 'invalid_scope' }), { status: 400 })
+      mockAuthorize
+        .mockRejectedValueOnce(new OAuthResponseError(reponse, { error: 'invalid_scope' }))
+        .mockResolvedValueOnce(new URL('https://pds.example/oauth/authorize?request_uri=def'))
+      const res = await appeler('alice.pds.example', 'etat')
+      expect(res.redirectedTo).toContain('https://pds.example/oauth/authorize')
+      expect(mockAuthorize).toHaveBeenCalledTimes(2)
+      expect(mockAuthorize).toHaveBeenLastCalledWith('alice.pds.example', { state: 'etat', scope: BLUESKY_LEGACY_SCOPE })
+    })
+
+    it('un autre refus ne redemande rien', async () => {
+      const reponse = new Response(JSON.stringify({ error: 'invalid_client_metadata' }), { status: 400 })
+      mockAuthorize.mockRejectedValue(new OAuthResponseError(reponse, { error: 'invalid_client_metadata' }))
+      await appeler('alice.bsky.social')
+      expect(mockAuthorize).toHaveBeenCalledTimes(1)
     })
   })
 

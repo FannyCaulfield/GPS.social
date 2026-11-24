@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { OAuthResponseError, type NodeOAuthClient } from "@atproto/oauth-client-node";
 import { createBlueskyOAuthClient } from "@/lib/services/blueskyOAuthClient";
+import { BLUESKY_LEGACY_SCOPE, BLUESKY_REQUESTED_SCOPE } from "@/lib/auth/bluesky-scopes";
 import { withPublicValidation } from "@/lib/validation/middleware";
 import { classifyBlueskyAuthorizeError, redirectPathFromState } from "@/lib/auth/bluesky-oauth-errors";
 import { onboardingErrorResponse } from "@/lib/auth/onboarding-error-redirect";
@@ -27,6 +29,25 @@ const QuerySchema = z.object({
   state: z.string().max(512).optional(),
 }).passthrough();
 
+/**
+ * Demande les droits précis (`BLUESKY_REQUESTED_SCOPE`). Un PDS qui ne les connaît pas encore
+ * (hébergement perso resté sur une ancienne version) répond `invalid_scope` : on redemande alors
+ * l'ancien droit large, plutôt que de bloquer la connexion. Le refus arrive à la demande poussée
+ * (PAR), avant que la personne ne voie quoi que ce soit.
+ */
+async function authorizeBluesky(client: NodeOAuthClient, handle: string, state: string | undefined) {
+  try {
+    return await client.authorize(handle, { state, scope: BLUESKY_REQUESTED_SCOPE });
+  } catch (err) {
+    if (!(err instanceof OAuthResponseError) || err.error !== 'invalid_scope') throw err;
+    logger.logWarning('API', 'GET /api/auth/bluesky/oauth', 'Granular scopes refused, falling back to transition:generic', 'system', {
+      handle,
+      description: err.errorDescription ?? null,
+    });
+    return await client.authorize(handle, { state, scope: BLUESKY_LEGACY_SCOPE });
+  }
+}
+
 export const GET = withPublicValidation(
   z.object({}).passthrough(),
   async (request: NextRequest) => {
@@ -49,7 +70,7 @@ export const GET = withPublicValidation(
 
     try {
       const client = await createBlueskyOAuthClient();
-      const url = await client.authorize(handle, { state });
+      const url = await authorizeBluesky(client, handle, state);
       return NextResponse.redirect(url);
     } catch (err: unknown) {
       // Le message de la bibliothèque va dans les journaux, jamais dans la réponse.
