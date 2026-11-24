@@ -69,6 +69,9 @@ export function DiscoverScreen({ version, catalog, stats }: { version: GraphVers
   const [fiche, setFiche] = useState<OpenFiche | null>(null);
   const [profile, setProfile] = useState<DiscoverProfileTarget | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  // Mobile : la carte de chiffres cache le haut de la carte ; au premier geste sur la carte (glisser, pincer,
+  // toucher une bulle), elle se replie sur son champ de recherche, pour la visite (choix de la session, 24/11).
+  const [statsFolded, setStatsFolded] = useState(false);
   const [focusAccount, setFocusAccount] = useState<string | null>(null);
   // La carte montre la communauté ouverte à son échelle, même si c'est déjà elle (CommunityMap, `showToken`).
   const [showToken, setShowToken] = useState(0);
@@ -210,7 +213,7 @@ export function DiscoverScreen({ version, catalog, stats }: { version: GraphVers
       <h1 className="sr-only">{t('title')}</h1>
       {/* La carte : tout l'écran. Remontée une fois quand la largeur est connue (l'étirement desktop se
           calcule à l'arrivée des communautés, la place du panneau retirée). */}
-      <div data-map-full-width className="absolute inset-0 overflow-hidden">
+      <div data-map-full-width className="absolute inset-0 overflow-hidden" onPointerDownCapture={statsFolded ? undefined : () => setStatsFolded(true)}>
         <CommunityMap
           key={isDesktop ? 'desktop' : 'mobile'}
           version={version}
@@ -236,7 +239,7 @@ export function DiscoverScreen({ version, catalog, stats }: { version: GraphVers
       {/* Sans catalogue (base injoignable) : pas de chiffres à montrer ; la loupe reste. */}
       {stats.communities > 0 ? (
         <div className="pointer-events-none absolute inset-x-0 top-[146px] z-10 mx-auto max-w-[412px] px-3 desktop:hidden">
-          <DiscoverStats stats={stats} onSearch={() => openSearch('stats')} className="pointer-events-auto" />
+          <DiscoverStats stats={stats} folded={statsFolded} onSearch={() => openSearch('stats')} className="pointer-events-auto" />
         </div>
       ) : null}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 mx-auto max-w-[412px] px-5 pb-[max(1rem,env(safe-area-inset-bottom))] desktop:hidden">
@@ -334,11 +337,26 @@ const NO_RECONNECT = {} as const;
  * abonnés + abonnements des membres, le chiffre de la Landing ; 16/11), « N comptes » (le graphe) et,
  * sur mobile, le champ qui ouvre la recherche (« tapez une communauté → son feed » dans la maquette : sans
  * compte, pas de feed ; le champ cherche les communautés, les sous-communautés et les organisations). Verre
- * translucide (`--color-glass`, le bloc Stats des tokens), chiffres en `text-stat`.
+ * translucide (`--color-glass`, le bloc Stats des tokens), chiffres en `text-stat`. `folded` (mobile, après le
+ * premier geste sur la carte) : le champ seul, sans les chiffres ni le verre.
  */
-export function DiscoverStats({ stats, onSearch, className }: { stats: Stats; onSearch?: () => void; className?: string }) {
+export function DiscoverStats({ stats, onSearch, folded = false, className }: { stats: Stats; onSearch?: () => void; folded?: boolean; className?: string }) {
   const t = useTranslations('v3Discover.stats');
   const format = useFormatter();
+  const searchButton = onSearch ? (
+    <button
+      type="button"
+      onClick={onSearch}
+      className="flex w-full max-w-[290px] items-center justify-center gap-2 rounded-pill bg-surface px-4 py-2 font-body text-caption leading-[normal] text-subtle transition-colors duration-150 hover:text-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none"
+    >
+      <MagnifyingGlass aria-hidden="true" focusable="false" size={16} className="shrink-0" />
+      {t('hint')}
+    </button>
+  ) : null;
+  if (folded && searchButton) {
+    // Repliée : le champ seul, posé sur la carte avec l'ombre d'une pastille.
+    return <div className={clsx('flex justify-center [&>button]:shadow-panel', className)}>{searchButton}</div>;
+  }
   return (
     // Le bloc Stats de la Landing (LandingStats, Figma 1:3571 / 1:7104) : verre, texte posé sur le fond
     // (`text-on-bg`, blanc en dark), General Sans medium.
@@ -359,16 +377,7 @@ export function DiscoverStats({ stats, onSearch, className }: { stats: Stats; on
           <span className="text-body">{t('accounts', { count: stats.accounts })}</span>
         </p>
       ) : null}
-      {onSearch ? (
-        <button
-          type="button"
-          onClick={onSearch}
-          className="flex w-full max-w-[290px] items-center justify-center gap-2 rounded-pill bg-surface px-4 py-2 font-body text-caption leading-[normal] text-subtle transition-colors duration-150 hover:text-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none"
-        >
-          <MagnifyingGlass aria-hidden="true" focusable="false" size={16} className="shrink-0" />
-          {t('hint')}
-        </button>
-      ) : null}
+      {searchButton}
     </section>
   );
 }
