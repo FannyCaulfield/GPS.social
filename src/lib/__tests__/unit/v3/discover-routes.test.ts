@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DISCOVER_SEARCH_CANDIDATES, DISCOVER_SEARCH_LIMIT } from '@/lib/types/discover'
 import { RATE_LIMIT_CONFIGS } from '@/lib/validation/rate-limit'
 
 /**
@@ -324,7 +325,7 @@ describe('GET /api/discover/cards', () => {
 describe('GET /api/discover/search', () => {
   const row = { person_key: 'x:1234567890123', name: 'Le Monde', handle: 'lemonde.fr', handle_network: 'bluesky', avatar_url: 'https://cdn.example/lm.jpg', community: 5 }
 
-  it('les personnes morales placées, 10 au plus, private no-store, noindex', async () => {
+  it('les personnes morales placées, 20 candidats demandés à la base, private no-store, noindex', async () => {
     searchRows = [row, { ...row, person_key: `i:${OTHER}`, name: 'Radio France', handle: null, handle_network: null, avatar_url: null, community: '3' }]
     const res = await call(search, { q: "l'monde" })
     expect(res.status).toBe(200)
@@ -338,14 +339,23 @@ describe('GET /api/discover/search', () => {
     expect(res.headers.get('Cache-Control')).toBe('private, no-store')
     expect(res.headers.get('X-Robots-Tag')).toBe('noindex')
     expect(sentSql()[0]).toContain('network.public_accounts_search($1::text, $2::integer)')
-    expect(mockClientQuery.mock.calls.find((c) => String(c[0]).includes('public_accounts_search'))?.[1]).toEqual(["l'monde", 10])
+    expect(mockClientQuery.mock.calls.find((c) => String(c[0]).includes('public_accounts_search'))?.[1]).toEqual(["l'monde", DISCOVER_SEARCH_CANDIDATES])
   })
 
   it('le @ initial est retiré ; une ligne sans place ou à clé illisible ne sort pas', async () => {
     searchRows = [row, { ...row, community: null }, { ...row, person_key: '1234567890123' }]
     const res = await call(search, { q: '@lemonde' })
     expect(res.data.accounts).toHaveLength(1)
-    expect(mockClientQuery.mock.calls.find((c) => String(c[0]).includes('public_accounts_search'))?.[1]).toEqual(['lemonde', 10])
+    expect(mockClientQuery.mock.calls.find((c) => String(c[0]).includes('public_accounts_search'))?.[1]).toEqual(['lemonde', DISCOVER_SEARCH_CANDIDATES])
+  })
+
+  it('4 au plus, le nom affiché le plus court d’abord ; à longueur égale, l’ordre de la base (26/11)', async () => {
+    const named = (name: string, n: number) => ({ ...row, person_key: `x:${1234567890100 + n}`, name })
+    // L'ordre de la base (142) : un nom qui commence par la saisie, puis le degré du nœud.
+    searchRows = [named('Le Monde diplomatique', 1), named('Monde Afrique', 2), named('Le Monde', 3), named('MondeTV', 4), named('Mondes', 5), named('Monde.fr', 6)]
+    const res = await call(search, { q: 'monde' })
+    expect(DISCOVER_SEARCH_LIMIT).toBe(4)
+    expect(res.data.accounts.map((a: { name: string }) => a.name)).toEqual(['Mondes', 'MondeTV', 'Le Monde', 'Monde.fr'])
   })
 
   it('400 : saisie absente, trop courte, trop longue, paramètre en trop — sans lire la base', async () => {

@@ -6,6 +6,7 @@ import {
   V3_SETTINGS_LEGAL_PATH,
   V3_SETTINGS_NEWSLETTERS_PATH,
   V3_SETTINGS_HISTORY_PATH,
+  V3_SETTINGS_BOOKMARKS_PATH,
   V3_SETTINGS_SUPPORT_PATH,
 } from './routes'
 
@@ -69,6 +70,7 @@ const SUB_PAGE_SECTIONS: ReadonlyArray<readonly [string, SettingsSectionKey]> = 
   [V3_SETTINGS_SUPPORT_PATH, 'data'],
   [V3_SETTINGS_NEWSLETTERS_PATH, 'data'],
   [V3_SETTINGS_HISTORY_PATH, 'data'],
+  [V3_SETTINGS_BOOKMARKS_PATH, 'data'],
   [V3_SETTINGS_IDENTITY_PATH, 'account'],
   [V3_SETTINGS_ARCHIVE_PATH, 'networks'],
   [V3_SETTINGS_LEGAL_PATH, 'about'],
@@ -95,4 +97,12 @@ export const SETTINGS_NAV_HISTORY_EVENT = 'settings_nav_history_click' as const
 export function isSettingsHistoryPath(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, '')
   return path === V3_SETTINGS_HISTORY_PATH || path.startsWith(`${V3_SETTINGS_HISTORY_PATH}/`)
+}
+
+/** « Mes signets » a aussi son entrée sous « Mes données » (26/11), comme « Mon historique ». */
+export const SETTINGS_NAV_BOOKMARKS_EVENT = 'settings_nav_bookmarks_click' as const
+
+export function isSettingsBookmarksPath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, '')
+  return path === V3_SETTINGS_BOOKMARKS_PATH || path.startsWith(`${V3_SETTINGS_BOOKMARKS_PATH}/`)
 }

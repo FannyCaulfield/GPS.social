@@ -19,6 +19,8 @@ import {
   DEFAULT_SETTINGS_SECTION,
   SETTINGS_NAV_EVENTS,
   SETTINGS_NAV_HISTORY_EVENT,
+  SETTINGS_NAV_BOOKMARKS_EVENT,
+  isSettingsBookmarksPath,
   SETTINGS_SECTIONS,
   isSettingsHistoryPath,
   settingsPlace,
@@ -185,9 +187,21 @@ describe('« Votre historique » dans le menu de gauche (13/11)', () => {
 
   it('l’entrée suit « Mes données », sous son nom de la ligne, avec son événement', () => {
     const frame = read(FRAME)
-    expect(frame).toContain("section === 'data' ? [item, historyItem] : [item]")
+    expect(frame).toContain("section === 'data' ? [item, historyItem, bookmarksItem] : [item]")
     expect(frame).toContain("t('data.history')")
     expect(SETTINGS_NAV_HISTORY_EVENT).toBe('settings_nav_history_click')
     expect(isUmamiEventName(SETTINGS_NAV_HISTORY_EVENT)).toBe(true)
+  })
+})
+
+describe('« Mes signets » dans le menu de gauche (26/11)', () => {
+  it('sous « Mon historique », allumée sur sa page, avec son événement', () => {
+    const frame = read(FRAME)
+    expect(frame).toContain("t('data.bookmarks')")
+    expect(SETTINGS_NAV_BOOKMARKS_EVENT).toBe('settings_nav_bookmarks_click')
+    expect(isUmamiEventName(SETTINGS_NAV_BOOKMARKS_EVENT)).toBe(true)
+    expect(isSettingsBookmarksPath('/app/settings/bookmarks')).toBe(true)
+    expect(isSettingsBookmarksPath('/app/settings/history')).toBe(false)
+    expect(settingsPlace('/app/settings/bookmarks')).toEqual({ kind: 'sub', section: 'data' })
   })
 })

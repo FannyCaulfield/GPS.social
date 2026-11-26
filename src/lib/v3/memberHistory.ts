@@ -16,6 +16,9 @@ export const MEMBER_HISTORY_KINDS = [
   'account_unlink',
   'identity_change',
   'sign_in',
+  // Les signets (167, 26/11/2026) : gardé ou retiré chez gps.social, quoi qu'en dise le réseau.
+  'bookmark',
+  'unbookmark',
 ] as const
 export type MemberHistoryKind = (typeof MEMBER_HISTORY_KINDS)[number]
 

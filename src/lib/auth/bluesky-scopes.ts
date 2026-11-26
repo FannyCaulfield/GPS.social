@@ -8,6 +8,10 @@
  * - suivre et ne plus suivre (worker : follow, unfollow, reconnexion automatique) ;
  * - liker, reposter, et les annuler (Feeds) ;
  * - publier un post, avec des images (Feeds, partage) — on ne supprime jamais de post ;
+ * - mettre un post en signet et l'en retirer (Feeds, Réglages › Signets, 26/11/2026). Un signet
+ *   Bluesky n'est pas un enregistrement du dépôt de la personne : c'est une procédure de l'AppView
+ *   (`app.bsky.bookmark.createBookmark` / `deleteBookmark`), appelée par le PDS pour elle, d'où un
+ *   droit `rpc:` avec `aud` = l'AppView, comme les lectures ;
  * - trois lectures qui passent par la session : `getPosts` (dit si la personne a déjà liké ou
  *   reposté, il doit rester connecté), `getProfile` (retour de connexion), `getProfiles` (worker).
  *
@@ -26,6 +30,8 @@ export const BLUESKY_REQUESTED_SCOPE = [
   `rpc:app.bsky.feed.getPosts?aud=${APPVIEW}`,
   `rpc:app.bsky.actor.getProfile?aud=${APPVIEW}`,
   `rpc:app.bsky.actor.getProfiles?aud=${APPVIEW}`,
+  `rpc:app.bsky.bookmark.createBookmark?aud=${APPVIEW}`,
+  `rpc:app.bsky.bookmark.deleteBookmark?aud=${APPVIEW}`,
 ].join(' ')
 
 /** L'ancien droit large : ce que portent les sessions ouvertes avant le passage aux scopes précis. */
@@ -39,3 +45,20 @@ export const BLUESKY_LEGACY_SCOPE = 'atproto transition:generic'
  * À retirer quand plus aucune session ouverte ne porte `transition:generic`.
  */
 export const BLUESKY_CLIENT_METADATA_SCOPE = `${BLUESKY_REQUESTED_SCOPE} transition:generic`
+
+/** Les deux procédures des signets (lexicons `app.bsky.bookmark.*`). */
+export const BLUESKY_BOOKMARK_METHODS = ['app.bsky.bookmark.createBookmark', 'app.bsky.bookmark.deleteBookmark'] as const
+
+/**
+ * Les droits d'une session (gardés avec elle : `tokenSet.scope`) permettent-ils les signets ?
+ * `transition:generic` couvre tout `app.bsky.*` ; sinon il faut les deux `rpc:` (quel que soit
+ * l'encodage de `#` dans `aud`). `null` : droits inconnus — on essaie, le PDS dira.
+ */
+export function blueskyScopeAllowsBookmarks(scope: string | null | undefined): boolean | null {
+  if (typeof scope !== 'string' || !scope.trim()) return null
+  const granted = scope.split(/\s+/).filter(Boolean)
+  if (granted.includes('transition:generic')) return true
+  return BLUESKY_BOOKMARK_METHODS.every((method) =>
+    granted.some((token) => token === `rpc:${method}` || token.startsWith(`rpc:${method}?`) || token === 'rpc:*' || token.startsWith('rpc:*?')),
+  )
+}

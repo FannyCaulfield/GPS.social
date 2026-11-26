@@ -21,7 +21,8 @@ import { pgDiscoverRepository, PG_INVALID_PARAMETER_VALUE, PG_UNDEFINED_FUNCTION
 import { graphMapService, withMemberNames } from '@/lib/services/graphMapService'
 import { searchService } from '@/lib/services/searchService'
 import type { DiscoverCardResponse, DiscoverCardsResponse, DiscoverInfluencer, DiscoverProfile, DiscoverSearchAccount } from '@/lib/types/discover'
-import { DISCOVER_SEARCH_LIMIT } from '@/lib/types/discover'
+import { DISCOVER_SEARCH_CANDIDATES } from '@/lib/types/discover'
+import { rankDiscoverAccounts } from '@/lib/v3/discover'
 import type { GraphMapAccountResponse } from '@/lib/types/graphMap'
 import { COMMUNITY_CARDS_CONCURRENCY, COMMUNITY_INFLUENCERS_LIMIT, mapWithConcurrency } from '@/lib/v3/communityCard'
 
@@ -97,12 +98,13 @@ export const discoverService = {
   },
 
   /**
-   * Les personnes morales trouvées par une saisie déjà validée (3 à 64 caractères). 400 si la base
+   * Les comptes trouvés par une saisie déjà validée (3 à 64 caractères) : personnes morales et, depuis
+   * 166, membres visibles sur le graphe ; 20 candidats triés par le nom affiché, 4 gardés. 400 si la base
    * la refuse après normalisation ; 503 si le délai est dépassé ou si 142 manque.
    */
   async search(query: string): Promise<DiscoverSearchAccount[]> {
     try {
-      return await withMemberNames(await pgDiscoverRepository.search(query, DISCOVER_SEARCH_LIMIT))
+      return rankDiscoverAccounts(await withMemberNames(await pgDiscoverRepository.search(query, DISCOVER_SEARCH_CANDIDATES)))
     } catch (error) {
       const code = codeOf(error)
       if (code === PG_INVALID_PARAMETER_VALUE) throw new ApiError(400, 'ERR_SRV_VALIDATION', 'Search query refused')

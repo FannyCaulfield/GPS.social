@@ -49,7 +49,13 @@ import { trackUmami } from '@/lib/v3/umami';
 /** Ce que la sheet rappelle du post signalé : l'auteur, le début du texte (le titre d'une vidéo). */
 export type FeedReportPreview = { name: string; avatarUrl: string | null; text: string };
 
-export type FeedReportTarget = { platform: FeedReadPlatform; uri: string; preview?: FeedReportPreview };
+export type FeedReportTarget = {
+  platform: FeedReadPlatform;
+  uri: string;
+  preview?: FeedReportPreview;
+  /** Une réponse sous un post (26/11) : « Signaler cette réponse ». */
+  variant?: 'reply';
+};
 
 /** La cible d'un signalement depuis un post ou une vidéo du feed. Rien de plus ne part à la route. */
 export function reportTargetOf(post: FeedPost): FeedReportTarget {
@@ -87,13 +93,15 @@ export type FeedReportSheetContentProps = {
   onClose: () => void;
   /** Une vidéo YouTube : « Signaler cette vidéo ». */
   video?: boolean;
+  /** Une réponse à un post (26/11) : « Signaler cette réponse » ; l'emporte sur `video`. */
+  variant?: 'reply';
   /** Le post signalé, rappelé sous le titre. */
   preview?: FeedReportPreview;
 };
 
-export function FeedReportSheetContent({ status, reason, comment, onReasonChange, onCommentChange, onSubmit, onClose, video = false, preview }: FeedReportSheetContentProps) {
+export function FeedReportSheetContent({ status, reason, comment, onReasonChange, onCommentChange, onSubmit, onClose, video = false, variant, preview }: FeedReportSheetContentProps) {
   const t = useTranslations('v3Feed.report');
-  const k = (key: 'title' | 'body' | 'sentBody') => (video ? (`video.${key}` as const) : key);
+  const k = (key: 'title' | 'body' | 'sentBody') => (variant === 'reply' ? (`reply.${key}` as const) : video ? (`video.${key}` as const) : key);
   const groupName = useId();
   const commentRef = useRef<HTMLTextAreaElement>(null);
   const sending = status.kind === 'sending';
@@ -259,7 +267,7 @@ export function FeedReportSheet({
     <BottomSheet
       open={post !== null}
       onOpenChange={handleOpenChange}
-      label={post?.platform === 'youtube' ? t('video.label') : t('label')}
+      label={post?.variant === 'reply' ? t('reply.label') : post?.platform === 'youtube' ? t('video.label') : t('label')}
       dismissible={!sending}
       dialog
       className={status.kind === 'failed' ? 'border-t border-l-4 border-error' : undefined}
@@ -274,6 +282,7 @@ export function FeedReportSheet({
           onSubmit={() => void submit()}
           onClose={() => handleOpenChange(false)}
           video={post.platform === 'youtube'}
+          variant={post.variant}
           preview={post.preview}
         />
       ) : null}

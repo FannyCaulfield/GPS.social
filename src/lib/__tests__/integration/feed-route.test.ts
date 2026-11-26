@@ -28,6 +28,7 @@ const mockPublicAuthors = vi.fn()
 const mockFeedAuthors = vi.fn()
 const log = { logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn(), logDebug: vi.fn() }
 
+const mockListBookmarks = vi.fn()
 vi.mock('@/lib/validation/middleware', () => ({
   withValidation: (_schema: unknown, handler: (request: any, data: any, session: any) => Promise<any>) => {
     return async (request: any, data: any, session: any) => handler(request, data, session)
@@ -38,6 +39,9 @@ vi.mock('@/lib/repositories/graph/pg-viewer-community-repository', () => ({
 }))
 vi.mock('@/lib/services/feedActionService', () => ({
   feedActionService: { statesFor: mockStatesFor },
+}))
+vi.mock('@/lib/repositories/network/pg-feed-bookmarks-repository', () => ({
+  pgFeedBookmarksRepository: { listForUris: mockListBookmarks },
 }))
 vi.mock('@/lib/repositories/network/pg-feed-reports-repository', () => ({
   pgFeedReportsRepository: { create: vi.fn(), listReportedUris: mockListReported },
@@ -120,6 +124,7 @@ beforeEach(() => {
   mockRedisGet.mockResolvedValue(null)
   mockRedisSet.mockResolvedValue(true)
   mockStatesFor.mockResolvedValue({})
+  mockListBookmarks.mockResolvedValue([])
   mockListReported.mockResolvedValue([])
   mockResolveCommunity.mockResolvedValue(3)
   mockCatalog.mockResolvedValue(catalogOf([0, 1, 2, 3, 4]))
@@ -325,8 +330,23 @@ describe('GET /api/contents/feed', () => {
 
     expect(mockStatesFor).toHaveBeenCalledWith('user-1', [AT_URI, STATUS, MASTODON_POST.uri])
     expect(body.posts[0].actions).toEqual({ liked: true, reposted: false })
-    expect(body.posts[0].twin).toEqual({ platform: 'mastodon', uri: STATUS, url: STATUS, actions: { liked: false, reposted: true } })
+    expect(body.posts[0].twin).toEqual({ platform: 'mastodon', uri: STATUS, url: STATUS, actions: { liked: false, reposted: true }, bookmarked: false })
     expect(body.posts[1].actions).toEqual({ liked: false, reposted: false })
+  })
+
+  it('signets (167) : lus pour les posts, les jumeaux et les vidéos, posés sur chacun ; jamais bloquant', async () => {
+    mockListBookmarks.mockResolvedValue([STATUS])
+    service(200, [BLUESKY_POST, MASTODON_POST])
+    const body = (await getFeed({ mode: 'global' })).data
+    expect(mockListBookmarks).toHaveBeenCalledWith('user-1', [AT_URI, STATUS, MASTODON_POST.uri])
+    expect(body.posts[0].bookmarked).toBe(false)
+    expect(body.posts[0].twin.bookmarked).toBe(true)
+
+    mockListBookmarks.mockRejectedValue(new Error('relation "network.feed_bookmarks" does not exist'))
+    service(200, [BLUESKY_POST])
+    const served = (await getFeed({ mode: 'global' })).data
+    expect(served.posts).toHaveLength(1)
+    expect(served.posts[0].bookmarked).toBe(false)
   })
 
   it('état des actions en échec : jamais bloquant, posts servis avec des boutons vides', async () => {

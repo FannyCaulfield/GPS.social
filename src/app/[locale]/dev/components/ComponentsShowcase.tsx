@@ -62,6 +62,7 @@ import { DonateParts } from './DonateShowcase';
 import { SurveyParts } from './SurveyShowcase';
 import { MigrationParts } from './MigrationShowcase';
 import { HistoryParts } from './HistoryShowcase';
+import { BookmarksParts } from './BookmarksShowcase';
 import { EasterEggParts } from './EasterEggShowcase';
 
 /*
@@ -1065,6 +1066,9 @@ function SettingsParts() {
           <div className="w-[220px]">
             <SettingsDesktopNavList active="data" historyActive />
           </div>
+          <div className="w-[220px]">
+            <SettingsDesktopNavList active="data" bookmarksActive />
+          </div>
           <div className="w-full max-w-[470px]">
             <SettingsSection title="Mes archives" desktopCard>
               <SettingsRow kind="static" icon={<SettingsNetworkIcon id="twitter" />} label="Archive X" description="Importée ✓" />
@@ -1654,6 +1658,14 @@ function ThemeGallery({ theme, group }: { theme: Theme; group: GroupId }) {
               caption="Filtres, une ligne par sorte d’entrée, erreur."
             >
               <HistoryParts />
+            </PrimitiveSection>
+
+            <PrimitiveSection
+              title="Réglages — Mes signets"
+              source="Non dessiné — esquisse « À voir avec David », page Feeds, cas 15 (26/11) ; icône BookmarkSimple (choisie le 26/11)"
+              caption="Les cartes dans chaque état, les signets en attente, l’état vide."
+            >
+              <BookmarksParts />
             </PrimitiveSection>
           </>
         )}

@@ -1,0 +1,30 @@
+import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
+import { auth } from '@/app/auth';
+import { LegalSections } from '@/components/v3/about/LegalSections';
+import { PublicPageFrame, PublicPageRoot } from '@/components/v3/about/PublicPage';
+import { backToAppPath } from '@/lib/v3/routes';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('v3Settings.legalPage');
+  return { title: t('metaTitle') };
+}
+
+/**
+ * `/mentions-legales` (`PUBLIC_LEGAL_PATH`) — les Mentions légales sans compte (Fanny, 26/11 ;
+ * `docs/etat/ETAT_a_propos.md`), au dessin de la politique de confidentialité (`PublicPage`). Le même
+ * texte que Réglages › Mentions légales (`LegalSections`). Ouverte depuis la Landing et `/discover` ;
+ * « Revenir à l'appli » : l'app avec une session, la Landing sinon.
+ */
+export default async function PublicLegalPage() {
+  const session = await auth();
+  const t = await getTranslations('v3Settings.legalPage');
+
+  return (
+    <PublicPageRoot>
+      <PublicPageFrame backPath={backToAppPath(Boolean(session?.user))} title={t('title')}>
+        <LegalSections size="field" />
+      </PublicPageFrame>
+    </PublicPageRoot>
+  );
+}

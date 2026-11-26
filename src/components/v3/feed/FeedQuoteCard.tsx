@@ -3,10 +3,10 @@
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import type { FeedQuote } from '@/lib/types/feed';
+import type { FeedMedia, FeedQuote } from '@/lib/types/feed';
 import { authorHandle, authorName, safeHttpUrl } from '@/lib/v3/feedScreen';
 import { trackUmami } from '@/lib/v3/umami';
-import { PostMedia } from '@/components/v3/feed/FeedPostCard';
+import { MediaTile, PostMedia, shownMedia } from '@/components/v3/feed/FeedPostCard';
 
 /**
  * Le post cité sous le commentaire d'un membre (chantier reposts, 16/10) — NON DESSINÉ.
@@ -20,7 +20,12 @@ import { PostMedia } from '@/components/v3/feed/FeedPostCard';
  *   la carte ; le texte d'origine est du texte simple (aucun lien cliquable : pas d'ancre dans une
  *   ancre) ; ni compteurs, ni actions, ni citation dans la citation (un niveau).
  * - Umami (05/11) : `feed_quote_open` / `feed_quote_unavailable_open` `{network}` au tap.
- * - `unavailable` : « Post cité non disponible » et « Voir sur … → », RIEN de l'auteur d'origine
+ * - `compactMedia` (Fanny, 26/11 : deux grandes images l'une sous l'autre « rend chelou ») : quand le
+ *   post qui cite a déjà ses propres images, celles du post cité passent en vignette carrée de 72 px
+ *   à droite de son texte (la première, « +N » s'il y en a d'autres). Le texte reste entier. Sans
+ *   image dans le post qui cite, rien ne change. Non dessiné : `A_VOIR_DESIGNER_feeds.md`.
+ * - `unavailable` : « Post cité non disponible », sa raison quand le service la donne (26/11 : l'auteur
+ *   ne se montre qu'aux personnes connectées, masqué, supprimé), et « Voir sur … → », RIEN de l'auteur d'origine
  *   (ni nom, ni pseudo, ni texte). Aucune icône nouvelle (règle v3-maquettes) : la flèche est du
  *   texte, comme « Voir sur la carte → ».
  */
@@ -37,7 +42,21 @@ function QuoteLink({ href, label, onOpen, children }: { href: string | null; lab
   );
 }
 
-export function FeedQuoteCard({ quote }: { quote: FeedQuote }) {
+/** La première image du post cité en vignette, « +N » pour les autres (`compactMedia`). */
+function QuoteThumbnail({ media }: { media: readonly FeedMedia[] }) {
+  return (
+    <span className="relative block shrink-0">
+      <MediaTile media={media[0]} className="size-18" playIconSize={24} />
+      {media.length > 1 ? (
+        <span aria-hidden="true" className="absolute right-1 bottom-1 rounded-pill bg-overlay px-1.5 py-0.5 font-body text-micro leading-flat font-bold text-on-brand">
+          +{media.length - 1}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+export function FeedQuoteCard({ quote, compactMedia = false }: { quote: FeedQuote; compactMedia?: boolean }) {
   const t = useTranslations('v3Feed');
   const network = t(`networks.${quote.platform}`);
   const href = safeHttpUrl(quote.url);
@@ -46,6 +65,9 @@ export function FeedQuoteCard({ quote }: { quote: FeedQuote }) {
     return (
       <QuoteLink href={href} label={t('quote.openUnavailable', { network })} onOpen={() => trackUmami('feed_quote_unavailable_open', { network: quote.platform })}>
         <span className="font-body text-label leading-flat font-bold text-title">{t('quote.unavailableTitle')}</span>
+        {quote.reason ? (
+          <span className="font-body text-caption leading-copy text-subtle">{t(`quote.unavailableReason.${quote.reason}`, { network })}</span>
+        ) : null}
         {href ? <span className="font-body text-label leading-flat font-medium text-interactive underline underline-offset-2">{t('quote.seeOn', { network })}</span> : null}
       </QuoteLink>
     );
@@ -54,18 +76,29 @@ export function FeedQuoteCard({ quote }: { quote: FeedQuote }) {
   const name = authorName(quote);
   const handle = authorHandle(quote);
   const text = quote.text.trim();
+  const media = shownMedia(quote.media);
+  const textBlock = text ? <p className="min-w-0 flex-1 font-body text-label leading-[1.3] font-medium break-words whitespace-pre-line text-strong">{text}</p> : null;
   return (
     <QuoteLink href={href} label={t('quote.open', { name, network })} onOpen={() => trackUmami('feed_quote_open', { network: quote.platform })}>
       <span className="flex min-w-0 items-baseline gap-2">
         <span className="min-w-0 truncate font-display text-label leading-[normal] text-title">{name}</span>
         {handle && handle !== name ? <span className="min-w-0 truncate font-body text-micro leading-[normal] font-medium text-subtle">{handle}</span> : null}
       </span>
-      {text ? <p className="font-body text-label leading-[1.3] font-medium break-words whitespace-pre-line text-strong">{text}</p> : null}
-      {quote.media.length > 0 ? (
-        <span className="block pt-1">
-          <PostMedia media={quote.media} />
+      {compactMedia && media.length > 0 ? (
+        <span className="flex items-start gap-3">
+          {textBlock}
+          <QuoteThumbnail media={media} />
         </span>
-      ) : null}
+      ) : (
+        <>
+          {textBlock}
+          {media.length > 0 ? (
+            <span className="block pt-1">
+              <PostMedia media={media} />
+            </span>
+          ) : null}
+        </>
+      )}
     </QuoteLink>
   );
 }

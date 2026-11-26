@@ -71,7 +71,8 @@ export const pgDiscoverRepository = {
   },
 
   /**
-   * Les personnes morales trouvées par une saisie (network.public_accounts_search, 142), avec une
+   * Les comptes trouvés par une saisie (network.public_accounts_search : personnes morales, 142 ; et
+   * membres visibles sur le graphe, 166), avec une
    * place dans la version en cours. Les erreurs remontent (42883, 22023, 57014 : le service tranche).
    */
   async search(query: string, limit: number): Promise<DiscoverSearchAccount[]> {

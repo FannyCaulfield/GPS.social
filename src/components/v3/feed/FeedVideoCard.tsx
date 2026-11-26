@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import { useFormatter, useTranslations } from 'next-intl';
-import { MediaTile, PostAge, ReportButton } from '@/components/v3/feed/FeedPostCard';
+import { BookmarkButton, MediaTile, PostAge, ReportButton } from '@/components/v3/feed/FeedPostCard';
 import { FeedYoutubePlayer, useFeedVideo } from '@/components/v3/feed/FeedVideoPlayer';
 import { ContactAvatar } from '@/components/v3/relations/ContactAvatar';
 import { NetworkBadges } from '@/components/v3/relations/NetworkBadges';
@@ -26,7 +26,8 @@ import { trackUmami } from '@/lib/v3/umami';
  *   aucun script : rien ne part vers YouTube ; seule la vignette est chargée, depuis i.ytimg.com, sans référent.
  * - **Dernière rangée** : le nombre de vues à la place de ♡ ↻ (28/10 ; en texte, aucune
  *   icône « vues » dans la maquette), et « Signaler » à droite (27/10 : une vidéo se signale
- *   comme un post ; `onReport`). Vues inconnues et pas d'`onReport` : pas de rangée.
+ *   comme un post ; `onReport`), et le signet avant lui (26/11, `onBookmark` ; chez gps.social
+ *   seulement). Vues inconnues, ni `onReport` ni `onBookmark` : pas de rangée.
  * - En-tête : l'initiale de la personne morale (le service n'a pas d'avatar ; un membre : la photo
  *   de son compte quand le service l'a), son nom, l'âge,
  *   l'icône YouTube et le `@pseudo` de la chaîne dessous, comme un post (28/10 ; relevé par le
@@ -45,6 +46,8 @@ export function FeedVideoCard({
   now,
   onOpenAuthor,
   onReport,
+  onBookmark,
+  bookmarkPending = false,
   playVideos = false,
   className,
 }: {
@@ -52,6 +55,9 @@ export function FeedVideoCard({
   now: number;
   onOpenAuthor?: () => void;
   onReport?: () => void;
+  /** Le signet (26/11) : gardé chez gps.social seulement pour une vidéo. Sans lui, pas de bouton. */
+  onBookmark?: () => void;
+  bookmarkPending?: boolean;
   /** Lire la vidéo à la place de sa vignette, au tap (17/11) : l'écran Feeds seulement. */
   playVideos?: boolean;
   className?: string;
@@ -119,13 +125,14 @@ export function FeedVideoCard({
         ) : null}
       </div>
 
-      {post.views !== null || onReport ? (
+      {post.views !== null || onReport || onBookmark ? (
         <footer className="flex items-center gap-6 pt-1">
           {post.views !== null ? (
             <span className="pointer-events-none font-body text-label leading-flat font-medium text-title">
               {t('video.views', { count: post.views, views: format.number(post.views, { notation: 'compact', maximumFractionDigits: 1 }) })}
             </span>
           ) : null}
+          {onBookmark ? <BookmarkButton active={post.bookmarked === true} busy={bookmarkPending} onClick={onBookmark} /> : null}
           {onReport ? <ReportButton onClick={onReport} label={t('report.video.open')} /> : null}
         </footer>
       ) : null}

@@ -7,13 +7,19 @@
  * https://docs.joinmastodon.org/api/oauth-scopes/#granular
  */
 
-/** Ce que l'app demande : profil, suivre, poster / partager, images, liker. */
-export const MASTODON_APP_SCOPES = 'read write:follows write:statuses write:media write:favourites'
+/**
+ * Ce que l'app demande : profil, suivre, poster / partager, images, liker, signets (26/11/2026).
+ * Ajouter un droit ici ré-enregistre notre application sur chaque instance à la connexion suivante
+ * (`createMastodonApp`) ; les jetons déjà émis restent valables, sans le nouveau droit.
+ */
+export const MASTODON_APP_SCOPES = 'read write:follows write:statuses write:media write:favourites write:bookmarks'
 
 /** Ce qu'elle demandait avant F10 : les applications déjà enregistrées n'ont que ça. */
 export const MASTODON_LEGACY_SCOPES = 'read write:follows write:statuses write:media'
 
 export const MASTODON_LIKE_SCOPE = 'write:favourites'
+/** Signets (26/11/2026) : une connexion d'avant ne l'a pas, découvert au premier signet. */
+export const MASTODON_BOOKMARK_SCOPE = 'write:bookmarks'
 export const MASTODON_REPOST_SCOPE = 'write:statuses'
 /** Publier un post depuis l'onglet Feeds (04/11) : demandé depuis toujours, aucune reconnexion. */
 export const MASTODON_PUBLISH_SCOPE = 'write:statuses'

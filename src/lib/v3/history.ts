@@ -61,7 +61,7 @@ export type HistoryEntry = { key: string; at: string } & (
       status: string
       accounts: Array<{ network: 'bluesky' | 'mastodon'; handle: string; state: 'done' | 'failed' | 'pending' }>
     }
-  | { type: 'feed_action'; action: 'like' | 'unlike' | 'repost' | 'unrepost'; network: HistoryNetwork | null; url: string | null; author: string | null }
+  | { type: 'feed_action'; action: 'like' | 'unlike' | 'repost' | 'unrepost' | 'bookmark' | 'unbookmark'; network: HistoryNetwork | null; url: string | null; author: string | null }
   | { type: 'published'; images: number; links: Array<{ network: HistoryNetwork; url: string | null }> }
   | { type: 'account'; action: 'link' | 'unlink'; network: HistoryNetwork | null; account: string | null }
   | { type: 'identity'; change: 'name' | 'photo' | 'separate'; network: HistoryNetwork | null; account: string | null; separate: boolean | null }

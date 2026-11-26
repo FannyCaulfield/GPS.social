@@ -13,11 +13,13 @@ import { useSettingsLogout } from '@/components/v3/settings/useSettingsLogout';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { Link, usePathname } from '@/i18n/navigation';
 import { scrollRootOf } from '@/lib/v3/scrollRoot';
-import { V3_SETTINGS_HISTORY_PATH } from '@/lib/v3/routes';
+import { V3_SETTINGS_BOOKMARKS_PATH, V3_SETTINGS_HISTORY_PATH } from '@/lib/v3/routes';
 import {
   SETTINGS_NAV_EVENTS,
   SETTINGS_NAV_HISTORY_EVENT,
+  isSettingsBookmarksPath,
   isSettingsHistoryPath,
+  SETTINGS_NAV_BOOKMARKS_EVENT,
   SETTINGS_SECTIONS,
   SETTINGS_SECTION_PARAM,
   settingsPlace,
@@ -55,6 +57,7 @@ const NAV_ITEM_CLASSES = clsx(
 export function SettingsDesktopNavList({
   active,
   historyActive = false,
+  bookmarksActive = false,
   replace = false,
   onLogout,
   loggingOut = false,
@@ -62,6 +65,8 @@ export function SettingsDesktopNavList({
   active: SettingsSectionKey | null;
   /** « Votre historique » ouvert : son entrée est allumée, pas celle de Mes données. */
   historyActive?: boolean;
+  /** « Mes signets » ouvert (26/11) : son entrée est allumée, pas celle de Mes données. */
+  bookmarksActive?: boolean;
   replace?: boolean;
   onLogout?: () => void;
   loggingOut?: boolean;
@@ -87,10 +92,30 @@ export function SettingsDesktopNavList({
       </Link>
     </li>
   );
+  // Sous « Mon historique », la même forme (26/11).
+  const bookmarksItem = (
+    <li key="bookmarks">
+      <Link
+        href={V3_SETTINGS_BOOKMARKS_PATH}
+        scroll={false}
+        aria-current={bookmarksActive ? 'page' : undefined}
+        onClick={() => {
+          if (!bookmarksActive) trackUmami(SETTINGS_NAV_BOOKMARKS_EVENT);
+        }}
+        className={clsx(
+          NAV_ITEM_CLASSES,
+          bookmarksActive ? 'bg-surface-soft font-medium text-on-bg' : 'text-on-bg-muted hover:bg-interactive/8 hover:text-on-bg',
+        )}
+      >
+        {bookmarksActive ? <span aria-hidden="true" className="absolute top-2.5 left-0 h-6 w-[3px] rounded-pill bg-brand" /> : null}
+        {t('data.bookmarks')}
+      </Link>
+    </li>
+  );
   return (
     <ul className="flex flex-col gap-1">
       {SETTINGS_SECTIONS.flatMap((section) => {
-        const isActive = !historyActive && section === active;
+        const isActive = !historyActive && !bookmarksActive && section === active;
         const item = (
           <li key={section}>
             <Link
@@ -111,7 +136,7 @@ export function SettingsDesktopNavList({
             </Link>
           </li>
         );
-        return section === 'data' ? [item, historyItem] : [item];
+        return section === 'data' ? [item, historyItem, bookmarksItem] : [item];
       })}
       {onLogout ? (
         <li className="mt-3 border-t border-nav pt-3">
@@ -174,7 +199,7 @@ export function SettingsDesktopFrame({ children }: { children: ReactNode }) {
         <ThemeToggle />
       </header>
       <nav ref={navRef} aria-label={t('desktopNav')} className="hidden desktop:sticky desktop:top-6 desktop:block desktop:self-start">
-        <SettingsDesktopNavList active={active} historyActive={isSettingsHistoryPath(pathname)} replace={isMain} onLogout={() => void logout()} loggingOut={loggingOut} />
+        <SettingsDesktopNavList active={active} historyActive={isSettingsHistoryPath(pathname)} bookmarksActive={isSettingsBookmarksPath(pathname)} replace={isMain} onLogout={() => void logout()} loggingOut={loggingOut} />
       </nav>
       <div className="contents desktop:flex desktop:w-full desktop:max-w-[560px] desktop:min-w-0 desktop:flex-col">
         <SettingsActiveSectionContext.Provider value={isMain ? active : null}>{children}</SettingsActiveSectionContext.Provider>

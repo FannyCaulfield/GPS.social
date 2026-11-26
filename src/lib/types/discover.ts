@@ -47,8 +47,10 @@ export type DiscoverCardsResponse = {
 }
 
 /**
- * Une personne morale trouvée par la recherche publique (`GET /api/discover/search?q=`), avec une
- * place dans la version en cours du graphe.
+ * Un compte trouvé par la recherche publique (`GET /api/discover/search?q=`) : une personne morale, ou
+ * (166, 26/11) un membre visible sur le graphe — avec une place dans la version en cours du graphe
+ * (sa position et sa carte de profil publiques répondent : 118, 144). Un membre : clé `i:`, photo et nom
+ * de son identité (`withMemberNames`).
  */
 export type DiscoverSearchAccount = {
   key: string
@@ -85,5 +87,15 @@ export type DiscoverProfileResponse = { profile: DiscoverProfile }
 /** Saisie de la recherche publique : 3 à 64 caractères (comme la recherche des membres). */
 export const DISCOVER_SEARCH_MIN = 3
 export const DISCOVER_SEARCH_MAX = 64
-/** Plafond de résultats d'une recherche publique. */
-export const DISCOVER_SEARCH_LIMIT = 10
+/**
+ * Plafond de résultats d'une recherche publique, par liste (Fanny, 26/11) : 4 communautés et
+ * sous-communautés, 4 personnes morales — le nom affiché le plus court d'abord (`rankDiscoverCatalog`,
+ * `rankDiscoverAccounts`).
+ */
+export const DISCOVER_SEARCH_LIMIT = 4
+/**
+ * Les personnes morales demandées à la base (142, `public_accounts_search` : 20 au plus) avant le tri
+ * par le nom affiché : un membre y prend le nom de son identité (`withMemberNames`), qui peut être plus
+ * court ou plus long que celui de la base.
+ */
+export const DISCOVER_SEARCH_CANDIDATES = 20

@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { ArrowsClockwise, Check, ClockCounterClockwise, DownloadSimple, EnvelopeSimple, IdentificationCard, Pulse, Shield, Translate, Trash } from '@phosphor-icons/react';
+import { ArrowsClockwise, BookmarkSimple, Check, ClockCounterClockwise, DownloadSimple, EnvelopeSimple, IdentificationCard, Pulse, Shield, Translate, Trash } from '@phosphor-icons/react';
 import { signOut, useSession } from 'next-auth/react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -52,6 +52,7 @@ import {
   V3_SETTINGS_IDENTITY_PATH,
   V3_SETTINGS_NEWSLETTERS_PATH,
   V3_SETTINGS_HISTORY_PATH,
+  V3_SETTINGS_BOOKMARKS_PATH,
   V3_SETTINGS_SUPPORT_PATH,
 } from '@/lib/v3/routes';
 
@@ -462,6 +463,14 @@ export function SettingsScreen({
             label={t('data.history')}
             description={t('data.historyDescription')}
             onClick={() => trackUmami('settings_history_open')}
+          />
+          <SettingsRow
+            kind="link"
+            href={V3_SETTINGS_BOOKMARKS_PATH}
+            icon={<BookmarkSimple size={24} />}
+            label={t('data.bookmarks')}
+            description={t('data.bookmarksDescription')}
+            onClick={() => trackUmami('settings_bookmarks_open')}
           />
           <SettingsRow
             kind="button"

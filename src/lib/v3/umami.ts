@@ -47,6 +47,9 @@ import type { SurveyStepId } from '@/lib/v3/betaSurvey';
  * (« Aller sur la Fondation CNRS »), `donate_sheet_cancel` (la sheet fermée sans y aller),
  * `donate_badge_contact_click` (« écrivez-nous » pour le badge ; compte aussi `support_open`),
  * `donate_close_click` / `donate_close_escape` (desktop : la page fermée par sa ✕ ou par Échap).
+ * Les pages sans compte (26/11 ; PUBLIC_LINK_EVENTS, `src/lib/v3/about.ts`) : un nom par lien et par page
+ * d'origine — `landing_<lien>_click`, `discover_<lien>_click`, `<lien>` : `donate`, `privacy`, `legal` ;
+ * la page « Soutenir » sans compte reprend les `donate_*` de la sheet et du badge (la page les distingue).
  * Avis des beta testeurs (13/11, questionnaire du designer le 20/11 ; `src/lib/v3/betaSurvey.ts`) :
  * l'ouverture par la ligne des Réglages, l'entrée de la barre ou le bandeau (`beta_survey_open_*`), le
  * bandeau vu et fermé, une partie envoyée (`beta_survey_<partie>_sent` : `context`, `experience`,
@@ -211,6 +214,13 @@ function umamiEventList() {
     'donate_badge_contact_click',
     'donate_close_click',
     'donate_close_escape',
+    // Les liens vers les pages sans compte (26/11), par page d'origine.
+    'landing_donate_click',
+    'landing_privacy_click',
+    'landing_legal_click',
+    'discover_donate_click',
+    'discover_privacy_click',
+    'discover_legal_click',
     // Avis des beta testeurs (13/11, questionnaire du designer le 20/11 ; BETA_SURVEY_EVENTS, SURVEY_STEPS) :
     // exception assumée à « jamais de texte saisi » — les réponses en données, les textes libres et l'e-mail tels quels.
     'beta_survey_open_settings',
@@ -327,6 +337,27 @@ function umamiEventList() {
     'feed_action_error',
     'feed_action_connect_click',
     'feed_action_reconnect_click',
+    // Signets (26/11) : posé / retiré quand la route a dit oui, un par cible (`network`, YouTube
+    // compris) ; l'échec, son « Réessayer », « Reconnecter … » de la sheet « gardé sur GPS.social ».
+    'feed_bookmark_click',
+    'feed_unbookmark_click',
+    'feed_bookmark_error',
+    'feed_bookmark_retry',
+    'feed_bookmark_reconnect_click',
+    // Réponses d'un post (26/11) : le 💬 qui ouvre la sheet, une réponse envoyée (un par réseau qui a
+    // dit oui), son échec, « Reconnecter … » de la sheet. Jamais le texte.
+    'feed_replies_open',
+    'feed_reply_send',
+    'feed_reply_error',
+    'feed_reply_reconnect_click',
+    // La suite (26/11) : ♡ sur une réponse (quand le réseau a dit oui) et son échec, la ligne
+    // d'avant-goût qui déplie les réponses, les pastilles de tri.
+    'feed_reply_like_click',
+    'feed_reply_unlike_click',
+    'feed_reply_like_error',
+    'feed_replies_teaser_click',
+    'feed_replies_sort_recent_click',
+    'feed_replies_sort_liked_click',
     'feed_profile_open',
     'feed_follow_click',
     'feed_follow_connect_click',
@@ -469,6 +500,15 @@ function umamiEventList() {
     'history_group_open',
     'history_post_open_click',
     'history_load_retry',
+    // Mes signets (26/11) : la ligne de « Mes données », l'entrée du menu desktop, ouvrir un post,
+    // retirer un signet, « Envoyer sur … », « Réessayer » de la page ; erreurs : error_shown.
+    'settings_bookmarks_open',
+    'settings_nav_bookmarks_click',
+    'settings_bookmark_open_click',
+    'settings_bookmark_remove_click',
+    'settings_bookmark_remove_error',
+    'settings_bookmarks_send_click',
+    'settings_bookmarks_load_retry',
     'settings_nav_networks_click',
     'settings_nav_data_click',
     'settings_nav_account_click',

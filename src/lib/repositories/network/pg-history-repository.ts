@@ -185,12 +185,12 @@ entries AS (
   UNION ALL
   -- Le journal (136)
   SELECT h.created_at, 'h:' || h.id,
-         CASE WHEN h.kind IN ('like', 'unlike', 'repost', 'unrepost') THEN 'posts' ELSE 'accounts' END,
+         CASE WHEN h.kind IN ('like', 'unlike', 'repost', 'unrepost', 'bookmark', 'unbookmark') THEN 'posts' ELSE 'accounts' END,
          'journal',
          jsonb_build_object('kind', h.kind, 'platform', h.platform, 'url', h.url, 'author', h.author, 'detail', h.detail)
   FROM network.member_history h
   WHERE h.user_id = $1::uuid
-    AND (CASE WHEN h.kind IN ('like', 'unlike', 'repost', 'unrepost') THEN 'posts' ELSE 'accounts' END) = ANY($5::text[])
+    AND (CASE WHEN h.kind IN ('like', 'unlike', 'repost', 'unrepost', 'bookmark', 'unbookmark') THEN 'posts' ELSE 'accounts' END) = ANY($5::text[])
   UNION ALL
   -- Posts publiés : une rédaction = une entrée, un lien par réseau
   SELECT min(p.created_at), 'p:' || p.compose_id, 'posts', 'published',

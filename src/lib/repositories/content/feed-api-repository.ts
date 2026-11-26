@@ -10,6 +10,7 @@
  *   finit dans un journal d'accès). `X-Feed-Viewer`, lui, est un en-tête de RÉPONSE.
  */
 import logger from '@/lib/log_utils'
+import { outcomeOfError, recordFeedCall } from '@/lib/feedCallStats'
 import type { FeedApiHeaders } from '@/lib/v3/feed'
 
 /** Le Personnel le plus lourd répond en 250 ms (relevé du 06/10) : au-delà de 5 s, c'est une panne. */
@@ -96,9 +97,11 @@ export const feedApiRepository = {
     } catch (error) {
       // Le nom seulement (TimeoutError, TypeError…) : jamais l'erreur entière, ni l'URL ni l'en-tête.
       const name = error instanceof Error ? error.name : 'unknown'
+      recordFeedCall('feed', outcomeOfError(error))
       logger.logWarning('FeedApi', 'fetchFeed', `Feed service unreachable (${name})`, 'system', context)
       throw new FeedApiError('unavailable', `Feed service unreachable (${name})`)
     }
+    recordFeedCall('feed', response.ok || response.status === 404 ? 'ok' : 'http_error')
 
     if (!response.ok) {
       const kind = kindOfStatus(response.status)
@@ -142,6 +145,67 @@ export const feedApiRepository = {
   },
 
   /**
+   * Les réponses gardées d'un post et de son jumeau : `GET /feed/replies?uri=…[&uri=…]` → `{ threads,
+   * replies }` (service, migration 033). `viewer` (la personne de la session, jamais le navigateur)
+   * part dans l'en-tête `X-Feed-Viewer-Id` : le service marque ses propres réponses. Un service qui
+   * ne connaît pas encore cette route (404) n'est pas une panne : rien de gardé.
+   */
+  async fetchReplies(uris: string[], viewer: string): Promise<unknown> {
+    const { baseUrl, secret } = readConfig()
+
+    const url = new URL(`${baseUrl}/feed/replies`)
+    for (const uri of uris) url.searchParams.append('uri', uri)
+
+    let response: Response
+    try {
+      response = await fetch(url.toString(), {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json', [FEED_VIEWER_ID_HEADER]: viewer },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(FEED_API_TIMEOUT_MS),
+      })
+    } catch (error) {
+      const name = error instanceof Error ? error.name : 'unknown'
+      recordFeedCall('replies', outcomeOfError(error))
+      logger.logWarning('FeedApi', 'fetchReplies', `Feed service unreachable (${name})`, 'system')
+      throw new FeedApiError('unavailable', `Feed service unreachable (${name})`)
+    }
+    recordFeedCall('replies', response.ok || response.status === 404 ? 'ok' : 'http_error')
+
+    if (response.status === 404) {
+      logger.logWarning('FeedApi', 'fetchReplies', 'Feed service has no /feed/replies route yet (404)', 'system')
+      return { threads: [], replies: [] }
+    }
+    if (!response.ok) {
+      const kind = kindOfStatus(response.status)
+      const message = `Feed service responded with status ${response.status}`
+      if (kind === 'unavailable') {
+        logger.logWarning('FeedApi', 'fetchReplies', message, 'system')
+      } else {
+        logger.logError(
+          'FeedApi',
+          'fetchReplies',
+          kind === 'unauthorized' ? `${message}: FEED_READ_SECRET refused by the service` : message,
+          'system',
+        )
+      }
+      throw new FeedApiError(kind, message, response.status)
+    }
+
+    let body: unknown
+    try {
+      body = await response.json()
+    } catch {
+      body = null
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      logger.logWarning('FeedApi', 'fetchReplies', 'Feed service body is not a JSON object', 'system')
+      throw new FeedApiError('unavailable', 'Feed service body is not a JSON object', response.status)
+    }
+    return body
+  },
+
+  /**
    * Le dernier post d'une personne : `GET /feed/author?owner=<users.id>` → `{ post }` (F8-b,
    * PROMPT_feeds_F8b_service_dernier_post.md). `owner` vient de la base (identité → personne
    * consentante), jamais du navigateur. Rend le post tel que le service le sert (forme vérifiée
@@ -164,9 +228,11 @@ export const feedApiRepository = {
       })
     } catch (error) {
       const name = error instanceof Error ? error.name : 'unknown'
+      recordFeedCall('author', outcomeOfError(error))
       logger.logWarning('FeedApi', 'fetchAuthorPost', `Feed service unreachable (${name})`, 'system')
       throw new FeedApiError('unavailable', `Feed service unreachable (${name})`)
     }
+    recordFeedCall('author', response.ok || response.status === 404 ? 'ok' : 'http_error')
 
     if (response.status === 404) {
       logger.logWarning('FeedApi', 'fetchAuthorPost', 'Feed service has no /feed/author route yet (404)', 'system')

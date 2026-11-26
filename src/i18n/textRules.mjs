@@ -267,6 +267,23 @@ export function fileTextOf(locale, key, files) {
 }
 
 /**
+ * La dernière modification gagne (26/11), qu'elle vienne de `messages/*.json` ou de
+ * `/admin/textes`. Une retouche garde le texte du fichier au moment où elle est enregistrée
+ * (`file_text`, 157) : si le fichier dit autre chose aujourd'hui, il a changé après elle, il est plus
+ * récent, il gagne. Une retouche enregistrée de nouveau reprend le dessus.
+ * @param {{ locale: string, key: string, fileText: string }} override
+ * @param {{ en: unknown, fr: unknown }} files
+ * @returns {boolean}
+ */
+export function fileIsNewer({ locale, key, fileText }, files) {
+  const current = fileTextOf(locale, key, files)
+  return current !== undefined && current !== fileText
+}
+
+/** Ce que disent le build et l'onglet quand le fichier gagne. */
+export const FILE_IS_NEWER_REASON = 'le fichier a changé après la retouche : son texte, plus récent, gagne'
+
+/**
  * Les variables d'un texte, avec leur sorte, pour l'aperçu de `/admin/textes` (valeurs d'exemple).
  * `null` si le texte ne se lit pas.
  * @param {string} text

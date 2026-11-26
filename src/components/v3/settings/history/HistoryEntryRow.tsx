@@ -3,6 +3,7 @@
 import {
   ArrowSquareOut,
   ArrowsClockwise,
+  BookmarkSimple,
   Eye,
   FileArrowUp,
   Flag,
@@ -217,7 +218,14 @@ function useShape(entry: HistoryEntry): Shape {
       const url = safeUrl(entry.url);
       const where = entry.author ? t('feedAction.author', { author: entry.author, network: net(entry.network) }) : t('feedAction.authorUnknown', { network: net(entry.network) });
       return {
-        icon: entry.action === 'like' || entry.action === 'unlike' ? <Heart size={ICON_SIZE} /> : <ArrowsClockwise size={ICON_SIZE} />,
+        icon:
+          entry.action === 'like' || entry.action === 'unlike' ? (
+            <Heart size={ICON_SIZE} />
+          ) : entry.action === 'bookmark' || entry.action === 'unbookmark' ? (
+            <BookmarkSimple size={ICON_SIZE} />
+          ) : (
+            <ArrowsClockwise size={ICON_SIZE} />
+          ),
         title: t(`feedAction.${entry.action}`),
         lines: [where],
         extra: url ? (

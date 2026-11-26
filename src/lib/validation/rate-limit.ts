@@ -66,6 +66,14 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
     identifier: 'ip',
     message: 'Too many support requests. Please wait before sending another message.'
   },
+  // Mails réellement envoyés par /api/support, par adresse saisie (empreinte) et par jour UTC :
+  // la limite par IP ci-dessus ne tient pas contre un envoi qui change d'IP (src/lib/supportMail.ts).
+  '/api/support/mail-per-email': {
+    windowMs: 24 * 60 * 60 * 1000,
+    maxRequests: 5,
+    identifier: 'custom',
+    message: 'Too many support requests for this email address today.'
+  },
   '/api/newsletter/request': {
     windowMs: 5 * 60 * 1000,
     maxRequests: 10,          // Plus permissif pour les updates de consentements
@@ -139,6 +147,24 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
     message: 'Too many reposts. Please wait before sharing again.'
   },
 
+  // Signets (26/11) : un appel par réseau visé (le post et son jumeau), chacun 1 à 3 appels au
+  // réseau de la personne ; comme ♡ ↻.
+  '/api/contents/bookmark': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 100,
+    identifier: 'userId',
+    message: 'Too many bookmarks. Please wait before bookmarking again.'
+  },
+
+  // Réglages › Signets : la liste (20 par page, chaque post relu au réseau) et « Envoyer » (25 au
+  // plus par appel) partagent ce compteur.
+  '/api/contents/bookmarks': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 60,
+    identifier: 'userId',
+    message: 'Too many bookmark list requests. Please wait before trying again.'
+  },
+
   // Feed, publier un post (bouton +, 04/11) : GET des limites à l'ouverture de la sheet, puis un
   // POST par réseau coché, et les « Réessayer ». Les quotas des réseaux restent les leurs.
   '/api/contents/post': {
@@ -146,6 +172,24 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
     maxRequests: 40,
     identifier: 'userId',
     message: 'Too many posts. Please wait before publishing again.'
+  },
+
+  // Feed, les réponses d'un post (26/11) : une lecture à chaque ouverture de la sheet « Réponses »,
+  // et une relecture après une réponse envoyée.
+  '/api/contents/replies': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 120,
+    identifier: 'userId',
+    message: 'Too many reply reads. Please wait before trying again.'
+  },
+
+  // Feed, répondre (26/11) : un POST par réseau visé (le post et son jumeau), et les « Réessayer » ;
+  // comme Publier. Les quotas des réseaux restent les leurs.
+  '/api/contents/reply': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 40,
+    identifier: 'userId',
+    message: 'Too many replies. Please wait before replying again.'
   },
 
   // Feed, signalement (F15 C2a) : un geste rare ; chaque premier envoi écrit une ligne et prévient
@@ -421,6 +465,13 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
   '/api/admin/feed-load': {
     windowMs: 5 * 60 * 1000,
     maxRequests: 120,
+    identifier: 'userId'
+  },
+  // Les courbes de la machine du feed (26/11) : lues au choix d'une période, puis toutes les minutes
+  // tant que l'onglet est visible ; une requête regroupée dans la base du service.
+  '/api/admin/feed-machine-history': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 60,
     identifier: 'userId'
   },
   // « Recalculer maintenant » : un classement complet publié, l'admin seul.

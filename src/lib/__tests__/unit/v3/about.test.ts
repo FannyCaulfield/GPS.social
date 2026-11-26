@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ABOUT_EVENTS, ABOUT_LINKS, ABOUT_TARGETS, SOURCE_CODE_URL } from '@/lib/v3/about'
-import { PRIVACY_POLICY_PATH, V3_SETTINGS_LEGAL_PATH } from '@/lib/v3/routes'
+import { ABOUT_EVENTS, ABOUT_LINKS, ABOUT_TARGETS, PUBLIC_LINK_EVENTS, PUBLIC_LINK_TARGETS, PUBLIC_LINKS, SOURCE_CODE_URL } from '@/lib/v3/about'
+import { PRIVACY_POLICY_PATH, PUBLIC_DONATE_PATH, PUBLIC_LEGAL_PATH, V3_SETTINGS_LEGAL_PATH } from '@/lib/v3/routes'
+import { isUmamiEventName } from '@/lib/v3/umami'
 import { SETTINGS_NAV_EVENTS, SETTINGS_SECTIONS, settingsPlace } from '@/lib/v3/settingsDesktop'
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
@@ -11,8 +12,11 @@ const RAIL_ABOUT = 'src/components/v3/about/DesktopRailAbout.tsx'
 const CARD = 'src/components/v3/about/AboutRailCard.tsx'
 const ROWS = 'src/components/v3/settings/SettingsAboutRows.tsx'
 const SCREEN = 'src/app/[locale]/(app)/app/settings/SettingsScreen.tsx'
-// Le contenu de la page Mentions légales (la page l'affiche, l'aperçu de /admin/textes aussi).
-const LEGAL = 'src/app/[locale]/(app)/app/settings/legal/LegalScreen.tsx'
+// Réglages › Mentions légales (l'en-tête des sous-pages) et son contenu, partagé avec la page publique
+// (26/11) et l'aperçu de /admin/textes.
+const LEGAL_SCREEN = 'src/app/[locale]/(app)/app/settings/legal/LegalScreen.tsx'
+const LEGAL = 'src/components/v3/about/LegalSections.tsx'
+const PUBLIC_LINKS_FILE = 'src/components/v3/about/PublicLinks.tsx'
 
 describe('« À propos » (10/11) : un contenu, deux emballages', () => {
   it('quatre liens, dans cet ordre ; confidentialité et code source dans un nouvel onglet', () => {
@@ -51,7 +55,8 @@ describe('« À propos » (10/11) : un contenu, deux emballages', () => {
     expect(screen).toContain("<SettingsSection title={t('about.title')} {...sectionAnchor('about')}>\n          <SettingsAboutRows />")
     expect(screen.indexOf("sectionAnchor('about')")).toBeGreaterThan(screen.indexOf("<SettingsSection title={t('dev.title')}"))
     expect(settingsPlace(V3_SETTINGS_LEGAL_PATH)).toEqual({ kind: 'sub', section: 'about' })
-    expect(read(LEGAL)).toContain('<SettingsSubHeader')
+    expect(read(LEGAL_SCREEN)).toContain('<SettingsSubHeader')
+    expect(read(LEGAL_SCREEN)).toContain('<LegalSections />')
   })
 })
 
@@ -99,17 +104,17 @@ describe('« À propos » : textes et règles du v3', () => {
       for (const key of ['rail', 'title', 'hosting', 'hostShort', 'footer', 'newTab']) expect(messages.v3About[key], `${lang} ${key}`).toBeTruthy()
       for (const link of ABOUT_LINKS) expect(messages.v3About.links[link], `${lang} ${link}`).toBeTruthy()
       expect(messages.v3Settings.about.title, lang).toBeTruthy()
-      for (const key of ['title', 'publisher', 'director', 'host', 'team', 'contact', 'data', 'source', 'credits']) expect(messages.v3Settings.legalPage[key], `${lang} ${key}`).toBeTruthy()
+      for (const key of ['title', 'intro', 'hostTitle', 'host', 'teamTitle', 'team', 'devTitle', 'lead', 'contact', 'data', 'source', 'credits']) expect(messages.v3Settings.legalPage[key], `${lang} ${key}`).toBeTruthy()
       // L'attribution exigée par la licence GeoLite2.
       expect(messages.v3Settings.legalPage.credits).toMatch(/GeoLite2/)
       expect(messages.v3Settings.legalPage.credits).toMatch(/MaxMind/)
       // Le nom de la développeuse, lien vers sa page GitHub.
-      expect(messages.v3Settings.legalPage.team).toMatch(/<link>[^<]+<\/link>/)
+      expect(messages.v3Settings.legalPage.lead).toMatch(/<link>[^<]+<\/link>/)
     }
   })
 
-  it('Équipe : le nom de la développeuse mène à sa page GitHub ; la ligne Design attend le nom du designer', () => {
-    expect(read(LEGAL)).toContain("t.rich('team', { link: external(DEVELOPER_URL, NAME_LINK_CLASSES) })")
+  it('Développement : le nom de la développeuse mène à sa page GitHub ; la ligne Design attend le nom du designer', () => {
+    expect(read(LEGAL)).toContain("t.rich('lead', { link: external(DEVELOPER_URL, NAME_LINK_CLASSES) })")
     expect(read(LEGAL)).toContain('...(DESIGNER\n')
     expect(read(LEGAL)).toContain("{ name: 'David Cadusseau', url: 'http://www.kaduma.net/' }")
     // Bleu (le lien de l'app) ; seul le nom de la développeuse est en rose (10/11).
@@ -121,13 +126,85 @@ describe('« À propos » : textes et règles du v3', () => {
       expect(page.designWithLink, lang).toMatch(/<link>\{name\}<\/link>/)
     }
     expect(read(LEGAL)).toContain("const DEVELOPER_URL = 'https://github.com/FannyCaulfield';")
+    // Le consultant en sécurité (26/11) : en bleu, comme le designer.
+    expect(read(LEGAL)).toContain("const SECURITY_CONSULTANT = { name: 'Gregory Fabre', url: 'https://granite.host/' };")
+    expect(read(LEGAL)).toContain("t.rich('security', { name: SECURITY_CONSULTANT.name, link: external(SECURITY_CONSULTANT.url) })")
+    for (const lang of ['fr', 'en']) expect(JSON.parse(read(`messages/${lang}.json`)).v3Settings.legalPage.security, lang).toMatch(/<link>\{name\}<\/link>/)
   })
 
   it('aucun chemin en dur, aucune autre largeur que le seuil desktop', () => {
-    for (const file of [RAIL_ABOUT, CARD, ROWS, LEGAL, 'src/components/v3/about/AboutHosting.tsx']) {
+    for (const file of [RAIL_ABOUT, CARD, ROWS, LEGAL, LEGAL_SCREEN, PUBLIC_LINKS_FILE, 'src/components/v3/about/AboutHosting.tsx', 'src/components/v3/about/PublicPage.tsx']) {
       const source = read(file)
       expect(source, file).not.toMatch(/['"`]\/(app|onboarding|privacy_policy)\b/)
       expect(source, file).not.toMatch(/\b(sm|md|lg|xl|2xl):[a-z-[]/)
+    }
+  })
+})
+
+describe('Les pages sans compte (26/11) : Soutenir, Mentions légales, Confidentialité', () => {
+  it('deux adresses publiques, hors des layouts connectés, au dessin de la politique de confidentialité', () => {
+    expect(PUBLIC_DONATE_PATH).toBe('/soutenir')
+    expect(PUBLIC_LEGAL_PATH).toBe('/mentions-legales')
+    for (const page of ['src/app/[locale]/soutenir/page.tsx', 'src/app/[locale]/mentions-legales/page.tsx', 'src/app/[locale]/privacy_policy/page.tsx']) {
+      const source = read(page)
+      expect(source, page).toContain('<PublicPageRoot>')
+      expect(source, page).toContain('backToAppPath(Boolean(session?.user))')
+      expect(source, page).not.toContain('requireAuth')
+    }
+    expect(read('src/app/[locale]/privacy_policy/PrivacyPolicyContent.tsx')).toContain('<PublicPageFrame')
+  })
+
+  it('un seul contenu : la page publique et les Réglages rendent LegalSections ; « Soutenir » rend DonateScreen sans ses en-têtes', () => {
+    expect(read('src/app/[locale]/mentions-legales/page.tsx')).toContain('<LegalSections size="field" />')
+    expect(read(LEGAL_SCREEN)).toContain('<LegalSections />')
+    expect(read('src/app/[locale]/soutenir/page.tsx')).toContain('<DonateScreen variant="public" />')
+    const donate = read('src/components/v3/donate/DonateScreen.tsx')
+    expect(donate).toContain("const inApp = variant === 'app';")
+    expect(donate).toContain('if (!isDesktop || !inApp) return;')
+  })
+
+  it('le texte de Fanny (26/11) : Orsay remplace la rue Nationale ; les rubriques du 10/11 restent après lui', () => {
+    for (const lang of ['fr', 'en']) {
+      const page = JSON.parse(read(`messages/${lang}.json`)).v3Settings.legalPage
+      expect(page.host, lang).toContain('91400 Orsay')
+      expect(JSON.stringify(page), lang).not.toMatch(/rue Nationale/i)
+      expect(page.team, lang).toContain('David Chavalarias')
+      expect(page.designWithLink, lang).toMatch(/UI\/UX/)
+    }
+    const fr = JSON.parse(read('messages/fr.json')).v3Settings.legalPage
+    expect(fr.intro).toBe('GPS.social est un projet de l’Institut des Systèmes Complexes de Paris Île-de-France, laboratoire CNRS.')
+    expect(fr.hostTitle).toBe('Hébergement (serveur)')
+    expect(fr.teamTitle).toBe('Équipe')
+    expect(fr.devTitle).toBe('Développement')
+    const source = read(LEGAL)
+    const order = ["t('intro')", "t('hostTitle')", "t('teamTitle')", "t('devTitle')", "t('contactTitle')", "t('dataTitle')", "t('sourceTitle')", "t('creditsTitle')"]
+    // L'éditeur et le directeur de la publication sont retirés (Fanny, 26/11).
+    expect(source).not.toMatch(/publisher|director/)
+    for (const lang of ['fr', 'en']) {
+      const page = JSON.parse(read(`messages/${lang}.json`)).v3Settings.legalPage
+      for (const key of ['publisherTitle', 'publisher', 'publisherAddress', 'directorTitle', 'director']) expect(page[key], `${lang} ${key}`).toBeUndefined()
+    }
+    const at = order.map((key) => source.indexOf(key))
+    expect(at.every((index) => index > 0), JSON.stringify(at)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+  })
+
+  it('trois liens côte à côte, dans cet ordre ; un nom Umami par lien et par page d’origine', () => {
+    expect(PUBLIC_LINKS).toEqual(['donate', 'privacy', 'legal'])
+    expect(PUBLIC_LINK_TARGETS).toEqual({ donate: PUBLIC_DONATE_PATH, privacy: PRIVACY_POLICY_PATH, legal: PUBLIC_LEGAL_PATH })
+    for (const from of ['landing', 'discover'] as const) {
+      for (const link of PUBLIC_LINKS) {
+        expect(PUBLIC_LINK_EVENTS[from][link]).toBe(`${from}_${link}_click`)
+        expect(isUmamiEventName(PUBLIC_LINK_EVENTS[from][link])).toBe(true)
+      }
+    }
+    expect(read('src/app/[locale]/(onboarding-v3)/(entry)/landing/LandingScreen.tsx')).toContain('<PublicLinks from="landing"')
+    expect(read('src/app/[locale]/(onboarding-v3)/(entry)/landing/LandingScreen.tsx')).not.toContain('PRIVACY_POLICY_PATH')
+    // /discover : dans un nouvel onglet (la carte reste où elle est), mobile et desktop.
+    expect(read('src/components/v3/discover/DiscoverScreen.tsx').match(/<PublicLinks from="discover" newTab/g)).toHaveLength(2)
+    for (const lang of ['fr', 'en']) {
+      const links = JSON.parse(read(`messages/${lang}.json`)).landing.links
+      for (const key of ['label', ...PUBLIC_LINKS]) expect(links[key], `${lang} ${key}`).toBeTruthy()
     }
   })
 })

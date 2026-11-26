@@ -31,15 +31,22 @@ const FUNDED = ['for1', 'for2', 'for3'] as const;
  * Recherche — la carte seule, comme l'entrée Accueil ; Échap aussi (pas tant qu'une sheet est ouverte).
  * Umami (13/11) : `donate_close_click` (la ✕), `donate_close_escape` (Échap).
  *
+ * `variant="public"` (26/11) : la page sans compte (`PUBLIC_DONATE_PATH`), dans le cadre des pages
+ * publiques qui porte le titre et le retour — ici le texte seul, ni en-tête des Réglages, ni ✕, ni Échap.
+ * Mêmes événements (`donate_*` : la page d'où ils partent les distingue).
+ *
  * `sendSupport` / `openPlatform` : remplaçables pour la vitrine /dev/components (aucun envoi).
  */
 export function DonateScreen({
+  variant = 'app',
   sendSupport,
   openPlatform,
 }: {
+  variant?: 'app' | 'public';
   sendSupport?: SupportSheetProps['send'];
   openPlatform?: () => void;
 } = {}) {
+  const inApp = variant === 'app';
   const t = useTranslations('v3Donate');
   const { data: session } = useSession();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -53,7 +60,7 @@ export function DonateScreen({
     router.push(V3_APP_COMMUNITY_PATH);
   }, [router, setCollapsed]);
   useEffect(() => {
-    if (!isDesktop) return;
+    if (!isDesktop || !inApp) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (document.querySelector('[role="dialog"][data-state="open"]')) return;
@@ -61,7 +68,7 @@ export function DonateScreen({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isDesktop, close]);
+  }, [isDesktop, inApp, close]);
 
   const openSheet = () => {
     trackUmami(DONATE_EVENTS.sheetOpen);
@@ -86,32 +93,39 @@ export function DonateScreen({
       {body}
     </section>
   );
-  const paragraph = (text: ReactNode) => <p className="font-body text-caption leading-copy text-on-bg-muted">{text}</p>;
+  // Le corps : `caption` dans l'app (les sous-pages des Réglages) ; `field` sur la page publique, comme la
+  // politique de confidentialité et les Mentions légales (26/11).
+  const bodySize = inApp ? 'text-caption' : 'text-field';
+  const paragraph = (text: ReactNode) => <p className={`font-body ${bodySize} leading-copy text-on-bg-muted`}>{text}</p>;
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="desktop:hidden">
-        <SettingsSubHeader title={t('title')} />
-      </div>
-      <div className="hidden items-center gap-3 py-4 pr-3 pl-6 desktop:flex">
-        <h1 className="min-w-0 flex-1 font-display text-heading leading-[normal] text-on-bg">{t('title')}</h1>
-        <button
-          type="button"
-          onClick={() => close('click')}
-          aria-label={t('close')}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-pill text-on-bg transition-colors duration-150 hover:bg-interactive/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none"
-        >
-          <X aria-hidden="true" focusable="false" size={24} />
-        </button>
-      </div>
-      <div className="flex flex-col gap-6 px-6 pb-8">
+      {inApp ? (
+        <>
+          <div className="desktop:hidden">
+            <SettingsSubHeader title={t('title')} />
+          </div>
+          <div className="hidden items-center gap-3 py-4 pr-3 pl-6 desktop:flex">
+            <h1 className="min-w-0 flex-1 font-display text-heading leading-[normal] text-on-bg">{t('title')}</h1>
+            <button
+              type="button"
+              onClick={() => close('click')}
+              aria-label={t('close')}
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-pill text-on-bg transition-colors duration-150 hover:bg-interactive/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none"
+            >
+              <X aria-hidden="true" focusable="false" size={24} />
+            </button>
+          </div>
+        </>
+      ) : null}
+      <div className={inApp ? 'flex flex-col gap-6 px-6 pb-8' : 'flex flex-col gap-6'}>
         <p className="font-body text-body leading-copy text-on-bg">{t('intro')}</p>
         {section('why', t('whyTitle'), paragraph(t('why')))}
         {section('who', t('whoTitle'), paragraph(t('who')))}
         {section(
           'for',
           t('forTitle'),
-          <ul className="flex list-disc flex-col gap-1 pl-5 font-body text-caption leading-copy text-on-bg-muted">
+          <ul className={`flex list-disc flex-col gap-1 pl-5 font-body ${bodySize} leading-copy text-on-bg-muted`}>
             {FUNDED.map((key) => (
               <li key={key}>{t(key)}</li>
             ))}

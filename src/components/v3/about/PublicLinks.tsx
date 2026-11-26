@@ -1,0 +1,45 @@
+'use client';
+
+import clsx from 'clsx';
+import { useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
+import { PUBLIC_LINK_EVENTS, PUBLIC_LINK_TARGETS, PUBLIC_LINKS } from '@/lib/v3/about';
+import { trackUmami } from '@/lib/v3/umami';
+
+/**
+ * Les trois liens vers les pages sans compte (Fanny, 26/11 ; `docs/etat/ETAT_a_propos.md`) : « Soutenir »,
+ * « Confidentialité », « Mentions légales », côte à côte, séparés par un point médian. Hors maquette : le
+ * lien discret de la Landing du 20/11 (texte `caption`, souligné), qu'ils remplacent.
+ *
+ * `from` : la page d'origine, pour Umami (`landing_<lien>_click`, `discover_<lien>_click`). `newTab` :
+ * sur `/discover`, la carte reste où elle est (comme les liens de la carte « À propos »). La couleur du
+ * texte vient du parent (`className`).
+ */
+export function PublicLinks({ from, newTab = false, className }: { from: 'landing' | 'discover'; newTab?: boolean; className?: string }) {
+  const t = useTranslations('landing.links');
+  const newTabLabel = useTranslations('v3About')('newTab');
+  return (
+    <nav aria-label={t('label')} className={clsx('font-body text-caption leading-copy', className)}>
+      <ul className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+        {PUBLIC_LINKS.map((link, index) => (
+          <li key={link} className="flex items-center gap-x-2">
+            {index > 0 ? (
+              <span aria-hidden="true" className="select-none">
+                ·
+              </span>
+            ) : null}
+            <Link
+              href={PUBLIC_LINK_TARGETS[link]}
+              {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+              onClick={() => trackUmami(PUBLIC_LINK_EVENTS[from][link])}
+              className="rounded-tile underline underline-offset-2 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive"
+            >
+              {t(link)}
+              {newTab ? <span className="sr-only"> {newTabLabel}</span> : null}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}

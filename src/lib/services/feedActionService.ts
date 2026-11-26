@@ -53,23 +53,23 @@ interface ActionInput {
   undo: boolean
 }
 
-const providerMissing = (network: FeedPlatform) =>
+export const providerMissing = (network: FeedPlatform) =>
   new ApiError(400, 'ERR_AUTH_PROVIDER_MISSING', `No ${network} account linked`, { network })
 
-const reauthRequired = (network: FeedPlatform) =>
+export const reauthRequired = (network: FeedPlatform) =>
   new ApiError(401, 'ERR_AUTH_REAUTH_REQUIRED', `${network} session expired - please reconnect your account`, {
     network,
     requiresReauth: true,
     providers: [network],
   })
 
-const postNotFound = (network: FeedPlatform) =>
+export const postNotFound = (network: FeedPlatform) =>
   new ApiError(404, 'ERR_FEED_POST_NOT_FOUND', 'Post not found or action not allowed', { network })
 
-const networkUnavailable = (network: FeedPlatform) =>
+export const networkUnavailable = (network: FeedPlatform) =>
   new ApiError(502, 'ERR_FEED_NETWORK_UNAVAILABLE', `${network} did not respond`, { network })
 
-const rateLimited = (network: FeedPlatform, retryAfter: number) =>
+export const rateLimited = (network: FeedPlatform, retryAfter: number) =>
   new ApiError(429, 'ERR_FEED_NETWORK_RATE_LIMITED', `${network} rate limit reached`, { network, retryAfter })
 
 // ---------------------------------------------------------------------------------------------
@@ -120,7 +120,7 @@ async function writeHistory(input: ActionInput, platform: FeedPlatform, post: { 
 // Bluesky
 // ---------------------------------------------------------------------------------------------
 
-function blueskyError(error: unknown): ApiError {
+export function blueskyError(error: unknown): ApiError {
   if (error instanceof ApiError) return error
   const status = Number((error as { status?: unknown } | null)?.status)
   if (status === 429) {
@@ -204,7 +204,7 @@ async function blueskyAction(input: ActionInput): Promise<boolean> {
 // Mastodon
 // ---------------------------------------------------------------------------------------------
 
-async function mastodonFetch(url: string, init: RequestInit): Promise<Response> {
+export async function mastodonFetch(url: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS) })
   } catch {
@@ -213,13 +213,13 @@ async function mastodonFetch(url: string, init: RequestInit): Promise<Response> 
 }
 
 /** Ce qui vaut pour tout appel à l'instance de la personne. 429 = attendre, JAMAIS se reconnecter. */
-function throwForMastodonStatus(response: Response): void {
+export function throwForMastodonStatus(response: Response): void {
   if (response.status === 401) throw reauthRequired('mastodon')
   if (response.status === 429) throw rateLimited('mastodon', retryAfterSeconds(response.headers))
   if (response.status >= 500) throw networkUnavailable('mastodon')
 }
 
-async function scopeMissing(host: string, scope: string): Promise<ApiError> {
+export async function scopeMissing(host: string, scope: string): Promise<ApiError> {
   // Un compte venu par la carte Fediverse (Misskey, Pixelfed…) n'a que `read`, et s'y reconnecter
   // redonnerait `read` : rien pour eux en v1 (décidé le 06/10/2026). Une instance Mastodon passée
   // par cette carte se reconnecte, elle, par la carte Mastodon.
@@ -233,7 +233,7 @@ async function scopeMissing(host: string, scope: string): Promise<ApiError> {
  * jeton, pour dire lequel des cas c'est (même partage que le job de follow, 30/09) — supprimé,
  * vivant mais injoignable d'ici, instance qui ne sert plus, ou panne passagère.
  */
-async function diagnoseMissingStatus(uri: string, personHost: string): Promise<ApiError> {
+export async function diagnoseMissingStatus(uri: string, personHost: string): Promise<ApiError> {
   const authorHost = new URL(uri).hostname.toLowerCase()
   if (authorHost === personHost) return postNotFound('mastodon')
 
@@ -269,13 +269,40 @@ async function diagnoseMissingStatus(uri: string, personHost: string): Promise<A
 }
 
 /** Ce qu'on lit d'un statut rendu par la recherche de l'instance de la personne. */
-interface MastodonSearchStatus {
+export interface MastodonSearchStatus {
   id?: unknown
   url?: string | null
   uri?: string | null
   favourited?: boolean | null
   reblogged?: boolean | null
+  bookmarked?: boolean | null
   account?: { acct?: string | null } | null
+}
+
+/**
+ * Le statut `uri` tel que l'instance DE LA PERSONNE le connaît (l'identifiant d'un statut est local
+ * à chaque instance) : recherche `resolve=true`, et seulement si le statut rendu est bien celui
+ * demandé. Introuvable : le cas est tranché par l'instance de l'auteur (`diagnoseMissingStatus`).
+ * Partagé par ♡ ↻ et par la réponse à un post (`feedComposeService`).
+ */
+export async function findMastodonStatus(
+  origin: string,
+  headers: Record<string, string>,
+  host: string,
+  uri: string,
+): Promise<MastodonSearchStatus & { id: string | number }> {
+  const search = new URLSearchParams({ q: uri, resolve: 'true', type: 'statuses', limit: '5' })
+  const found = await mastodonFetch(`${origin}/api/v2/search?${search.toString()}`, { headers })
+  throwForMastodonStatus(found)
+  if (found.status === 403) throw await scopeMissing(host, 'read:search')
+  if (!found.ok) throw networkUnavailable('mastodon')
+
+  const body = await readResponseJson(found).catch(() => null) as { statuses?: MastodonSearchStatus[] } | null
+  const status = (body?.statuses ?? []).find((candidate) => sameMastodonStatus(candidate, uri))
+  if (!status || (typeof status.id !== 'string' && typeof status.id !== 'number')) {
+    throw await diagnoseMissingStatus(uri, host)
+  }
+  return status as MastodonSearchStatus & { id: string | number }
 }
 
 async function mastodonAction(input: ActionInput): Promise<boolean> {
@@ -303,18 +330,7 @@ async function mastodonAction(input: ActionInput): Promise<boolean> {
   const origin = `https://${host}`
   const headers = { Authorization: `Bearer ${account.access_token}`, Accept: 'application/json' }
 
-  // L'identifiant d'un statut est local à chaque instance : on le demande à CELLE DE LA PERSONNE.
-  const search = new URLSearchParams({ q: uri, resolve: 'true', type: 'statuses', limit: '5' })
-  const found = await mastodonFetch(`${origin}/api/v2/search?${search.toString()}`, { headers })
-  throwForMastodonStatus(found)
-  if (found.status === 403) throw await scopeMissing(host, 'read:search')
-  if (!found.ok) throw networkUnavailable('mastodon')
-
-  const body = await readResponseJson(found).catch(() => null) as { statuses?: MastodonSearchStatus[] } | null
-  const status = (body?.statuses ?? []).find((candidate) => sameMastodonStatus(candidate, uri))
-  if (!status || (typeof status.id !== 'string' && typeof status.id !== 'number')) {
-    throw await diagnoseMissingStatus(uri, host)
-  }
+  const status = await findMastodonStatus(origin, headers, host, uri)
 
   const verb = action === 'like' ? (undo ? 'unfavourite' : 'favourite') : (undo ? 'unreblog' : 'reblog')
   const done = await mastodonFetch(`${origin}/api/v1/statuses/${encodeURIComponent(String(status.id))}/${verb}`, {

@@ -9,6 +9,8 @@
  *
  *   - une retouche dont la clé n'existe plus, ou qui ne passe plus les règles (`textRules.mjs`), est
  *     laissée de côté et dite ;
+ *   - la dernière modification gagne (26/11) : une retouche dont le texte du fichier a changé
+ *     depuis qu'elle a été enregistrée est laissée de côté, le fichier est plus récent (`fileIsNewer`) ;
  *   - base injoignable, migration absente, variables absentes (Mac, tests) ou `TEXT_OVERRIDES_SKIP=1` :
  *     la dernière surcharge est gardée si elle existe, sinon une surcharge vide ; c'est dit ;
  *   - ne fait JAMAIS échouer le build (sortie 0 dans tous les cas).
@@ -20,7 +22,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { checkOverride, TEXT_LOCALES } from './textRules.mjs'
+import { checkOverride, FILE_IS_NEWER_REASON, fileIsNewer, TEXT_LOCALES } from './textRules.mjs'
 
 const require = createRequire(import.meta.url)
 const say = (/** @type {string} */ line) => console.log(`[textes] ${line}`)
@@ -29,7 +31,7 @@ const say = (/** @type {string} */ line) => console.log(`[textes] ${line}`)
 const DB_BUDGET_MS = 15000
 
 /**
- * @typedef {{ locale: string, key: string, text: string }} ReadyRow
+ * @typedef {{ locale: string, key: string, text: string, file_text: string }} ReadyRow
  * @typedef {{ builtAt: string, source: 'base' | 'kept' | 'empty', note: string, texts: Record<string, string> }} OverrideFile
  */
 
@@ -44,7 +46,9 @@ export function selectReady(rows, files) {
   /** @type {{ locale: string, key: string, reason: string }[]} */
   const skipped = []
   for (const row of rows) {
-    const reason = checkOverride(row, files)
+    const reason = fileIsNewer({ locale: row.locale, key: row.key, fileText: row.file_text }, files)
+      ? FILE_IS_NEWER_REASON
+      : checkOverride(row, files)
     if (reason) skipped.push({ locale: row.locale, key: row.key, reason })
     else texts[row.locale][row.key] = row.text
   }
@@ -77,7 +81,7 @@ async function readReadyRows(config) {
   await client.connect()
   try {
     const result = await client.query(
-      `SELECT o.locale, o.key, o.text FROM app_texts.overrides o ORDER BY o.locale, o.key`,
+      `SELECT o.locale, o.key, o.text, o.file_text FROM app_texts.overrides o ORDER BY o.locale, o.key`,
     )
     return result.rows
   } finally {

@@ -22,10 +22,13 @@ import {
 } from '../v3/feed'
 import { feedReportUris, withoutReportedPosts } from '../v3/feedReport'
 import { feedActionService } from './feedActionService'
+import { pgFeedBookmarksRepository } from '../repositories/network/pg-feed-bookmarks-repository'
+import { feedBookmarkUris, withBookmarkStates } from '../v3/feedBookmarks'
 import { withAuthorProofs } from './feedAuthorProof'
 import { feedReportService } from './feedReportService'
 import { postIdentitiesOf } from './memberIdentityService'
 import { withPostIdentities } from '../v3/feedIdentity'
+import { replyUris, toFeedReplies, withLikedReplies, type FeedRepliesResponse } from '../v3/feedReplies'
 
 /** 10 min : la communauté d'une personne ne change que si elle lie ou délie un compte. */
 const VIEWER_COMMUNITY_TTL_SECONDS = 600
@@ -42,6 +45,22 @@ async function actionStates(userId: string, posts: FeedPost[]): Promise<Record<s
     const message = error instanceof Error ? error.message : String(error)
     logger.logWarning('Service', 'feedService.getFeed', `Feed action states unavailable: ${message}`, userId)
     return {}
+  }
+}
+
+/**
+ * Les signets de la personne parmi ces posts (167). Jamais bloquant : sans la réponse (167 pas
+ * appliquée, base lente), les posts sont servis avec un bouton signet vide.
+ */
+async function bookmarkedUris(userId: string, posts: FeedPost[]): Promise<Set<string>> {
+  const uris = feedBookmarkUris(posts)
+  if (uris.length === 0) return new Set()
+  try {
+    return new Set(await pgFeedBookmarksRepository.listForUris(userId, uris))
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    logger.logWarning('Service', 'feedService.getFeed', `Feed bookmark states unavailable: ${message}`, userId)
+    return new Set()
   }
 }
 
@@ -214,8 +233,9 @@ export const feedService = {
 
     // Un post signalé par la personne (ou dont le jumeau l'est) lui est caché, à elle seule.
     // L'auteur membre : son nom et sa photo partout les mêmes (identité, 29/10 ; 102).
-    const [states, reported, authors, publicAuthors, identities] = await Promise.all([
+    const [states, bookmarks, reported, authors, publicAuthors, identities] = await Promise.all([
       actionStates(userId, posts),
+      bookmarkedUris(userId, posts),
       reportedUris(userId, posts),
       videoAuthorKeys(userId, posts),
       publicAccountAuthorKeys(userId, [...new Set(publicAccountByUri.values())]),
@@ -223,7 +243,7 @@ export const feedService = {
     ])
     const shown = withoutReportedPosts(posts, reported)
     // La preuve de chaque auteur servi : sa carte ne s'ouvre qu'avec elle.
-    const keyed = withPublicAccountAuthorKeys(withVideoAuthorKeys(withActionStates(shown, states), authors), publicAccountByUri, publicAuthors)
+    const keyed = withPublicAccountAuthorKeys(withVideoAuthorKeys(withBookmarkStates(withActionStates(shown, states), bookmarks), authors), publicAccountByUri, publicAuthors)
     const served = withAuthorProofs(userId, withPostIdentities(keyed, identities))
 
     const response: FeedResponse = {
@@ -235,5 +255,34 @@ export const feedService = {
     // personnes morales des vidéos ; le mobile ne le demande pas (aucune lecture de plus).
     if (options.positions) response.positions = await authorPositions(userId, served)
     return response
+  },
+
+  /**
+   * Les réponses d'un post et de son jumeau (26/11) : ce que le service feed garde
+   * (`GET /feed/replies`), le texte Mastodon nettoyé, sans les réponses que la personne a
+   * signalées (ni leurs réponses). Les signalements illisibles ne bloquent pas : tout est servi.
+   */
+  async getReplies(userId: string, uris: string[]): Promise<FeedRepliesResponse> {
+    const body = await feedApiRepository.fetchReplies(uris, userId)
+    const first = toFeedReplies(body)
+    if (first.replies.length === 0) return first
+    let reported = new Set<string>()
+    try {
+      reported = await feedReportService.reportedAmong(userId, first.replies.map((r) => r.uri))
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      logger.logWarning('Service', 'feedService.getReplies', `Reported replies unavailable: ${message}`, userId)
+    }
+    const replies = reported.size ? toFeedReplies(body, reported) : first
+    // Les ♡ posés depuis l'app sur ces réponses (comme sur un post). Jamais bloquant.
+    try {
+      const states = (await feedActionService.statesFor(userId, replyUris(replies))) ?? {}
+      const liked = new Set(Object.entries(states).filter(([, state]) => state.liked).map(([uri]) => uri))
+      return withLikedReplies(replies, liked)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      logger.logWarning('Service', 'feedService.getReplies', `Reply like states unavailable: ${message}`, userId)
+      return replies
+    }
   },
 }

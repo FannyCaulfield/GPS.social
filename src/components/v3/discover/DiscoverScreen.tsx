@@ -12,11 +12,13 @@ import { useAllSubCommunities } from '@/components/v3/community/CommunitySheet';
 import { CommunityMap, type DiscoverMapControls } from '@/components/v3/map/CommunityMap';
 import { ThemeToggle } from '@/components/v3/settings/ThemeToggle';
 import { PrimaryButton } from '@/components/v3/ui/PrimaryButton';
+import { PublicLinks } from '@/components/v3/about/PublicLinks';
 import { useDesktopMapRightInset, useIsDesktop } from '@/hooks/useIsDesktop';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { CommunityInfluencer } from '@/lib/types/community';
 import type { GraphMapName, GraphVersion } from '@/lib/types/graphMap';
 import type { CommunityCatalog } from '@/lib/v3/communities';
+import type { DiscoverCatalogMatch } from '@/lib/v3/discover';
 import { V3_LANDING_PATH, V3_NETWORK_PATH } from '@/lib/v3/routes';
 import type { V3Theme } from '@/lib/v3/theme';
 import { trackUmami } from '@/lib/v3/umami';
@@ -54,10 +56,25 @@ const trackTheme = (theme: V3Theme) => trackUmami(theme === 'dark' ? 'discover_t
  * chiffres, la recherche, « Calculer ma position → » ; une fiche ou une carte de profil y prend la place de
  * la recherche (fermer la carte de profil rend la fiche d'où elle vient). Pas de barre latérale de l'app.
  *
+ * Les pages sans compte (26/11 : Soutenir, Confidentialité, Mentions légales ; `PublicLinks`, dans un
+ * nouvel onglet : la carte reste où elle est) : sur mobile, sous « Calculer ma position → », sur une
+ * pastille de verre ; sur desktop, sous le même bouton, en bas du panneau.
+ *
  * Umami : `discover_*` (règle `v3-umami`, 16/11) ; la carte nomme les siens (`CommunityMap` en mode
  * `public`).
  */
-export function DiscoverScreen({ version, catalog, stats }: { version: GraphVersion | null; catalog: CommunityCatalog | null; stats: Stats }) {
+export function DiscoverScreen({
+  version,
+  catalog,
+  stats,
+  communitySizes = {},
+}: {
+  version: GraphVersion | null;
+  catalog: CommunityCatalog | null;
+  stats: Stats;
+  /** La taille de chaque communauté (le graphe) : le départage de la recherche à longueur de nom égale. */
+  communitySizes?: Record<number, number>;
+}) {
   const t = useTranslations('v3Discover');
   const router = useRouter();
   const isDesktop = useIsDesktop();
@@ -65,6 +82,10 @@ export function DiscoverScreen({ version, catalog, stats }: { version: GraphVers
   const communities = useCommunities();
   const subsByCommunity = useAllSubCommunities(true);
   const subSizes = useMemo(() => new Map([...subsByCommunity.values()].flat().map((s) => [s.key, s.size])), [subsByCommunity]);
+  const searchSizeOf = useCallback(
+    (match: DiscoverCatalogMatch) => (match.kind === 'sub' ? (subSizes.get(match.sub) ?? null) : (communitySizes[match.community] ?? null)),
+    [subSizes, communitySizes],
+  );
 
   const [fiche, setFiche] = useState<OpenFiche | null>(null);
   const [profile, setProfile] = useState<DiscoverProfileTarget | null>(null);
@@ -138,7 +159,7 @@ export function DiscoverScreen({ version, catalog, stats }: { version: GraphVers
         openFiche({ community: choice.community, sub: choice.sub }, 'search');
         return;
       }
-      // Une organisation : la carte centrée sur elle, sa balise, et sa carte de profil.
+      // Un compte (personne morale ou membre visible, 166) : la carte centrée sur lui, sa balise, et sa carte de profil.
       trackUmami('discover_search_account_open');
       const { account } = choice;
       setFiche(null);
@@ -250,6 +271,10 @@ export function DiscoverScreen({ version, catalog, stats }: { version: GraphVers
           {t('computePosition')}
           <ArrowRight aria-hidden="true" focusable="false" className="size-6" />
         </PrimaryButton>
+        {/* Les pages sans compte (26/11), sur une pastille de verre pour se lire sur la carte. */}
+        <div className="flex justify-center pt-2">
+          <PublicLinks from="discover" newTab className="pointer-events-auto rounded-pill border border-glass bg-glass px-3 py-0.5 text-on-bg backdrop-blur-glass" />
+        </div>
       </div>
 
       {/* Desktop : le panneau de l'app, à droite, flottant (HomePanelFrame : 440 px, 500 px à partir de 1600 px, 16 px des bords, verre
@@ -284,16 +309,17 @@ export function DiscoverScreen({ version, catalog, stats }: { version: GraphVers
               <>
                 <p className="font-body text-caption leading-copy text-on-bg-muted">{t('panel.intro')}</p>
                 {stats.communities > 0 ? <DiscoverStats stats={stats} /> : null}
-                {isDesktop ? <DiscoverSearch catalog={catalog} onPick={pick} tone="panel" /> : null}
+                {isDesktop ? <DiscoverSearch catalog={catalog} sizeOf={searchSizeOf} onPick={pick} tone="panel" /> : null}
               </>
             )}
           </div>
           {fiche || profile ? null : (
-            <div className="px-5 pt-2 pb-5">
+            <div className="flex flex-col gap-3 px-5 pt-2 pb-4">
               <PrimaryButton fullWidth onClick={() => computePosition('panel')}>
                 {t('computePosition')}
                 <ArrowRight aria-hidden="true" focusable="false" className="size-6" />
               </PrimaryButton>
+              <PublicLinks from="discover" newTab className="text-on-bg-muted" />
             </div>
           )}
         </div>
@@ -323,7 +349,7 @@ export function DiscoverScreen({ version, catalog, stats }: { version: GraphVers
             {profileContent}
           </BottomSheet>
           <BottomSheet open={searchOpen} onOpenChange={setSearchOpen} label={t('search.label')}>
-            {searchOpen ? <DiscoverSearch catalog={catalog} autoFocus onPick={pick} onClose={() => setSearchOpen(false)} /> : null}
+            {searchOpen ? <DiscoverSearch catalog={catalog} sizeOf={searchSizeOf} autoFocus onPick={pick} onClose={() => setSearchOpen(false)} /> : null}
           </BottomSheet>
         </>
       ) : null}

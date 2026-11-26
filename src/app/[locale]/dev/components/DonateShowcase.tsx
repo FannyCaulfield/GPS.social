@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { PublicLinks } from '@/components/v3/about/PublicLinks';
 import { DonateScreen } from '@/components/v3/donate/DonateScreen';
 import { DonateSheet } from '@/components/v3/donate/DonateSheet';
 import { SupporterTag } from '@/components/v3/donate/SupporterTag';
@@ -63,6 +64,26 @@ export function DonateParts() {
       >
         <div className="w-full max-w-[412px] rounded-tile border border-nav bg-page">
           <DonateScreen sendSupport={fakeSend} openPlatform={noop} />
+        </div>
+      </Demo>
+      <Demo
+        label="DonateScreen variant=public — /soutenir, sans compte (26/11)"
+        note="Le texte seul : la page publique pose le titre, le logo et « Revenir à l’appli » (PublicPageFrame) ; ni en-tête des Réglages, ni ✕, ni Échap."
+      >
+        <div className="w-full max-w-[760px] rounded-panel border border-panel bg-(--color-panel-solid) px-6 py-8">
+          <DonateScreen variant="public" sendSupport={fakeSend} openPlatform={noop} />
+        </div>
+      </Demo>
+      <Demo
+        label="PublicLinks — Landing et /discover (26/11)"
+        note="Soutenir · Confidentialité · Mentions légales. Landing : même onglet, texte discret ; /discover : nouvel onglet, sur une pastille de verre (mobile) ou en bas du panneau (desktop)."
+      >
+        <div className="flex w-full max-w-[412px] flex-col gap-4 bg-page p-4">
+          <PublicLinks from="landing" className="text-subtle" />
+          <PublicLinks from="discover" newTab className="text-on-bg-muted" />
+          <div className="flex justify-center">
+            <PublicLinks from="discover" newTab className="rounded-pill border border-glass bg-glass px-3 py-0.5 text-on-bg backdrop-blur-glass" />
+          </div>
         </div>
       </Demo>
       <Demo label="DonateSheet — « Autre », puis « ISCPIF » dans « Précisez »" note="Famille Publier / Signaler / Contacter : par le bas sur mobile, centrée sur desktop.">

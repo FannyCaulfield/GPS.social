@@ -10,8 +10,12 @@ import {
   discoverMapEvent,
   discoverQuery,
   matchDiscoverCatalog,
+  byShortestName,
+  rankDiscoverAccounts,
+  rankDiscoverCatalog,
   sortBySize,
 } from '@/lib/v3/discover'
+import { DISCOVER_SEARCH_LIMIT } from '@/lib/types/discover'
 import { isUmamiEventName } from '@/lib/v3/umami'
 
 /**
@@ -97,6 +101,39 @@ describe('/discover : les règles pures', () => {
     expect(matchDiscoverCatalog('ecolo', null)).toEqual([])
   })
 
+  it('la liste des communautés : 4 au plus, le nom affiché le plus court d’abord, à longueur égale la plus grande (26/11)', () => {
+    const many: CommunityCatalog = {
+      version: 9,
+      communities: [
+        { id: 0, name: { fr: 'Arts vivants', en: 'Performing arts' }, hue: 1 },
+        { id: 1, name: { fr: 'Arts', en: 'Arts' }, hue: 2 },
+        { id: 2, name: { fr: 'Artisanat', en: 'Crafts' }, hue: 3 },
+        { id: 3, name: { fr: 'Street art', en: 'Street art' }, hue: 4 },
+      ],
+      subCommunities: [
+        { key: '0.0', community: 0, name: { fr: 'Arts du cirque', en: 'Circus' } },
+        { key: '2.0', community: 2, name: { fr: 'Artistes', en: 'Artists' } },
+        { key: '3.0', community: 3, name: { fr: 'Art brut', en: 'Outsider art' } },
+      ],
+    }
+    const names = new Map<string, string>([['c:0', 'Arts vivants'], ['c:1', 'Arts'], ['c:2', 'Artisanat'], ['c:3', 'Street art'], ['s:0.0', 'Arts du cirque'], ['s:2.0', 'Artistes'], ['s:3.0', 'Art brut']])
+    const keyOf = (m: { kind: string; community: number; sub?: string }) => (m.kind === 'sub' ? `s:${m.sub}` : `c:${m.community}`)
+    const sizes = new Map<string, number>([['c:2', 50], ['s:3.0', 900], ['s:2.0', 10]])
+    const ranked = rankDiscoverCatalog('art', many, (m) => names.get(keyOf(m)) ?? null, (m) => sizes.get(keyOf(m)) ?? null)
+    expect(DISCOVER_SEARCH_LIMIT).toBe(4)
+    // « Arts » (4), puis « Art brut » (8, 900 comptes) avant « Artistes » (8, 10 comptes), puis « Artisanat » (9).
+    expect(ranked.map((m) => names.get(keyOf(m)))).toEqual(['Arts', 'Art brut', 'Artistes', 'Artisanat'])
+    // Toutes les communautés trouvées sont triées, pas seulement les 8 premières du catalogue.
+    expect(matchDiscoverCatalog('art', many)).toHaveLength(7)
+    // Un nom illisible (catalogue d'une autre langue) ne sort pas.
+    expect(rankDiscoverCatalog('art', many, () => null, () => null)).toEqual([])
+  })
+
+  it('le tri des noms compte les caractères affichés, pas les octets ; l’ordre reçu départage le reste', () => {
+    expect(byShortestName(['Écologie', 'Ecologie!', 'Ecologia'], (n) => n)).toEqual(['Écologie', 'Ecologia', 'Ecologie!'])
+    expect(rankDiscoverAccounts([{ name: 'Le Monde diplo' }, { name: 'Le Monde' }, { name: 'Monde.fr' }, { name: 'Mondes' }, { name: 'MondeTV' }]).map((a) => a.name)).toEqual(['Mondes', 'MondeTV', 'Le Monde', 'Monde.fr'])
+  })
+
   it('la vue Liste : par taille décroissante ; ni part, ni rang, ni post ; un compte influent sans relation ni suivi', () => {
     const cards = sortBySize([
       { community: 2, size: 10, influencers: [] },
@@ -147,7 +184,7 @@ describe('/discover : aucune route connectée sans session', () => {
     expect(map).toContain('const wanted = onRelations || (isDesktop && level === \'cluster\');')
   })
 
-  it('la recherche ne cherche jamais un membre : communautés du catalogue et personnes morales seulement', () => {
+  it('la recherche : le catalogue et la route publique seulement (personnes morales et membres visibles, 166), jamais la recherche des membres', () => {
     const search = read('src/components/v3/discover/DiscoverSearch.tsx')
     expect(search).toContain('DISCOVER_API.search(query)')
     expect(search).not.toContain('/api/search')

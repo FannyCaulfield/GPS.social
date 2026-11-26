@@ -36,5 +36,24 @@ export async function register() {
 
     // Start periodic labels flush scheduler (HMR-safe guard inside implementation)
     startLabelsFlushScheduler();
+
+    // Le relevé de la machine pour /admin › Serveur, chaque minute, dans la base (migrations 168, 169).
+    // Son code vit avec l'admin (src/lib/admin, dépôt privé) : le nom du module est construit, pour que
+    // le build ne le cherche qu'au démarrage ; dans la version publique (sans l'admin), il manque et rien
+    // ne démarre. Linux seulement ; MACHINE_RECORDER=off le coupe ; ne lève jamais.
+    // Le nom vient de l'environnement d'exécution : le bundler ne peut pas le connaître, il prend tout
+    // src/lib/admin (sans l'admin : la seule porte d'accès) et le module manquant ne se voit qu'au
+    // démarrage, rattrapé.
+    const recorderName = process.env.MACHINE_RECORDER_MODULE || 'machineRecorder';
+    const recorder = /^[A-Za-z]+$/.test(recorderName)
+      ? await import(`@/lib/admin/${recorderName}`).catch(() => null)
+      : null;
+    if (!recorder || typeof recorder.startMachineRecorder !== 'function') {
+      logger.logInfo('Instrumentation', 'Machine recorder absent', 'no admin code in this build', 'system');
+    } else if (await recorder.startMachineRecorder()) {
+      logger.logInfo('Instrumentation', 'Machine recorder started', 'every 60 s, kept 90 days (migrations 168, 169)', 'system');
+    } else {
+      logger.logInfo('Instrumentation', 'Machine recorder not started', 'not Linux, or MACHINE_RECORDER=off', 'system');
+    }
   }
 }

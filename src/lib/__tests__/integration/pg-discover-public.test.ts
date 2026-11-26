@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { queryNetwork } from '@/lib/database'
+import { DISCOVER_SEARCH_CANDIDATES } from '@/lib/types/discover'
 
 /**
  * Migration 142 sur une vraie base, en lecture seule (« Explorer incognito », `/discover`) :
  * - les comptes influents publics d'une communauté sont des noms de la carte de la MÊME communauté
  *   (network.map_names, 074 : les mêmes personnes, consentement relu à chaque appel) ;
  * - ils ne sortent que par une clé `i:` / `x:` ;
- * - la position publique ne répond qu'aux personnes morales.
+ * - la position publique ne répond qu'aux personnes morales ;
+ * - la recherche accepte les 20 candidats que l'app trie (26/11) ; chaque compte trouvé (personne
+ *   morale ou, depuis 166, membre visible) a une position publique.
  * Sauté sans base (`TEST_SKIP_DB=1`) ou sans 142. Rien n'est écrit.
  */
 
@@ -56,5 +59,26 @@ describe.skipIf(!canRun)('142 : les fonctions publiques sur la vraie base', () =
     // Des membres qui ne sont pas des personnes morales dans l'échantillon, et aucun n'a de position publique.
     expect(rows[0].members).toBeGreaterThan(0)
     expect(rows[0].leaked).toBe(0)
+  }, 60_000)
+
+  it('la recherche des personnes morales rend les 20 candidats que l’app trie par nom affiché (26/11)', async () => {
+    // L'app demande DISCOVER_SEARCH_CANDIDATES (20, la borne de 142) puis garde les 4 noms affichés les plus courts.
+    const { rows } = await queryNetwork<{ person_key: string; name: string }>(
+      'SELECT person_key, name FROM network.public_accounts_search($1::text, $2::integer)', ['fra', DISCOVER_SEARCH_CANDIDATES],
+    )
+    expect(rows.length).toBeLessThanOrEqual(DISCOVER_SEARCH_CANDIDATES)
+    for (const row of rows) {
+      expect(row.person_key).toMatch(/^(i:[0-9a-f-]{36}|x:-?[0-9]{1,19})$/)
+      expect(row.name.trim()).not.toBe('')
+    }
+    await expect(queryNetwork('SELECT * FROM network.public_accounts_search($1::text, 21)', ['fra'])).rejects.toThrow(/limit out of range/)
+  }, 60_000)
+
+  it('166 : chaque compte trouvé, personne morale ou membre visible, a une position publique (118)', async () => {
+    const { rows } = await queryNetwork<{ missing: number }>(
+      `SELECT count(*)::integer AS missing FROM network.public_accounts_search('france', 20) s
+       WHERE NOT EXISTS (SELECT 1 FROM network.map_account(s.person_key))`,
+    )
+    expect(rows[0].missing).toBe(0)
   }, 60_000)
 })

@@ -44,6 +44,8 @@ export default async function DiscoverPage() {
     new StatsService(pgStatsRepository).getGlobalStats().catch(() => null),
   ]);
   const accounts = graph ? graph.communities.reduce((sum, c) => sum + (Number.isFinite(c.size) ? c.size : 0), 0) : null;
+  // La taille de chaque communauté : le départage de la recherche à longueur de nom égale (26/11).
+  const communitySizes = Object.fromEntries((graph?.communities ?? []).filter((c) => Number.isFinite(c.size)).map((c) => [c.id, c.size]));
   const relations = global ? global.connections.followers + global.connections.following : null;
   const stats = {
     communities: catalog?.communities.length ?? graph?.communities.length ?? 0,
@@ -54,7 +56,7 @@ export default async function DiscoverPage() {
   return (
     <CommunitiesProvider catalog={catalog}>
       <ThemeRoot className="relative isolate h-svh overflow-hidden bg-page text-on-bg">
-        <DiscoverScreen version={version} catalog={catalog} stats={stats} />
+        <DiscoverScreen version={version} catalog={catalog} stats={stats} communitySizes={communitySizes} />
       </ThemeRoot>
     </CommunitiesProvider>
   );

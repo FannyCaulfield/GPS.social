@@ -3,6 +3,7 @@
  * (NOTE_feeds_F4_2026-10-06.md) à la réponse de GET /api/contents/feed.
  */
 import { FEED_PLATFORMS, type FeedActionState, type FeedPlatform } from '@/lib/types/feedActions'
+import { FEED_QUOTE_UNAVAILABLE_REASONS, type FeedQuoteUnavailableReason } from '@/lib/types/feed'
 import type {
   FeedCommunityState,
   FeedFallbackReason,
@@ -10,6 +11,7 @@ import type {
   FeedMeta,
   FeedPost,
   FeedQuote,
+  FeedReplyPreview,
   FeedTwin,
   FeedVideoPost,
 } from '@/lib/types/feed'
@@ -82,7 +84,7 @@ function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
 }
 
-function toMedia(value: unknown): FeedMedia[] {
+export function toMedia(value: unknown): FeedMedia[] {
   if (!Array.isArray(value)) return []
   const media: FeedMedia[] = []
   for (const item of value) {
@@ -121,7 +123,12 @@ export function toFeedQuote(value: unknown, platform: FeedPlatform): FeedQuote |
   const uri = nonEmpty(quote.uri)
   if (!uri) return null
   const url = httpUrl(quote.url)
-  if (quote.status === 'unavailable') return { status: 'unavailable', platform: quotePlatform, uri, url }
+  if (quote.status === 'unavailable') {
+    const reason = (FEED_QUOTE_UNAVAILABLE_REASONS as readonly unknown[]).includes(quote.reason)
+      ? (quote.reason as FeedQuoteUnavailableReason)
+      : null
+    return { status: 'unavailable', platform: quotePlatform, uri, url, ...(reason ? { reason } : {}) }
+  }
   if (quote.status !== 'available') return null
   const createdAt = nonEmpty(quote.created_at)
   const handle = nonEmpty(quote.handle)
@@ -284,6 +291,7 @@ export function toFeedPost(raw: unknown): FeedPost | null {
   const text = typeof post.text === 'string' ? post.text : ''
   const twin = toTwin(post.twin)
   const quote = toFeedQuote(post.quote, post.platform)
+  const replyPreview = toReplyPreview(post.reply_preview)
 
   return {
     platform: post.platform,
@@ -301,6 +309,28 @@ export function toFeedPost(raw: unknown): FeedPost | null {
     actions: { ...NO_ACTION },
     twin: twin ? { ...twin, actions: { ...NO_ACTION } } : null,
     ...(quote ? { quote } : {}),
+    ...(replyPreview ? { replyPreview } : {}),
+  }
+}
+
+/** L'avant-goût des réponses (`reply_preview` du service), ou null s'il est mal formé. */
+export function toReplyPreview(value: unknown): FeedReplyPreview | null {
+  const raw = value as Record<string, unknown> | null
+  if (!raw || typeof raw !== 'object' || !isPlatform(raw.platform)) return null
+  const handle = nonEmpty(raw.handle)
+  if (!handle) return null
+  const text = typeof raw.text === 'string' ? raw.text : ''
+  const clean = (raw.platform === 'mastodon' ? mastodonHtmlToText(text) : text).replace(/\s+/g, ' ').trim()
+  if (!clean) return null
+  const avatar = httpUrl(raw.avatar_url)
+  return {
+    platform: raw.platform,
+    handle,
+    displayName: nonEmpty(raw.display_name),
+    avatarUrl: avatar && avatar.startsWith('https://') ? avatar : null,
+    text: clean.slice(0, 280),
+    member: raw.member === true,
+    followed: raw.followed === true,
   }
 }
 

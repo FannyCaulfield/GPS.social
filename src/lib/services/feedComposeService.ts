@@ -31,6 +31,7 @@ import {
 } from '@/lib/v3/feedCompose'
 import { MASTODON_MEDIA_SCOPE, MASTODON_PUBLISH_SCOPE, mastodonScopeAllows } from '@/lib/v3/mastodonScopes'
 import { readResponseJson } from '@/lib/security/boundedResponse'
+import { findMastodonStatus, postNotFound } from '@/lib/services/feedActionService'
 
 /**
  * Publier un post depuis l'onglet Feeds, avec le compte de la personne (bouton +, 04/11/2026).
@@ -73,6 +74,11 @@ export type PublishInput = {
   images: ComposeImage[]
   /** Clé d'idempotence de la rédaction (UUID du navigateur). */
   key: string
+  /**
+   * Une RÉPONSE (26/11) : `uri` = ce à quoi on répond (le post, son jumeau, ou une réponse), `root`
+   * = le post du fil (Bluesky : `reply.root`). Même réseau que `network`. Texte seul.
+   */
+  replyTo?: { uri: string; root: string }
 }
 
 const providerMissing = (network: FeedPlatform) =>
@@ -241,6 +247,23 @@ async function publishBluesky(input: PublishInput): Promise<FeedPublishResponse>
       })
     }
 
+    // Une réponse : les `cid` du post du fil et de ce à quoi on répond se lisent au réseau (le
+    // service feed ne les garde pas). Absent (supprimé, bloqué) : rien n'est publié.
+    let reply: { root: { uri: string; cid: string }; parent: { uri: string; cid: string } } | undefined
+    if (input.replyTo) {
+      const wanted = [...new Set([input.replyTo.root, input.replyTo.uri])]
+      let found: Array<{ uri: string; cid: string }> = []
+      try {
+        found = (await agent.getPosts({ uris: wanted })).data.posts
+      } catch (error) {
+        throw blueskyError(error, 'post')
+      }
+      const root = found.find((post) => post.uri === input.replyTo!.root)
+      const parent = found.find((post) => post.uri === input.replyTo!.uri)
+      if (!root || !parent) throw postNotFound('bluesky')
+      reply = { root: { uri: root.uri, cid: root.cid }, parent: { uri: parent.uri, cid: parent.cid } }
+    }
+
     stage = 'post'
     // Liens, mentions et mots-dièse cliquables (facets). Une mention qui ne se résout pas reste du texte.
     const richText = new RichText({ text })
@@ -254,6 +277,7 @@ async function publishBluesky(input: PublishInput): Promise<FeedPublishResponse>
       text: richText.text,
       ...(richText.facets?.length ? { facets: richText.facets } : {}),
       ...(embedded.length ? { embed: { $type: 'app.bsky.embed.images', images: embedded } } : {}),
+      ...(reply ? { reply } : {}),
       createdAt: new Date().toISOString(),
     })
     await consumeRateLimit(userId, 1)
@@ -356,6 +380,19 @@ async function publishMastodon(input: PublishInput): Promise<FeedPublishResponse
   const mediaIds: string[] = []
   for (const image of images) mediaIds.push(await uploadMastodonMedia(origin, host, token, image))
 
+  // Une réponse : l'identifiant d'un statut est local à chaque instance, on demande le sien à
+  // l'instance de la personne (comme ♡ ↻), après la garde d'adresses (l'appel porte le jeton).
+  let inReplyToId: string | null = null
+  if (input.replyTo) {
+    try {
+      await assertSafeMastodonHost(host)
+    } catch {
+      throw networkUnavailable('mastodon')
+    }
+    const parent = await findMastodonStatus(origin, { Authorization: `Bearer ${token}`, Accept: 'application/json' }, host, input.replyTo.uri)
+    inReplyToId = String(parent.id)
+  }
+
   const response = await mastodonFetch(`${origin}/api/v1/statuses`, {
     method: 'POST',
     headers: {
@@ -366,11 +403,18 @@ async function publishMastodon(input: PublishInput): Promise<FeedPublishResponse
       'Idempotency-Key': key,
     },
     // Public seulement en v1 (04/11).
-    body: JSON.stringify({ status: text, visibility: 'public', ...(mediaIds.length ? { media_ids: mediaIds } : {}) }),
+    body: JSON.stringify({
+      status: text,
+      visibility: 'public',
+      ...(mediaIds.length ? { media_ids: mediaIds } : {}),
+      ...(inReplyToId ? { in_reply_to_id: inReplyToId } : {}),
+    }),
   })
   throwForMastodonStatus(response)
   const scope = await refusedForScope(response, host, MASTODON_PUBLISH_SCOPE)
   if (scope) throw scope
+  // Le statut auquel on répond a disparu entre la recherche et l'envoi.
+  if (inReplyToId && response.status === 404) throw postNotFound('mastodon')
   if (response.status === 403 || response.status === 422) {
     const body = (await readResponseJson(response).catch(() => null)) as { error?: unknown } | null
     if (typeof body?.error === 'string' && /character limit|too long/i.test(body.error)) throw tooLong('mastodon', limits.mastodon!.maxCharacters)
@@ -400,6 +444,15 @@ export const feedComposeService = {
       mastodon: mastodon ? await mastodonInstanceLimits(mastodon) : null,
       sharesPosts: consent ? effectiveFeedConsent(consent) : null,
     }
+  },
+
+  /**
+   * Répond sur UN réseau (26/11) : le même chemin que publier (droits, longueur, images avec leur
+   * description, quota Bluesky, clé d'idempotence, réponse gardée 24 h, trace sans le texte),
+   * Mastodon en public.
+   */
+  async reply(input: PublishInput & { replyTo: { uri: string; root: string } }): Promise<FeedPublishResponse> {
+    return feedComposeService.publish(input)
   },
 
   /** Publie sur UN réseau ; rend le post publié ou lève une ApiError. */

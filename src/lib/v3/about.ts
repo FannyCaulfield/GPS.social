@@ -1,4 +1,4 @@
-import { PRIVACY_POLICY_PATH, V3_SETTINGS_LEGAL_PATH } from './routes'
+import { PRIVACY_POLICY_PATH, PUBLIC_DONATE_PATH, PUBLIC_LEGAL_PATH, V3_SETTINGS_LEGAL_PATH } from './routes'
 import type { UmamiEvent } from './umami'
 
 /**
@@ -46,3 +46,23 @@ export const ABOUT_EVENTS = {
     contact: 'settings_about_contact_click',
   },
 } as const satisfies Record<'rail' | 'settings', Record<AboutLink, UmamiEvent>>
+
+/**
+ * Les liens vers les pages sans compte (Fanny, 26/11 ; `PublicLinks`) : « Soutenir », « Confidentialité »,
+ * « Mentions légales », côte à côte, dans cet ordre — sous « Explorer incognito » de la Landing, et dans
+ * `/discover` (le panneau desktop, sous le bouton du bas sur mobile).
+ */
+export const PUBLIC_LINKS = ['donate', 'privacy', 'legal'] as const
+export type PublicLink = (typeof PUBLIC_LINKS)[number]
+
+export const PUBLIC_LINK_TARGETS: Record<PublicLink, string> = {
+  donate: PUBLIC_DONATE_PATH,
+  privacy: PRIVACY_POLICY_PATH,
+  legal: PUBLIC_LEGAL_PATH,
+}
+
+/** Umami (26/11) : un nom par lien et par page d'origine. */
+export const PUBLIC_LINK_EVENTS = {
+  landing: { donate: 'landing_donate_click', privacy: 'landing_privacy_click', legal: 'landing_legal_click' },
+  discover: { donate: 'discover_donate_click', privacy: 'discover_privacy_click', legal: 'discover_legal_click' },
+} as const satisfies Record<'landing' | 'discover', Record<PublicLink, UmamiEvent>>

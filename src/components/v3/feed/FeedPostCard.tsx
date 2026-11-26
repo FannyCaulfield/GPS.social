@@ -1,14 +1,15 @@
 'use client';
 
-import { ChatCircleText, DeviceRotate, Heart, PlayCircle, type Icon } from '@phosphor-icons/react';
+import { BookmarkSimple, ChatCircleText, Compass, DeviceRotate, Heart, PlayCircle, type Icon } from '@phosphor-icons/react';
 import clsx from 'clsx';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { ContactAvatar } from '@/components/v3/relations/ContactAvatar';
 import { NetworkBadges } from '@/components/v3/relations/NetworkBadges';
-import type { FeedMedia, FeedNetworkPost } from '@/lib/types/feed';
+import type { FeedMedia, FeedNetworkPost, FeedReplyPreview } from '@/lib/types/feed';
 import type { FeedAction } from '@/lib/types/feedActions';
 import { authorHandle, authorName, isActionActive, postAge, postPlatforms, safeHttpUrl, textSegments } from '@/lib/v3/feedScreen';
+import { isBookmarked } from '@/lib/v3/feedBookmarkScreen';
 import { mediaPlayUrl } from '@/lib/v3/feedVideo';
 import { FeedVideoPlayer, useFeedVideo } from '@/components/v3/feed/FeedVideoPlayer';
 import { trackUmami } from '@/lib/v3/umami';
@@ -39,7 +40,11 @@ import { trackUmami } from '@/lib/v3/umami';
  * - Icônes : celles de la maquette, des Phosphor de 20px — Heart, DeviceRotate (↻), ChatCircleText
  *   (💬) ; Star (☆) n'est pas rendue.
  * - Boutons (F10) : ♡ et ↻ avec leurs compteurs, pleins (--color-brand) si le post OU son jumeau
- *   est liké / partagé depuis l'app ; 💬 = compteur seul ; ☆ n'est pas rendu.
+ *   est liké / partagé depuis l'app ; 💬 = compteur seul, ou le bouton qui déplie les réponses
+ *   sous le post (`onReplies`, `repliesOpen`, `replies`, 26/11) ; ☆ n'est pas rendu.
+ * - Signet (26/11, `onBookmark`) : NON DESSINÉ — BookmarkSimple de Phosphor (choisi le 26/11 ;
+ *   la ☆ de la maquette n'est pas reprise), à droite de 💬, plein (--color-brand) si le post
+ *   OU son jumeau est en signet depuis l'app ; sans nombre. Sans `onBookmark`, rien.
  * - Signaler (F15 C2a, `onReport`) : NON DESSINÉ. Le mot « Signaler »,
  *   sans icône, atténué et souligné, à droite de la rangée d'actions (choisi le 09/10
  *   parmi trois emplacements : aucune icône absente de la maquette). Sans `onReport`, rien.
@@ -57,6 +62,24 @@ export type FeedPostCardProps = {
   pending?: Partial<Record<FeedAction, boolean>>;
   /** Ouvre la sheet « Signaler ce post » (F15 C2a). */
   onReport?: () => void;
+  /**
+   * Déplie ou replie les réponses sous le post (26/11) : le 💬 devient un bouton, avec son nombre,
+   * même à 0. Sans lui (admin, carte de profil), le 💬 reste un compteur.
+   */
+  onReplies?: () => void;
+  /** Les réponses sont dépliées : le 💬 est plein, et `replies` s'affiche sous la rangée d'actions. */
+  repliesOpen?: boolean;
+  /** Le bloc des réponses (FeedPostReplies), rendu dans la carte, sous la rangée d'actions. */
+  replies?: ReactNode;
+  /**
+   * La ligne d'avant-goût sous le post replié (26/11 ; `post.replyPreview`) : un tap déplie les
+   * réponses. Sans lui, pas de ligne.
+   */
+  onTeaser?: () => void;
+  /** Met le post en signet, ou l'en retire (26/11). Sans lui, pas de bouton. */
+  onBookmark?: () => void;
+  /** Signet en cours d'envoi : le bouton ne répond pas une seconde fois. */
+  bookmarkPending?: boolean;
   /**
    * Le post cité, sous le texte et les images du membre (FeedQuoteCard, proposition C).
    */
@@ -88,7 +111,7 @@ export function PostAge({ createdAt, now, className }: { createdAt: string; now:
   );
 }
 
-function PostText({ text }: { text: string }) {
+export function PostText({ text }: { text: string }) {
   const t = useTranslations('v3Feed.post');
   const segments = textSegments(text);
   if (segments.length === 0) return null;
@@ -119,7 +142,20 @@ function PostText({ text }: { text: string }) {
  * `onPlay` : la vidéo peut se lire ici (écran Feeds seulement, `useFeedVideo`) — le rond Play
  * devient un bouton posé au-dessus du lien étiré de la carte ; sans lui, le tap passe au lien.
  */
-export function MediaTile({ media, className, decorative = false, onPlay }: { media: FeedMedia; className?: string; decorative?: boolean; onPlay?: () => void }) {
+export function MediaTile({
+  media,
+  className,
+  decorative = false,
+  onPlay,
+  playIconSize = 48,
+}: {
+  media: FeedMedia;
+  className?: string;
+  decorative?: boolean;
+  onPlay?: () => void;
+  /** Le rond Play d'une vidéo : 48 px, moins sur une vignette (post cité, `FeedQuoteCard`). */
+  playIconSize?: number;
+}) {
   const t = useTranslations('v3Feed.post');
   const [failed, setFailed] = useState(false);
   const src = safeHttpUrl(media.url);
@@ -142,11 +178,11 @@ export function MediaTile({ media, className, decorative = false, onPlay }: { me
           aria-label={t('playVideo')}
           className="absolute inset-0 flex items-center justify-center bg-overlay text-on-brand transition-opacity duration-150 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none"
         >
-          <PlayCircle aria-hidden="true" focusable="false" size={48} weight="fill" />
+          <PlayCircle aria-hidden="true" focusable="false" size={playIconSize} weight="fill" />
         </button>
       ) : video ? (
         <span className="absolute inset-0 flex items-center justify-center bg-overlay text-on-brand">
-          <PlayCircle aria-hidden="true" focusable="false" size={48} weight="fill" />
+          <PlayCircle aria-hidden="true" focusable="false" size={playIconSize} weight="fill" />
           {decorative ? null : <span className="sr-only">{t('video')}</span>}
         </span>
       ) : null}
@@ -165,12 +201,17 @@ function PostMediaItem({ media, className, play, index }: { media: FeedMedia; cl
   return <MediaTile media={media} className={className} onPlay={slot?.play} />;
 }
 
+/** Les médias qu'un post affiche : adresse en http(s), quatre au plus. */
+export function shownMedia(media: readonly FeedMedia[]): FeedMedia[] {
+  return media.filter((item) => safeHttpUrl(item.url)).slice(0, 4);
+}
+
 /**
  * 1 média : le format de la maquette ; 2 : côte à côte ; 3 : un large puis deux ; 4 : deux par deux.
  * `play` (écran Feeds seulement) : une vidéo qui a son adresse se lit à sa place, au tap.
  */
 export function PostMedia({ media, play }: { media: readonly FeedMedia[]; play?: PostMediaPlay }) {
-  const items = media.filter((item) => safeHttpUrl(item.url)).slice(0, 4);
+  const items = shownMedia(media);
   if (items.length === 0) return null;
   if (items.length === 1) return <PostMediaItem media={items[0]} className="aspect-[340/245] w-full" play={play} index={0} />;
   return (
@@ -190,6 +231,8 @@ function ActionButton({
   label,
   countLabel,
   onClick,
+  pressable = true,
+  expanded,
 }: {
   Glyph: Icon;
   count: string;
@@ -198,11 +241,16 @@ function ActionButton({
   label: string;
   countLabel: string;
   onClick: () => void;
+  /** false : un bouton qui déplie quelque chose (💬), pas un état à basculer (♡ ↻). */
+  pressable?: boolean;
+  /** Ce qu'il déplie est ouvert (aria-expanded). */
+  expanded?: boolean;
 }) {
   return (
     <button
       type="button"
-      aria-pressed={active}
+      aria-pressed={pressable ? active : undefined}
+      aria-expanded={expanded}
       aria-busy={busy || undefined}
       aria-label={`${label} — ${countLabel}`}
       onClick={() => {
@@ -217,6 +265,33 @@ function ActionButton({
     >
       <Glyph aria-hidden="true" focusable="false" size={20} weight={active ? 'fill' : 'regular'} />
       <span aria-hidden="true">{count}</span>
+    </button>
+  );
+}
+
+/**
+ * Le signet (26/11) : BookmarkSimple, plein quand le post (ou son jumeau, ou la vidéo) est en
+ * signet depuis l'app ; aucun nombre. Aussi sous une vidéo YouTube (FeedVideoCard).
+ */
+export function BookmarkButton({ active, busy, onClick }: { active: boolean; busy: boolean; onClick: () => void }) {
+  const t = useTranslations('v3Feed.bookmark');
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-busy={busy || undefined}
+      aria-label={active ? t('remove') : t('add')}
+      onClick={() => {
+        if (!busy) onClick();
+      }}
+      className={clsx(
+        ABOVE_LINK,
+        '-my-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-pill',
+        'transition-opacity duration-150 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none',
+        active ? 'text-brand' : 'text-title',
+      )}
+    >
+      <BookmarkSimple aria-hidden="true" focusable="false" size={20} weight={active ? 'fill' : 'regular'} />
     </button>
   );
 }
@@ -243,7 +318,7 @@ export function ReportButton({ onClick, label }: { onClick: () => void; label: s
   );
 }
 
-export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onReport, quote, playVideos = false, className }: FeedPostCardProps) {
+export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onReport, onReplies, repliesOpen = false, replies, onTeaser, onBookmark, bookmarkPending = false, quote, playVideos = false, className }: FeedPostCardProps) {
   const t = useTranslations('v3Feed');
   const format = useFormatter();
   const name = authorName(post);
@@ -321,16 +396,70 @@ export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onRep
           countLabel={t('post.reposts', { count: post.reposts })}
           onClick={() => onAction('repost')}
         />
-        {post.replies > 0 ? (
+        {onReplies ? (
+          <ActionButton
+            Glyph={ChatCircleText}
+            count={compact(post.replies)}
+            active={repliesOpen}
+            busy={false}
+            pressable={false}
+            expanded={repliesOpen}
+            label={repliesOpen ? t('post.closeReplies') : t('post.openReplies', { count: post.replies })}
+            countLabel={t('post.replies', { count: post.replies })}
+            onClick={onReplies}
+          />
+        ) : post.replies > 0 ? (
           <span className="inline-flex items-center gap-1.5 font-body text-label leading-flat font-medium text-title">
             <ChatCircleText aria-hidden="true" focusable="false" size={20} />
             <span aria-hidden="true">{compact(post.replies)}</span>
             <span className="sr-only">{t('post.replies', { count: post.replies })}</span>
           </span>
         ) : null}
+        {onBookmark ? <BookmarkButton active={isBookmarked(post)} busy={bookmarkPending} onClick={onBookmark} /> : null}
         {onReport ? <ReportButton onClick={onReport} label={t('report.open')} /> : null}
       </footer>
+      {!repliesOpen && onTeaser && post.replyPreview ? <ReplyTeaser preview={post.replyPreview} onClick={onTeaser} /> : null}
+      {repliesOpen && replies ? <div className={ABOVE_LINK}>{replies}</div> : null}
     </article>
+  );
+}
+
+/**
+ * L'avant-goût des réponses sous un post replié (26/11) — NON DESSINÉ (esquisse « À voir avec David »,
+ * cas 17) : une ligne discrète, l'avatar (badge membre) et « Alice a répondu : … » sur deux lignes au
+ * plus ; un tap déplie les réponses.
+ */
+function ReplyTeaser({ preview, onClick }: { preview: FeedReplyPreview; onClick: () => void }) {
+  const t = useTranslations('v3Feed');
+  const name = preview.displayName?.trim() || `@${preview.handle.replace(/^@/, '')}`;
+  const initial = name.replace(/^@/, '').charAt(0).toUpperCase() || '?';
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={clsx(
+        ABOVE_LINK,
+        '-mt-1 flex w-full items-start gap-2 rounded-tile bg-surface-soft px-3 py-2 text-left transition-opacity duration-150 hover:opacity-80 motion-reduce:transition-none',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive',
+      )}
+    >
+      <span className="relative mt-0.5 shrink-0" aria-hidden="true">
+        {preview.avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- avatar d'un réseau tiers, chargé par le navigateur.
+          <img src={preview.avatarUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-5 rounded-full bg-surface-sunken object-cover" />
+        ) : (
+          <span className="flex size-5 items-center justify-center rounded-full bg-interactive-faint font-display text-micro text-title">{initial}</span>
+        )}
+        {preview.member ? (
+          <span style={{ boxShadow: '0 0 0 1.5px var(--color-surface-soft)' }} className="absolute -right-1 -bottom-1 flex size-3 items-center justify-center rounded-pill bg-brand text-on-brand">
+            <Compass size={8} weight="bold" focusable="false" />
+          </span>
+        ) : null}
+      </span>
+      <span className="line-clamp-2 min-w-0 font-body text-caption leading-copy text-subtle">
+        {t(preview.followed ? 'replies.teaserFollowed' : 'replies.teaser', { name })} <span className="text-default">{preview.text}</span>
+      </span>
+    </button>
   );
 }
 

@@ -43,6 +43,8 @@ export interface FeedTwin {
   uri: string
   url: string
   actions: FeedActionState
+  /** Le jumeau est en signet depuis l'app (network.feed_bookmarks, 167). Absent = non. */
+  bookmarked?: boolean
 }
 
 /**
@@ -70,6 +72,11 @@ interface FeedPostFields {
   /** Ce que la personne a fait DEPUIS L'APP (network.feed_actions). */
   actions: FeedActionState
   /**
+   * En signet depuis l'app (network.feed_bookmarks, 167, 26/11/2026) — vidéos comprises. Absent =
+   * non (ou l'état n'a pas pu être lu).
+   */
+  bookmarked?: boolean
+  /**
    * Preuve que l'auteur a été servi à cette personne (`feedAuthorProof.ts`, 24 h) : ce que
    * POST /api/contents/author exige pour rendre sa carte. Posée par GET /api/contents/feed sur un
    * post Bluesky ou Mastodon et sur la vidéo d'un membre ; absente ailleurs (carte sans profil).
@@ -90,6 +97,23 @@ export interface FeedNetworkPost extends FeedPostFields {
   authorKey?: string | null
   /** Le post cité, quand ce post en cite un et que le service l'a lu ; absent sinon. */
   quote?: FeedQuote | null
+  /**
+   * L'avant-goût des réponses sous le post replié (26/11) : une réponse gardée et lisible — celle d'un
+   * membre suivi s'il y en a (Personnel), sinon la plus récente. Absent sans réponse lisible.
+   */
+  replyPreview?: FeedReplyPreview | null
+}
+
+/** Une réponse en avant-goût sous un post (service, `reply_preview` de GET /feed). */
+export interface FeedReplyPreview {
+  platform: FeedPlatform
+  handle: string
+  displayName: string | null
+  avatarUrl: string | null
+  /** Le début du texte, brut (HTML Mastodon nettoyé). */
+  text: string
+  member: boolean
+  followed: boolean
 }
 
 /**
@@ -148,7 +172,20 @@ export type FeedQuote =
       createdAt: string
       media: FeedMedia[]
     }
-  | { status: 'unavailable'; platform: FeedPlatform; uri: string; url: string | null }
+  | {
+      status: 'unavailable'
+      platform: FeedPlatform
+      uri: string
+      url: string | null
+      /**
+       * Pourquoi, quand le service le sait (26/11) : l'auteur ne se montre qu'aux personnes connectées
+       * (`login_required`), post masqué (`restricted`), supprimé (`deleted`). Absent : on ne dit rien.
+       */
+      reason?: FeedQuoteUnavailableReason
+    }
+
+export const FEED_QUOTE_UNAVAILABLE_REASONS = ['login_required', 'restricted', 'deleted'] as const
+export type FeedQuoteUnavailableReason = (typeof FEED_QUOTE_UNAVAILABLE_REASONS)[number]
 
 export function isNetworkPost(post: FeedPost): post is FeedNetworkPost {
   return post.platform !== 'youtube'

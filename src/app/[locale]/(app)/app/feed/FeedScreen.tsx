@@ -5,13 +5,16 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { EndFeedError, EndFeedNoPost, EndFeedUpToDate } from '@/components/v3/feed/EndFeed';
 import { FeedActionSheet } from '@/components/v3/feed/FeedActionSheet';
+import { FeedBookmarkSheet } from '@/components/v3/feed/FeedBookmarkSheet';
 import { FeedComposeButton } from '@/components/v3/feed/FeedComposeButton';
 import { FeedComposeSheet } from '@/components/v3/feed/FeedComposeSheet';
 import { FeedSubHeader, FeedTimeCapsule } from '@/components/v3/feed/FeedHeader';
-import { FeedPostCard, FeedPostSkeleton } from '@/components/v3/feed/FeedPostCard';
+import { FeedPostCard, FeedPostSkeleton, shownMedia } from '@/components/v3/feed/FeedPostCard';
 import { useFeedMapLink } from '@/components/v3/feed/useFeedMapLink';
 import { FeedQuoteCard } from '@/components/v3/feed/FeedQuoteCard';
 import { FeedReportSheet, reportTargetOf, type FeedReportTarget } from '@/components/v3/feed/FeedReportSheet';
+import { FeedPostReplies } from '@/components/v3/feed/FeedPostReplies';
+import type { FeedReply } from '@/lib/v3/feedReplies';
 import { FeedVideoCard } from '@/components/v3/feed/FeedVideoCard';
 import { FeedVideoPlaybackProvider } from '@/components/v3/feed/FeedVideoPlayer';
 import { feedTabId, FeedTabs } from '@/components/v3/feed/FeedTabs';
@@ -24,6 +27,8 @@ import { useFeedCache } from '@/components/v3/FeedCacheProvider';
 import { StickyScreenHeader } from '@/components/v3/StickyScreenHeader';
 import { useFeed } from '@/hooks/useFeed';
 import { useFeedActions } from '@/hooks/useFeedActions';
+import { useFeedBookmarks } from '@/hooks/useFeedBookmarks';
+import { markBookmarkResend, sendPendingBookmarks, takeBookmarkResend } from '@/lib/v3/bookmarkResend';
 import { useFeedCompose } from '@/hooks/useFeedCompose';
 import { useFeedEnd } from '@/hooks/useFeedEnd';
 import { useListDepth, useTabTime } from '@/hooks/useScreenVisit';
@@ -91,6 +96,9 @@ import { scrollRootOf } from '@/lib/v3/scrollRoot';
  * - ♡ ↻ : useFeedActions (sur le post et son jumeau quand les deux réseaux sont liés) ; ce qui n'aboutit pas ouvre FeedActionSheet. « Connecter … » → choix du
  *   réseau ; reconnexion → startConnection avec le handle / l'instance de la session ; retour ici
  *   par le marqueur appReturn `feed`.
+ * - Signet (26/11) : useFeedBookmarks, sur les posts et les vidéos ; toujours gardé chez
+ *   gps.social. FeedBookmarkSheet dit quand le réseau ne l'a pas eu (« Reconnecter … » : marqueur
+ *   bookmarkResend, les signets en attente partent au retour ici) ou quand le geste a échoué.
  * - « Signaler » sur un post (F15 C2a) : FeedReportSheet ; le signalement enregistré, le post et
  *   son jumeau quittent la liste (`feed.removePost`) sans attendre la relecture.
  * - Tap sur l'auteur d'un post (F8) : sa carte de profil — celle de Relations (ProfileSheet) —
@@ -449,7 +457,16 @@ export function FeedScreen({
   /* ── ♡ et ↻ ──────────────────────────────────────────────────────────── */
 
   const actions = useFeedActions({ linked, updatePost: feed.updatePost });
+  const bookmarks = useFeedBookmarks({ linked, updatePost: feed.updatePost });
   const [reconnecting, setReconnecting] = useState(false);
+
+  // Retour d'une reconnexion demandée par un signet : ceux qui attendent ce réseau partent (26/11).
+  useEffect(() => {
+    const network = takeBookmarkResend();
+    if (network && linked[network]) void sendPendingBookmarks(network);
+    // Une fois, à l'arrivée sur l'écran.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const connectNetwork = (network: FeedPlatform) => {
     trackUmami('feed_action_connect_click', { network });
@@ -459,7 +476,10 @@ export function FeedScreen({
 
   // `event` null : une reconnexion partie de la sheet de rédaction, sans événement à elle (liste du 04/11 ;
   // son échec est déjà compté en `feed_compose_error`). Le texte, gardé à chaque frappe, revient au prochain +.
-  const reconnectNetwork = async (network: FeedPlatform, event: 'feed_action_reconnect_click' | 'feed_follow_reconnect_click' | null = 'feed_action_reconnect_click') => {
+  const reconnectNetwork = async (
+    network: FeedPlatform,
+    event: 'feed_action_reconnect_click' | 'feed_follow_reconnect_click' | 'feed_reply_reconnect_click' | null = 'feed_action_reconnect_click',
+  ) => {
     if (event) trackUmami(event, { network });
     markAppReturn('feed');
     setReconnecting(true);
@@ -474,9 +494,41 @@ export function FeedScreen({
   const compose = useFeedCompose({ linked });
   const composeNetworks = (['bluesky', 'mastodon'] as const).filter((network) => linked[network]);
 
+  /* ── Les réponses d'un post, sous lui, et y répondre (26/11 ; esquisse « sous le post », cas 16) ── */
+
+  // Les cartes dépliées (chacune garde son état, plusieurs à la fois) ; tout se replie au changement
+  // de pastille. Les réponses signalées ici sont cachées aussitôt, leurs réponses avec elles.
+  const [openReplies, setOpenReplies] = useState<ReadonlySet<string>>(() => new Set());
+  const [hiddenReplies, setHiddenReplies] = useState<ReadonlySet<string>>(() => new Set());
+  const repliesPill = pillKey(pill);
+  useEffect(() => {
+    setOpenReplies(new Set());
+  }, [repliesPill]);
+  const toggleReplies = (post: FeedNetworkPost, via: 'button' | 'teaser' = 'button') => {
+    const opening = !openReplies.has(post.uri);
+    if (opening) trackUmami(via === 'teaser' ? 'feed_replies_teaser_click' : 'feed_replies_open', { network: post.platform });
+    setOpenReplies((current) => {
+      const next = new Set(current);
+      if (opening) next.add(post.uri);
+      else next.delete(post.uri);
+      return next;
+    });
+  };
+  // « Connecter … pour répondre » : le choix du réseau, avec le retour au feed (sans événement à
+  // lui : la liste du 26/11 n'en a pas).
+  const connectForReply = () => {
+    markAppReturn('feed');
+    router.push(V3_NETWORK_PATH);
+  };
+
   /* ── Signaler un post (F15 C2a) ──────────────────────────────────────── */
 
   const [reportTarget, setReportTarget] = useState<FeedReportTarget | null>(null);
+  const openReplyReport = (reply: FeedReply) => {
+    trackUmami('feed_report_open', { network: reply.platform });
+    const name = reply.displayName?.trim() || (reply.handle ? `@${reply.handle.replace(/^@/, '')}` : '');
+    setReportTarget({ platform: reply.platform, uri: reply.uri, variant: 'reply', preview: { name, avatarUrl: reply.avatarUrl, text: reply.text } });
+  };
   const openReport = (post: FeedPost) => {
     trackUmami('feed_report_open', { network: post.platform });
     setReportTarget(reportTargetOf(post));
@@ -715,6 +767,8 @@ export function FeedScreen({
                         now={now}
                         onOpenAuthor={videoAuthorOpener(post)}
                         onReport={() => openReport(post)}
+                        onBookmark={() => void bookmarks.toggle(post)}
+                        bookmarkPending={bookmarks.isPending(post.uri)}
                         playVideos
                       />
                     ) : (
@@ -724,8 +778,28 @@ export function FeedScreen({
                         onAction={(action) => void actions.act(post, action)}
                         onOpenAuthor={() => openAuthor(post)}
                         onReport={() => openReport(post)}
+                        onReplies={() => toggleReplies(post)}
+                        onTeaser={() => toggleReplies(post, 'teaser')}
+                        repliesOpen={openReplies.has(post.uri)}
+                        replies={
+                          openReplies.has(post.uri) ? (
+                            <FeedPostReplies
+                              post={post}
+                              linked={linked}
+                              reconnecting={reconnecting}
+                              onConnect={connectForReply}
+                              onReconnect={(network) => void reconnectNetwork(network, 'feed_reply_reconnect_click')}
+                              onReport={openReplyReport}
+                              onCollapse={() => toggleReplies(post)}
+                              hidden={hiddenReplies}
+                              now={now}
+                            />
+                          ) : null
+                        }
                         pending={{ like: actions.isPending(post.uri, 'like'), repost: actions.isPending(post.uri, 'repost') }}
-                        quote={post.quote ? <FeedQuoteCard quote={post.quote} /> : null}
+                        onBookmark={() => void bookmarks.toggle(post)}
+                        bookmarkPending={bookmarks.isPending(post.uri)}
+                        quote={post.quote ? <FeedQuoteCard quote={post.quote} compactMedia={shownMedia(post.media).length > 0} /> : null}
                         playVideos
                       />
                     )}
@@ -765,6 +839,26 @@ export function FeedScreen({
         }}
       />
 
+      <FeedBookmarkSheet
+        state={bookmarks.sheet}
+        busy={reconnecting}
+        onOpenChange={(open) => {
+          if (open || reconnecting) return;
+          bookmarks.closeSheet();
+        }}
+        onReconnect={() => {
+          const sheet = bookmarks.sheet;
+          if (!sheet || sheet.network === 'youtube') return;
+          trackUmami('feed_bookmark_reconnect_click', { network: sheet.network });
+          markBookmarkResend(sheet.network);
+          void reconnectNetwork(sheet.network, null);
+        }}
+        onRetry={() => {
+          if (bookmarks.sheet) trackUmami('feed_bookmark_retry', { network: bookmarks.sheet.network });
+          bookmarks.retry();
+        }}
+      />
+
       <AccountCardSheets sheets={videoAuthor.sheets} />
 
       <FeedReportSheet
@@ -772,7 +866,10 @@ export function FeedScreen({
         onOpenChange={(open) => {
           if (!open) setReportTarget(null);
         }}
-        onReported={(post) => feed.removePost(post.uri)}
+        onReported={(post) => {
+          if (post.variant === 'reply') setHiddenReplies((current) => new Set(current).add(post.uri));
+          else feed.removePost(post.uri);
+        }}
       />
 
       <ProfileSheet

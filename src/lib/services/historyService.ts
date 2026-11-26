@@ -95,6 +95,8 @@ export function toHistoryEntry(row: HistoryRow): HistoryEntry | null {
         case 'unlike':
         case 'repost':
         case 'unrepost':
+        case 'bookmark':
+        case 'unbookmark':
           return { ...base, type: 'feed_action', action: d.kind, network: platform, url: str(d.url), author: str(d.author) }
         case 'account_link':
         case 'account_unlink':

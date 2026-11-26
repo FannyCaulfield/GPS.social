@@ -4,8 +4,14 @@ import clsx from 'clsx';
 import { useEffect, useState, type ReactNode } from 'react';
 import { EndFeedError, EndFeedNoPost, EndFeedUpToDate } from '@/components/v3/feed/EndFeed';
 import { FeedActionSheet, FeedActionSheetContent, type FeedActionSheetState } from '@/components/v3/feed/FeedActionSheet';
+import { FeedBookmarkSheetContent } from '@/components/v3/feed/FeedBookmarkSheet';
+import type { FeedBookmarkSheetState } from '@/hooks/useFeedBookmarks';
+import { applyBookmark, isBookmarked } from '@/lib/v3/feedBookmarkScreen';
 import { FeedComposeButton } from '@/components/v3/feed/FeedComposeButton';
 import { FeedComposeSheet, FeedComposeSheetContent, type FeedComposeSheetContentProps } from '@/components/v3/feed/FeedComposeSheet';
+import { FeedPostRepliesView } from '@/components/v3/feed/FeedPostReplies';
+import type { FeedPostRepliesState, RepliesLoad, ReplySendStatus, ReplyTarget } from '@/hooks/useFeedReplies';
+import { sortReplies, type FeedReply, type FeedRepliesResponse, type RepliesSort } from '@/lib/v3/feedReplies';
 import type { ComposeImageItem } from '@/hooks/useFeedCompose';
 import type { FeedPlatform } from '@/lib/types/feedActions';
 import { composeBlocker } from '@/lib/v3/feedCompose';
@@ -259,6 +265,167 @@ function LiveCompose() {
   );
 }
 
+
+/* ── Réponses d'un post (26/11 ; esquisse « À voir avec David », cas 16) ─────────────────────── */
+
+const REPLY_POST = post({
+  replies: 6,
+  twin: { platform: 'mastodon', uri: 'https://piaille.fr/@sport/1', url: 'https://piaille.fr/@sport/1', actions: { liked: false, reposted: false } },
+});
+
+function demoReply(over: Partial<FeedReply> & Pick<FeedReply, 'uri'>): FeedReply {
+  return {
+    platform: 'bluesky',
+    parentUri: null,
+    depth: 1,
+    url: 'https://bsky.app/profile/alice/post/1',
+    createdAt: ago(2 * HOUR),
+    available: true,
+    handle: 'alice.bsky.social',
+    displayName: 'Alice',
+    avatarUrl: null,
+    text: 'Ça confirme ce qu’on voyait dans les données de septembre.',
+    mine: false,
+    member: false,
+    followed: false,
+    likes: 0,
+    liked: false,
+    media: [],
+    ...over,
+  };
+}
+
+const DEMO_REPLIES: FeedReply[] = [
+  demoReply({ uri: 'a', member: true, likes: 12, liked: true, media: [{ url: REMOTE_PICTURE, alt: 'un graphique', type: 'image/jpeg' }] }),
+  demoReply({ uri: 'b', likes: 3, platform: 'mastodon', parentUri: 'a', depth: 2, handle: 'bruno@piaille.fr', displayName: 'Bruno', createdAt: ago(HOUR), text: 'Source ? Je n’ai pas trouvé le rapport.' }),
+  demoReply({ uri: 'c', parentUri: 'a', depth: 2, createdAt: ago(50 * MIN), text: 'Lien dans le post d’origine : https://exemple.org/rapport' }),
+  demoReply({ uri: 'd', available: false, handle: null, displayName: null, text: '', createdAt: ago(40 * MIN) }),
+  demoReply({ uri: 'e', member: true, followed: true, likes: 2, platform: 'mastodon', handle: 'chloe@mastodon.social', displayName: 'Chloé', createdAt: ago(20 * MIN), text: 'Très intéressant, merci 🙏' }),
+];
+
+const DEMO_THREADS: FeedRepliesResponse = {
+  threads: [
+    { platform: 'bluesky', uri: REPLY_POST.uri, replies: 4, checkedAt: ago(3 * MIN), pending: false },
+    { platform: 'mastodon', uri: 'https://piaille.fr/@sport/1', replies: 2, checkedAt: ago(3 * MIN), pending: false },
+  ],
+  replies: DEMO_REPLIES,
+};
+
+/** Un état du bloc des réponses, sans hook ni appel (la vitrine). */
+function repliesState(over: Partial<FeedPostRepliesState> = {}): FeedPostRepliesState {
+  const load: RepliesLoad = { kind: 'ready', data: DEMO_THREADS };
+  return {
+    post: REPLY_POST,
+    load,
+    retryLoad: noop,
+    replies: DEMO_REPLIES,
+    expanded: false,
+    expand: noop,
+    target: { kind: 'post' },
+    replyTo: noop,
+    text: '',
+    setText: noop,
+    networks: ['bluesky', 'mastodon'],
+    toggleNetwork: noop,
+    limits: COMPOSE_LIMITS,
+    canSend: false,
+    tooLong: false,
+    status: { kind: 'editing' },
+    submit: noop,
+    retry: noop,
+    dismissFailure: noop,
+    sentOn: [],
+    sort: 'recent',
+    setSort: noop,
+    like: async () => undefined,
+    likePending: new Set(),
+    likeFailure: null,
+    dismissLikeFailure: noop,
+    images: [],
+    imageError: null,
+    addFiles: noop,
+    removeImage: noop,
+    setAlt: noop,
+    ...over,
+  };
+}
+
+const LINKED_BOTH: Record<FeedPlatform, boolean> = { bluesky: true, mastodon: true };
+
+/** Un post dont le 💬 déplie les réponses dessous, essayable : répondre (rien ne part), voir plus, masquer. */
+function LiveReplies() {
+  const [open, setOpen] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+  const [target, setTarget] = useState<ReplyTarget>({ kind: 'post' });
+  const [text, setText] = useState('');
+  const [mine, setMine] = useState<FeedReply[]>([]);
+  const [networks, setNetworks] = useState<FeedPlatform[]>(['bluesky', 'mastodon']);
+  const [sort, setSort] = useState<RepliesSort>('recent');
+  const [liked, setLiked] = useState<Record<string, boolean>>({});
+  const all = [...DEMO_REPLIES, ...mine].map((reply) =>
+    liked[reply.uri] === undefined || liked[reply.uri] === reply.liked
+      ? reply
+      : { ...reply, liked: liked[reply.uri], likes: Math.max(0, (reply.likes ?? 0) + (liked[reply.uri] ? 1 : -1)) },
+  );
+  const state = repliesState({
+    replies: sortReplies(all, sort),
+    sort,
+    setSort,
+    like: async (reply: FeedReply) => setLiked((current) => ({ ...current, [reply.uri]: !(current[reply.uri] ?? reply.liked) })),
+    expanded,
+    expand: () => setExpanded(true),
+    target,
+    text,
+    setText,
+    networks: target.kind === 'reply' ? [target.reply.platform] : networks,
+    toggleNetwork: (network: FeedPlatform) => setNetworks((current) => (current.includes(network) ? current.filter((entry) => entry !== network) : [...current, network])),
+    canSend: text.trim().length > 0,
+    replyTo: (reply: FeedReply | null) => setTarget(reply ? { kind: 'reply', reply } : { kind: 'post' }),
+    submit: () => {
+      const parent = target.kind === 'reply' ? target.reply : null;
+      setMine((current) => [
+        ...current,
+        demoReply({ uri: `mine-${current.length}`, mine: true, text, createdAt: new Date(NOW).toISOString(), parentUri: parent ? (parent.depth === 2 ? parent.parentUri : parent.uri) : null, depth: parent ? 2 : 1 }),
+      ]);
+      setExpanded(true);
+      setText('');
+      setTarget({ kind: 'post' });
+    },
+  });
+  return (
+    <Screen className="p-3">
+      <FeedPostCard
+        post={REPLY_POST}
+        now={NOW}
+        onAction={noop}
+        onReport={noop}
+        onReplies={() => setOpen((current) => !current)}
+        repliesOpen={open}
+        replies={<FeedPostRepliesView state={state} linked={LINKED_BOTH} onConnect={noop} onReconnect={noop} onReport={noop} onCollapse={() => setOpen(false)} now={NOW} />}
+      />
+    </Screen>
+  );
+}
+
+const SEND_FAILED: ReplySendStatus = {
+  kind: 'failed',
+  failure: { network: 'mastodon', code: 'ERR_FEED_NETWORK_UNAVAILABLE', kind: 'retry' },
+  failed: ['mastodon'],
+};
+
+const REPLIES_STATES: { label: string; state: FeedPostRepliesState; linked?: Record<FeedPlatform, boolean> }[] = [
+  { label: 'tout déplié, répondre à une réponse (son seul réseau)', state: repliesState({ expanded: true, target: { kind: 'reply', reply: DEMO_REPLIES[0] }, networks: ['bluesky'], text: 'Oui, et la tendance continue en octobre.', canSend: true }) },
+  { label: '♡ sur une réponse qui n’est pas parti', state: repliesState({ likeFailure: { uri: 'a', network: 'bluesky', code: 'ERR_AUTH_REAUTH_REQUIRED', kind: 'reconnect', undo: false } }) },
+  { label: 'une image jointe, sa description à écrire', state: repliesState({ text: 'Voici celui d’octobre', images: [{ id: 'i1', previewUrl: PICTURE, status: 'ready', blob: null, width: 680, height: 490, alt: '' }] }) },
+  { label: 'envoyée sur Bluesky, Mastodon en échec', state: repliesState({ status: SEND_FAILED, sentOn: ['bluesky'], text: 'Merci pour le lien' }) },
+  { label: 'chargement', state: repliesState({ load: { kind: 'loading' }, replies: [] }) },
+  { label: 'pas encore relues (le réseau en compte 3)', state: repliesState({ load: { kind: 'ready', data: { threads: [{ platform: 'bluesky', uri: REPLY_POST.uri, replies: 3, checkedAt: null, pending: true }], replies: [] } }, replies: [] }) },
+  { label: 'relues, mais le reste ne se lit pas ici (le réseau en compte 1)', state: repliesState({ post: { ...REPLY_POST, replies: 1, twin: null }, load: { kind: 'ready', data: { threads: [{ platform: 'bluesky', uri: REPLY_POST.uri, replies: 1, checkedAt: ago(10 * MIN), pending: false }], replies: [] } }, replies: [] }) },
+  { label: 'aucune réponse', state: repliesState({ post: { ...REPLY_POST, replies: 0, twin: null }, load: { kind: 'ready', data: { threads: [], replies: [] } }, replies: [], networks: ['bluesky'] }) },
+  { label: 'aucune réponse, réseau pas lié', state: repliesState({ post: { ...REPLY_POST, replies: 0, twin: null }, load: { kind: 'ready', data: { threads: [], replies: [] } }, replies: [], networks: [] }), linked: { bluesky: false, mastodon: false } },
+  { label: 'service muet', state: repliesState({ load: { kind: 'error', code: 'ERR_FEED_SERVICE_UNAVAILABLE' }, replies: [] }) },
+];
+
 function Demo({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -292,6 +459,25 @@ function LivePost({ initial }: { initial: FeedNetworkPost }) {
   const toggle = (action: FeedAction) => setValue((current) => applyFeedAction(current, action, 'post', !isActionActive(current, action)));
   return <FeedPostCard post={value} now={NOW} onAction={toggle} />;
 }
+
+/** Un post et une vidéo dont le signet répond, sans appel (26/11). */
+function LiveBookmark({ initial }: { initial: FeedPost }) {
+  const [value, setValue] = useState(initial);
+  const toggle = () => setValue((current) => applyBookmark(current, 'post', !isBookmarked(current)));
+  return value.platform === 'youtube' ? (
+    <FeedVideoCard post={value} now={NOW} onBookmark={toggle} onReport={noop} />
+  ) : (
+    <FeedPostCard post={value} now={NOW} onAction={noop} onBookmark={toggle} onReport={noop} />
+  );
+}
+
+const BOOKMARK_SHEETS: { label: string; state: FeedBookmarkSheetState }[] = [
+  { label: 'reconnect — connexion Bluesky d’avant les signets (pas une erreur)', state: { kind: 'reconnect', network: 'bluesky', code: 'ERR_FEED_SCOPE_MISSING' } },
+  { label: 'reconnect — session Mastodon à reconnecter', state: { kind: 'reconnect', network: 'mastodon', code: 'ERR_AUTH_REAUTH_REQUIRED' } },
+  { label: 'failed — le réseau n’a pas répondu', state: { kind: 'failed', network: 'mastodon', code: 'ERR_FEED_NETWORK_UNAVAILABLE' } },
+  { label: 'error — retrait impossible, réseau muet (« Réessayer »)', state: { kind: 'error', network: 'bluesky', code: 'ERR_FEED_NETWORK_UNAVAILABLE' } },
+  { label: 'error — ERR_SRV_INTERNAL (« Fermer », support)', state: { kind: 'error', network: 'youtube', code: 'ERR_SRV_INTERNAL' } },
+];
 
 const ACTION_SHEETS: { label: string; note?: string; state: FeedActionSheetState }[] = [
   { label: 'connect — réseau du post non lié, ♡ (aucun appel, pas de code)', state: { action: 'like', network: 'bluesky', kind: 'connect', code: null } },
@@ -517,7 +703,7 @@ const QUOTE_MASTODON: FeedQuote = {
   createdAt: ago(3 * HOUR),
   media: [],
 };
-const QUOTE_GONE: FeedQuote = { status: 'unavailable', platform: 'bluesky', uri: 'at://did:plc:tiers/app.bsky.feed.post/3', url: 'https://bsky.app/profile/did:plc:tiers/post/3' };
+const QUOTE_GONE: FeedQuote = { status: 'unavailable', platform: 'bluesky', uri: 'at://did:plc:tiers/app.bsky.feed.post/3', url: 'https://bsky.app/profile/did:plc:tiers/post/3', reason: 'login_required' };
 /** Les quatre cas du post cité, dans une colonne de la largeur donnée. */
 function QuoteColumn({ width }: { width: string }) {
   return (
@@ -548,7 +734,7 @@ function QuoteColumn({ width }: { width: string }) {
           post={post({ uri: `q-${width}-4`, text: 'Ma photo du jour, et le post qui m’a donné envie de sortir.', media: [{ url: REMOTE_PICTURE, alt: 'Une plage', type: 'image/jpeg' }] })}
           now={NOW}
           onAction={noop}
-          quote={<FeedQuoteCard quote={QUOTE_OK} />}
+          quote={<FeedQuoteCard quote={QUOTE_OK} compactMedia />}
         />
       </Screen>
     </div>
@@ -560,6 +746,24 @@ const bold = (text: string) => <b className="font-bold">{text}</b>;
 export function FeedParts() {
   return (
     <div className="flex flex-col gap-8 text-on-bg">
+      <Demo
+        label="Signet (26/11) — sur un post et une vidéo, essayable"
+        note="Non dessiné (esquisse « À voir avec David », Feeds, cas 15). BookmarkSimple de Phosphor (choisi le 26/11), à droite de 💬, plein en rose quand le post ou son jumeau est en signet ; aucun nombre. Une vidéo : chez GPS.social seulement."
+      >
+        <Screen className="flex flex-col gap-3 p-3">
+          <LiveBookmark initial={post()} />
+          <LiveBookmark initial={{ ...post(), bookmarked: true }} />
+          <LiveBookmark initial={video()} />
+        </Screen>
+      </Demo>
+      {BOOKMARK_SHEETS.map(({ label, state }) => (
+        <Demo key={label} label={`FeedBookmarkSheet — ${label}`}>
+          <Sheet error={state.kind === 'error'}>
+            <FeedBookmarkSheetContent state={state} onReconnect={noop} onRetry={noop} onClose={noop} />
+          </Sheet>
+        </Demo>
+      ))}
+
       <Demo label="FeedSubHeader — « N nouveaux posts en 48 h » (meta.windowPosts)" note="Figma SubHeader-relations, variante Feed (75:7343). « en 24H » de la maquette est une coquille. windowPosts null : rien.">
         <Screen className="flex flex-col gap-2 py-2">
           <FeedSubHeader windowPosts={1803} />
@@ -949,6 +1153,56 @@ export function FeedParts() {
           <ComposeFrame error={error}>
             <FeedComposeSheetContent {...COMPOSE_BASE} {...props} />
           </ComposeFrame>
+        </Demo>
+      ))}
+
+      <Demo label="FeedPostCard — le 💬 devient un bouton (26/11)" note="Avec `onReplies` (l’écran Feeds) : le 💬 et son nombre déplient les réponses sous le post, même à 0.">
+        <Screen className="p-3">
+          <div className="flex flex-col gap-3">
+            <FeedPostCard post={REPLY_POST} now={NOW} onAction={noop} onReplies={noop} onReport={noop} />
+            <FeedPostCard post={{ ...REPLY_POST, replies: 0 }} now={NOW} onAction={noop} onReplies={noop} onReport={noop} />
+          </div>
+        </Screen>
+      </Demo>
+      <Demo label="FeedPostCard — l’avant-goût sous le post replié (26/11)" note="Non dessiné (cas 17) : la première réponse (celle d’un membre suivi s’il y en a), son auteur et le début du texte ; un tap déplie les réponses.">
+        <Screen className="p-3">
+          <div className="flex flex-col gap-3">
+            <FeedPostCard
+              post={{ ...REPLY_POST, replyPreview: { platform: 'bluesky', handle: 'alice.bsky.social', displayName: 'Alice', avatarUrl: null, text: 'Ça confirme ce qu’on voyait dans les données de septembre, et ça va dans le même sens que le rapport d’octobre.', member: true, followed: false } }}
+              now={NOW}
+              onAction={noop}
+              onReplies={noop}
+              onTeaser={noop}
+            />
+            <FeedPostCard
+              post={{ ...REPLY_POST, replyPreview: { platform: 'mastodon', handle: 'chloe@mastodon.social', displayName: 'Chloé', avatarUrl: null, text: 'Très intéressant, merci 🙏', member: true, followed: true } }}
+              now={NOW}
+              onAction={noop}
+              onReplies={noop}
+              onTeaser={noop}
+            />
+          </div>
+        </Screen>
+      </Demo>
+      <Demo
+        label="FeedPostReplies — les réponses sous le post, essayable (26/11)"
+        note="Non dessiné (esquisse « sous le post » validée le 26/11, « À voir avec David », cas 16) : le 💬 déplie et replie ; sous un filet, les 3 premières réponses (deux niveaux, le point du réseau quand le post a un jumeau), « Voir les N autres réponses », « Masquer les réponses », le champ en bas du bloc. « Répondre » sous une réponse, « Envoyer » (la réponse apparaît, rien ne part)."
+      >
+        <LiveReplies />
+      </Demo>
+      {REPLIES_STATES.map(({ label, state, linked }) => (
+        <Demo key={label} label={`FeedPostReplies — ${label}`}>
+          <Screen className="p-3">
+            <FeedPostCard
+              post={state.post}
+              now={NOW}
+              onAction={noop}
+              onReport={noop}
+              onReplies={noop}
+              repliesOpen
+              replies={<FeedPostRepliesView state={state} linked={linked ?? LINKED_BOTH} onConnect={noop} onReconnect={noop} onReport={noop} onCollapse={noop} now={NOW} />}
+            />
+          </Screen>
         </Demo>
       ))}
 

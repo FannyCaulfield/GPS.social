@@ -8,13 +8,15 @@ import { useCommunities } from '@/components/v3/CommunitiesProvider';
 import { MapErrorPanel } from '@/components/v3/map/MapErrorPanel';
 import type { ErrorCode } from '@/lib/client-errors';
 import type { CommunityCatalog } from '@/lib/v3/communities';
-import { DISCOVER_API, discoverQuery, matchDiscoverCatalog, type DiscoverCatalogMatch } from '@/lib/v3/discover';
+import { DISCOVER_API, discoverQuery, rankDiscoverCatalog, type DiscoverCatalogMatch } from '@/lib/v3/discover';
 import { apiRequest } from '@/lib/v3/apiRequest';
 import { trackUmami } from '@/lib/v3/umami';
 import type { DiscoverSearchAccount, DiscoverSearchResponse } from '@/lib/types/discover';
 
 /** Le temps de frappe avant de chercher les organisations (une requête par pause, pas par lettre). */
 const SEARCH_DEBOUNCE_MS = 350;
+/** Sans tailles (l'aperçu des textes) : à longueur égale, l'ordre du catalogue. */
+const NO_SIZE = () => null;
 
 type AccountsState =
   | { status: 'idle' }
@@ -29,24 +31,30 @@ export type DiscoverSearchPick =
   | { kind: 'account'; account: DiscoverSearchAccount };
 
 /**
- * La recherche de `/discover` (16/11, « A ») : les communautés et les sous-communautés, cherchées
- * dans le catalogue déjà chargé par la page (aucun appel), et les personnes morales
- * (`GET /api/discover/search`, dès 3 caractères, après une pause de frappe). **Jamais un membre par son
- * nom.** Le texte saisi ne part jamais à Umami — sa longueur et le
- * nombre de résultats seulement.
+ * La recherche de `/discover` : les communautés et les sous-communautés, cherchées dans le catalogue
+ * déjà chargé par la page (aucun appel), et les comptes (`GET /api/discover/search`, dès 3 caractères,
+ * après une pause de frappe) — les personnes morales (16/11) et, depuis le 26/11 (Fanny, migration
+ * 166), **les membres visibles sur le graphe**, par leur nom et leurs pseudos. Le texte saisi ne part
+ * jamais à Umami — sa longueur et le nombre de résultats seulement.
  *
- * Mobile : dans une sheet (la loupe de l'en-tête, le champ de la carte de chiffres) ; desktop : dans le
- * panneau de gauche. Une erreur s'affiche dans la liste, avec son code ; « Réessayer » rejoue la même
- * saisie (pas pour un 429 par adresse).
+ * Deux listes, 4 résultats au plus chacune, **le nom affiché le plus court d'abord** (Fanny, 26/11) :
+ * les communautés et les sous-communautés ensemble, à longueur égale la plus grande (`sizeOf`) ; les
+ * comptes, triés par la route. Les sous-communautés gardent leur ligne « dans <communauté> ».
+ *
+ * Mobile : dans une sheet (la loupe de l'en-tête) ; desktop : dans le panneau. Une erreur s'affiche dans
+ * la liste, avec son code ; « Réessayer » rejoue la même saisie (pas pour un 429 par adresse).
  */
 export function DiscoverSearch({
   catalog,
+  sizeOf = NO_SIZE,
   autoFocus = false,
   onPick,
   onClose,
   tone = 'sheet',
 }: {
   catalog: CommunityCatalog | null;
+  /** La taille d'une communauté ou d'une sous-communauté trouvée (le départage à longueur égale) ; null : inconnue. */
+  sizeOf?: (match: DiscoverCatalogMatch) => number | null;
   /**
    * `panel` (desktop) : posée sur le verre du panneau — les couleurs du texte sur le fond (`text-on-bg`,
    * blanc en dark), comme les autres panneaux de l'app ; `sheet` (mobile) : celles de la sheet.
@@ -64,7 +72,10 @@ export function DiscoverSearch({
   const [raw, setRaw] = useState('');
   const [accounts, setAccounts] = useState<AccountsState>({ status: 'idle' });
   const [reads, setReads] = useState(0);
-  const matches = useMemo(() => matchDiscoverCatalog(raw, catalog), [raw, catalog]);
+  const matches = useMemo(
+    () => rankDiscoverCatalog(raw, catalog, (m) => (m.kind === 'sub' ? communities.subName(m.sub) : communities.name(m.community)) ?? null, sizeOf),
+    [raw, catalog, communities, sizeOf],
+  );
   const query = discoverQuery(raw);
 
   useEffect(() => {
@@ -108,8 +119,6 @@ export function DiscoverSearch({
     if (results === 0) trackUmami('discover_search_no_result', { length });
   }, [counted, accounts, matches.length]);
 
-  const communityMatches = matches.filter((m): m is Extract<DiscoverCatalogMatch, { kind: 'community' }> => m.kind === 'community');
-  const subMatches = matches.filter((m): m is Extract<DiscoverCatalogMatch, { kind: 'sub' }> => m.kind === 'sub');
   const foundAccounts = accounts.status === 'ready' ? accounts.accounts : [];
   const typed = raw.trim().length > 0;
   const nothing = accounts.status === 'ready' && matches.length === 0 && foundAccounts.length === 0;
@@ -162,36 +171,30 @@ export function DiscoverSearch({
       </div>
 
       <div className="flex min-h-0 flex-col" aria-busy={accounts.status === 'loading'}>
-        {communityMatches.length > 0 ? (
+        {matches.length > 0 ? (
           <section>
             <h3 className={heading}>{t('communities')}</h3>
             <ul className="flex flex-col">
-              {communityMatches.map((m) => (
-                <li key={`c:${m.community}`}>
-                  <button type="button" className={row} onClick={() => onPick({ kind: 'community', community: m.community })}>
-                    {dot(m.community)}
-                    <span className={clsx('min-w-0 truncate font-display text-field leading-[normal]', strong)}>{communities.name(m.community)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-        {subMatches.length > 0 ? (
-          <section>
-            <h3 className={heading}>{t('subCommunities')}</h3>
-            <ul className="flex flex-col">
-              {subMatches.map((m) => (
-                <li key={`s:${m.sub}`}>
-                  <button type="button" className={row} onClick={() => onPick({ kind: 'sub', community: m.community, sub: m.sub })}>
-                    {dot(m.community)}
-                    <span className="flex min-w-0 flex-col">
-                      <span className={clsx('min-w-0 truncate font-display text-field leading-[normal]', strong)}>{communities.subName(m.sub)}</span>
-                      <span className={clsx('min-w-0 truncate font-body text-caption leading-[normal]', muted)}>{t('inCommunity', { name: communities.name(m.community) ?? '' })}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
+              {matches.map((m) =>
+                m.kind === 'community' ? (
+                  <li key={`c:${m.community}`}>
+                    <button type="button" className={row} onClick={() => onPick({ kind: 'community', community: m.community })}>
+                      {dot(m.community)}
+                      <span className={clsx('min-w-0 truncate font-display text-field leading-[normal]', strong)}>{communities.name(m.community)}</span>
+                    </button>
+                  </li>
+                ) : (
+                  <li key={`s:${m.sub}`}>
+                    <button type="button" className={row} onClick={() => onPick({ kind: 'sub', community: m.community, sub: m.sub })}>
+                      {dot(m.community)}
+                      <span className="flex min-w-0 flex-col">
+                        <span className={clsx('min-w-0 truncate font-display text-field leading-[normal]', strong)}>{communities.subName(m.sub)}</span>
+                        <span className={clsx('min-w-0 truncate font-body text-caption leading-[normal]', muted)}>{t('inCommunity', { name: communities.name(m.community) ?? '' })}</span>
+                      </span>
+                    </button>
+                  </li>
+                ),
+              )}
             </ul>
           </section>
         ) : null}

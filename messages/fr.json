@@ -2,7 +2,7 @@
   "privacy_policy": {
     "title": "Note d'information sur la protection des données",
     "subtitle": "Institut des Systèmes Complexes Paris Ile de France | Janvier 2025",
-    "content": "<h2>CNRS ISC PIF</h2><p>Note d'information sur la protection des données dans le cadre de la recherche scientifique Projet Open Portability</p><p>Les réseaux sociaux et en particulier Twitter (maintenant X) ont dès le début constitué des objets de recherche privilégiés, notamment dans le domaine des sciences sociales computationnelles.</p><p>Une transition historique est en cours dans le paysage des réseaux sociaux. Le modèle de plateformes en sillo, incarné par Facebook, Insta, X (anciennement Twitter), etc. est progressivement rendu obsolète par des écosystèmes numériques comme Atmosphere ou le Fediverse où se déploient de nouveaux médias sociaux comme BlueSky ou Mastodon. La vie privée des utilisateurs y est mieux protégée et les services de médias sociaux y sont plus innovants. Des millions de comptes ont déjà migré vers ces écosystèmes, marquant un basculement vers des réseaux décentralisés et ouverts.</p><p>Cette transition est un phénomène social, économique et technologique majeur qui modifie l'espace numérique mondial et en particulier Européen et pourrait permettre à l'Europe de retrouver une souveraineté numérique.</p><h2>I. Description du projet et du traitement</h2><p>Les objectifs de la recherche sont les suivants : Analyser la différence entre environnements numériques ouverts et fermés de type micro-blogging du point de vue des dynamiques sociales et des débats en ligne. Étudier comme cas d'étude la migration en cours entre les réseaux sociaux fermés tels que X et des espaces basés sur les protocoles ouverts AT Protocol et Activity Pub. Étudier de nouvelles manière de construire des fils d'actualité multi-réseaux. Développer de nouvelles manière d'apporter du contexte aux utilisateurs à propos de l'information qu'ils consomment. Étudier l'appropriation des espaces numériques décentralisés sur le long terme (horizon 5 ans).</p><p>Le projet OpenPortability implique :</p><ul><li>La collecte et le stockage de données pour la portabilité de données entre réseaux sociaux</li><li>La collecte et le stockage de données pour la réalisation d'une photographie de la structure sociale du réseau X</li><li>La collecte de données et le stockage de données pour la réalisation d'une photographie des structures sociales des réseaux alternatifs</li><li>La portabilité des données</li><li>La collecte des messages rendus publics sur différents réseaux sociaux pour l'expérimentation de nouvelles manières de faire des fils d'actualité</li><li>Le traitement et l'analyse des données</li></ul><h2>II. Collecte des données, destinataires et conservation</h2><p>Les données déjà publiques collectées directement auprès des personnes et traitées sont :</p><ul><li>Les identifiants numériques sur les réseaux sociaux (user name ID)</li><li>Les noms de profil sur les réseaux sociaux</li><li>Les listes publiques des abonnés et abonnements</li><li>Les messages publics publiés par l'utilisateur par l'intermédiaire de ses comptes</li></ul><p>Les données privée collectées directement auprès des personnes et traitées uniquement à des fin de service sont :</p><ul><li>Les adresses mail</li></ul><p>La politique de protection des données personnelles de Bluesky figure sur le site : <link>https://bsky.social/about/support/privacy-policy</link></p><p>La politique de protection des données personnelles de Mastodon est accessible sur le site <link>https://joinmastodon.org/fr/servers</link></p><p>La politique de protection des données personnelles de YouTube est accessible sur le site <link>https://www.youtube.com/intl/all_fr/howyoutubeworks/privacy</link></p><p>La politique de protection des données personnelles de LinkedIn est accessible sur le site <link>https://fr.linkedin.com/legal/privacy-policy</link></p><p>La politique de protection des données personnelles de X est accessible sur le site <link>https://privacy.x.com/fr</link></p><h2>III. Mesures de sécurité</h2><p>Afin de garantir la confidentialité et la protection des données, les mesures sont prises en application de la politique de sécurité des systèmes d'information de l'Etat, appliquée au CNRS. Les données sont hébergées en France sur les serveurs du CNRS.</p><h2>IV. Exercice de vos droits</h2><p>Vous pouvez accéder et obtenir copie des données vous concernant, vous opposer au traitement de ces données ou les faire rectifier. Vous disposez également d'un droit à la limitation du traitement de vos données. Vous pouvez exercer ces droits en vous adressant auprès du responsable de traitement à l'Institut des Systèmes Complexes-Paris Ile de France, localisé, 113 rue Nationale 75013 Paris, ou avec le formulaire de contact disponible sur <link>https://gps.social/</link></p><p>Vous pouvez contacter également la Déléguée à la Protection des Données (DPD) du CNRS à l'adresse suivante : CNRS - Service protection des données, 2 rue Jean Zay, 54519 Vandoeuvre-lès-Nancy - dpd.demandes@cnrs.fr.</p><p>Si vous estimez que vos droits Informatique et Libertés ne sont pas respectés, vous avez la possibilité d'introduire une réclamation en ligne auprès de la CNIL, 3 Place de Fontenoy, TSA 80715 – 75334 Paris Cedex 07 (<link>https://www.cnil.fr/</link>).</p>"
+    "content": "<h2>CNRS ISC PIF</h2><p>Note d'information sur la protection des données dans le cadre de la recherche scientifique Projet Open Portability</p><p>Les réseaux sociaux et en particulier Twitter (maintenant X) ont dès le début constitué des objets de recherche privilégiés, notamment dans le domaine des sciences sociales computationnelles.</p><p>Une transition historique est en cours dans le paysage des réseaux sociaux. Le modèle de plateformes en sillo, incarné par Facebook, Insta, X (anciennement Twitter), etc. est progressivement rendu obsolète par des écosystèmes numériques comme Atmosphere ou le Fediverse où se déploient de nouveaux médias sociaux comme BlueSky ou Mastodon. La vie privée des utilisateurs y est mieux protégée et les services de médias sociaux y sont plus innovants. Des millions de comptes ont déjà migré vers ces écosystèmes, marquant un basculement vers des réseaux décentralisés et ouverts.</p><p>Cette transition est un phénomène social, économique et technologique majeur qui modifie l'espace numérique mondial et en particulier Européen et pourrait permettre à l'Europe de retrouver une souveraineté numérique.</p><h2>I. Description du projet et du traitement</h2><p>Les objectifs de la recherche sont les suivants : Analyser la différence entre environnements numériques ouverts et fermés de type micro-blogging du point de vue des dynamiques sociales et des débats en ligne. Étudier comme cas d'étude la migration en cours entre les réseaux sociaux fermés tels que X et des espaces basés sur les protocoles ouverts AT Protocol et Activity Pub. Étudier de nouvelles manière de construire des fils d'actualité multi-réseaux. Développer de nouvelles manière d'apporter du contexte aux utilisateurs à propos de l'information qu'ils consomment. Étudier l'appropriation des espaces numériques décentralisés sur le long terme (horizon 5 ans).</p><p>Le projet OpenPortability implique :</p><ul><li>La collecte et le stockage de données pour la portabilité de données entre réseaux sociaux</li><li>La collecte et le stockage de données pour la réalisation d'une photographie de la structure sociale du réseau X</li><li>La collecte de données et le stockage de données pour la réalisation d'une photographie des structures sociales des réseaux alternatifs</li><li>La portabilité des données</li><li>La collecte des messages rendus publics sur différents réseaux sociaux pour l'expérimentation de nouvelles manières de faire des fils d'actualité</li><li>Le traitement et l'analyse des données</li></ul><h2>II. Collecte des données, destinataires et conservation</h2><p>Les données déjà publiques collectées directement auprès des personnes et traitées sont :</p><ul><li>Les identifiants numériques sur les réseaux sociaux (user name ID)</li><li>Les noms de profil sur les réseaux sociaux</li><li>Les listes publiques des abonnés et abonnements</li><li>Les messages publics publiés par l'utilisateur par l'intermédiaire de ses comptes</li></ul><p>Les données privée collectées directement auprès des personnes et traitées uniquement à des fin de service sont :</p><ul><li>Les adresses mail</li></ul><p>La politique de protection des données personnelles de Bluesky figure sur le site : <link>https://bsky.social/about/support/privacy-policy</link></p><p>La politique de protection des données personnelles de Mastodon est accessible sur le site <link>https://joinmastodon.org/fr/servers</link></p><p>La politique de protection des données personnelles de YouTube est accessible sur le site <link>https://www.youtube.com/intl/all_fr/howyoutubeworks/privacy</link></p><p>La politique de protection des données personnelles de LinkedIn est accessible sur le site <link>https://fr.linkedin.com/legal/privacy-policy</link></p><p>La politique de protection des données personnelles de X est accessible sur le site <link>https://privacy.x.com/fr</link></p><h2>III. Mesures de sécurité</h2><p>Afin de garantir la confidentialité et la protection des données, les mesures sont prises en application de la politique de sécurité des systèmes d'information de l'Etat, appliquée au CNRS. Les données sont hébergées en France sur les serveurs du CNRS.</p><h2>IV. Exercice de vos droits</h2><p>Vous pouvez accéder et obtenir copie des données vous concernant, vous opposer au traitement de ces données ou les faire rectifier. Vous disposez également d'un droit à la limitation du traitement de vos données. Vous pouvez exercer ces droits en vous adressant auprès du responsable de traitement à l'Institut des Systèmes Complexes-Paris Ile de France, localisé, 113 rue Nationale 75013 Paris, ou avec le formulaire de contact disponible sur <link>https://gps.social/</link></p><p>Vous pouvez contacter également la Déléguée à la Protection des Données (DPD) du CNRS à l'adresse suivante : CNRS - Service protection des données, 2 rue Jean Zay, 54519 Vandoeuvre-lès-Nancy - dpd.demandes@cnrs.fr.</p><p>Si vous estimez que vos droits Informatique et Libertés ne sont pas respectés, vous avez la possibilité d'introduire une réclamation en ligne auprès de la CNIL, 3 Place de Fontenoy, TSA 80715 – 75334 Paris Cedex 07 (<link>https://www.cnil.fr/</link>).</p><h2>V. Données Google et YouTube</h2><p>Cette section décrit ce que GPS.social fait des données reçues de Google quand vous reliez votre compte YouTube. Relier YouTube est facultatif.</p><p>Données consultées. Quand vous reliez votre compte YouTube, GPS.social demande à Google un accès en lecture seule à votre compte YouTube (l’autorisation youtube.readonly) et votre profil Google de base. Nous consultons :</p><ul><li>le nom, l’adresse e-mail, la photo et l’identifiant de votre compte Google ;</li><li>l’identifiant, le nom, l’adresse et le nombre de vidéos de votre chaîne YouTube ;</li><li>la liste des chaînes auxquelles vous êtes abonné·e sur YouTube (leur identifiant, nom, description, adresse et vignette).</li></ul><p>GPS.social ne publie, ne modifie et ne supprime jamais rien sur votre compte YouTube.</p><p>Utilisation. Ces données servent uniquement à des fonctions que vous voyez dans GPS.social :</p><ul><li>relier votre compte YouTube à votre compte GPS.social ;</li><li>afficher votre chaîne YouTube (son nom et un lien) sur votre carte de profil GPS.social, visible des autres membres, quand votre chaîne a des vidéos ;</li><li>si vous acceptez de partager vos posts dans les feeds, afficher vos vidéos publiques dans les feeds des personnes qui vous suivent ;</li><li>afficher dans votre feed personnel les vidéos et les posts des comptes publics (médias, institutions) auxquels vous êtes abonné·e sur YouTube.</li></ul><p>La liste de vos abonnements n’est jamais montrée à d’autres personnes. Les données Google ne servent pas à la publicité, ne sont pas vendues et ne servent pas à développer, améliorer ou entraîner des modèles d’intelligence artificielle ou d’apprentissage automatique.</p><p>Partage. L’identifiant de votre chaîne YouTube et la liste des comptes publics que vous suivez sont transmis au service de feed de GPS.social, opéré par la même équipe de recherche à l’Institut des Systèmes Complexes Paris Île-de-France (CNRS), qui construit les feeds et lit la liste publique de vos vidéos. Aucune autre donnée Google n’est partagée avec quiconque.</p><p>Protection. Les données sont hébergées en France sur des serveurs du CNRS (section III). Les jetons d’accès fournis par Google sont chiffrés dans notre base de données, tous les échanges passent par HTTPS et l’accès à la base est réservé aux services de GPS.social.</p><p>Conservation et suppression. Nous gardons ces données tant que votre compte YouTube est relié à GPS.social, et les mettons à jour à chaque synchronisation. Si vous déliez YouTube dans les Réglages, vos abonnements et vos jetons d’accès Google sont supprimés et vos vidéos sont retirées des feeds. Si vous supprimez votre compte GPS.social, toutes vos données sont supprimées. Vous pouvez aussi retirer à tout moment l’accès de GPS.social depuis la page des autorisations de votre compte Google : <link>https://myaccount.google.com/permissions</link></p><p>GPS.social utilise les services d’API YouTube. En reliant votre compte YouTube, vous acceptez les conditions d’utilisation de YouTube : <link>https://www.youtube.com/t/terms</link>. Les règles de confidentialité de Google s’appliquent aussi : <link>https://policies.google.com/privacy</link></p><p>L’utilisation et le transfert par GPS.social des informations reçues des API Google respectent le règlement Google API Services User Data Policy, y compris les exigences « Limited Use » : <link>https://developers.google.com/terms/api-services-user-data-policy</link></p>"
   },
   "notFound": {
     "title": "Page introuvable",
@@ -273,6 +273,12 @@
     },
     "cta": "Calculer ma position",
     "incognito": "Explorer incognito",
+    "links": {
+      "label": "Informations sur GPS.social",
+      "donate": "Soutenir",
+      "privacy": "Confidentialité",
+      "legal": "Mentions légales"
+    },
     "stats": {
       "loading": "Chargement des chiffres",
       "communities": "{count, plural, =0 {communauté active} one {communauté active} other {communautés actives}}",
@@ -704,7 +710,9 @@
       "feedPosts": "Mes posts dans les feeds",
       "feedPostsDescription": "Vos posts publics Bluesky et Mastodon apparaissent dans le feed des autres membres, sous un seul nom et une seule photo. Activé par défaut pour tous les membres.",
       "history": "Mon historique",
-      "historyDescription": "Consentements, suivis, likes, comptes liés…"
+      "historyDescription": "Consentements, suivis, likes, comptes liés…",
+      "bookmarks": "Mes signets",
+      "bookmarksDescription": "Les posts que vous avez gardés depuis GPS.social"
     },
     "account": {
       "title": "Mon compte",
@@ -802,17 +810,16 @@
     "legalPage": {
       "metaTitle": "Mentions légales",
       "title": "Mentions légales",
-      "publisherTitle": "Éditeur",
-      "publisher": "GPS.social est édité par le Centre national de la recherche scientifique (CNRS), dans le cadre du projet de recherche OpenPortability de l’Institut des systèmes complexes de Paris Île-de-France (ISC-PIF, CNRS).",
-      "publisherAddress": "CNRS — 3, rue Michel-Ange, 75794 Paris Cedex 16, France.",
-      "directorTitle": "Directeur de la publication",
-      "director": "David Chavalarias.",
-      "hostTitle": "Hébergement",
-      "host": "Le service est hébergé par l’ISC-PIF (CNRS), 113, rue Nationale, 75013 Paris, France.",
+      "intro": "GPS.social est un projet de l’Institut des Systèmes Complexes de Paris Île-de-France, laboratoire CNRS.",
+      "hostTitle": "Hébergement (serveur)",
+      "host": "Le service est développé et opéré par l’Institut des Systèmes Complexes de Paris Île-de-France (CNRS). Les serveurs (données et calcul) se situent au Laboratoire de Physique des 2 Infinis Irène Joliot Curie, 15 Rue Georges Clemenceau, 91400 Orsay (cloud mutualisé).",
       "teamTitle": "Équipe",
-      "team": "Conception, architecture et développement : <link>Fanny Fougeard</link>.",
-      "design": "Design : {name}.",
-      "designWithLink": "Design : <link>{name}</link>.",
+      "team": "Responsable scientifique et direction de projet (PI) : David Chavalarias.",
+      "devTitle": "Développement",
+      "lead": "Lead développeuse (Architecture, conception, design et développement) : <link>Fanny Fougeard</link>",
+      "design": "Consultant Design UI/UX : {name}.",
+      "designWithLink": "Consultant Design UI/UX : <link>{name}</link>.",
+      "security": "Consultant en sécurité : <link>{name}</link>.",
       "contactTitle": "Nous écrire",
       "contact": "Écrivez-nous <link>ici</link>.",
       "dataTitle": "Données personnelles",
@@ -941,6 +948,8 @@
         "unlike": "Vous avez retiré votre like",
         "repost": "Vous avez partagé un post",
         "unrepost": "Vous avez retiré votre partage",
+        "bookmark": "Vous avez mis un post en signet",
+        "unbookmark": "Vous avez retiré un signet",
         "author": "De {author} sur {network}",
         "authorUnknown": "Sur {network}",
         "open": "Voir le post"
@@ -986,6 +995,39 @@
           "failed": "Pas aboutie"
         }
       }
+    },
+    "bookmarksPage": {
+      "metaTitle": "Mes signets",
+      "title": "Mes signets",
+      "intro": "Les posts que vous avez gardés depuis GPS.social, du plus récent au plus ancien. Ceux faits directement sur Bluesky ou Mastodon n’y sont pas.",
+      "loading": "Chargement de vos signets",
+      "retry": "Réessayer",
+      "empty": {
+        "title": "Aucun signet pour l’instant",
+        "body": "Touchez le signet sous un post du feed : il est gardé ici, et aussi sur Bluesky ou Mastodon quand c’est possible.",
+        "action": "Aller au feed"
+      },
+      "pending": {
+        "send": "{count, plural, one {# signet n’est pas encore sur {network}.} other {# signets ne sont pas encore sur {network}.}}",
+        "reconnect": "{count, plural, one {# signet n’est pas encore sur {network} : votre connexion date d’avant les signets. Reconnectez-vous une fois pour l’y envoyer.} other {# signets ne sont pas encore sur {network} : votre connexion date d’avant les signets. Reconnectez-vous une fois pour les y envoyer.}}",
+        "notLinked": "{count, plural, one {# signet est gardé sur GPS.social seulement : votre compte {network} n’est pas lié.} other {# signets sont gardés sur GPS.social seulement : votre compte {network} n’est pas lié.}}",
+        "sendAction": "Envoyer sur {network}",
+        "reconnectAction": "Reconnecter {network}"
+      },
+      "status": {
+        "sent": "{network} · aussi en signet sur {network}",
+        "localOnly": "{network} · gardé sur GPS.social seulement",
+        "notSent": "{network} · gardé sur GPS.social, pas encore sur {network}",
+        "notLinked": "{network} · gardé sur GPS.social seulement"
+      },
+      "unavailable": {
+        "title": "Post plus disponible",
+        "body": "Supprimé, ou {network} ne répond pas. Voir sur {network} →",
+        "bodyAuthor": "De {author}. Supprimé, ou {network} ne répond pas. Voir sur {network} →"
+      },
+      "open": "Voir le post de {name} sur {network} (nouvel onglet)",
+      "openUnavailable": "Voir le post sur {network} (nouvel onglet)",
+      "remove": "Retirer le signet du post de {name}"
     }
   },
   "v3About": {
@@ -1569,13 +1611,20 @@
       "reposts": "{count, plural, one {# partage} other {# partages}}",
       "replies": "{count, plural, one {# réponse} other {# réponses}}",
       "linkNewTab": "{label} (nouvel onglet)",
-      "openAuthor": "Voir le profil de {name}"
+      "openAuthor": "Voir le profil de {name}",
+      "openReplies": "{count, plural, =0 {Répondre} one {Voir la réponse et répondre} other {Voir les # réponses et répondre}}",
+      "closeReplies": "Masquer les réponses"
     },
     "quote": {
       "open": "Ouvrir le post cité de {name} sur {network} (nouvel onglet)",
       "openUnavailable": "Post cité non disponible : le voir sur {network} (nouvel onglet)",
       "unavailableTitle": "Post cité non disponible",
-      "seeOn": "Voir sur {network} →"
+      "seeOn": "Voir sur {network} →",
+      "unavailableReason": {
+        "login_required": "Son auteur ne le montre qu’aux personnes connectées à {network}.",
+        "restricted": "Masqué par son auteur ou par la modération de {network}.",
+        "deleted": "Il a été supprimé."
+      }
     },
     "video": {
       "open": "Regarder « {title} » de {name} sur YouTube (nouvel onglet)",
@@ -1636,6 +1685,12 @@
         "title": "Signaler cette vidéo",
         "body": "Dites-nous ce qui ne va pas. L’équipe de GPS.social est prévenue tout de suite, et cette vidéo ne vous sera plus montrée.",
         "sentBody": "Merci. L’équipe va regarder cette vidéo. Elle ne vous sera plus montrée dans vos feeds."
+      },
+      "reply": {
+        "title": "Signaler cette réponse",
+        "body": "Dites-nous ce qui ne va pas. L’équipe de GPS.social est prévenue tout de suite, et cette réponse ne vous sera plus montrée.",
+        "sentBody": "Merci. L’équipe va regarder cette réponse. Elle ne vous sera plus montrée.",
+        "label": "Signaler une réponse"
       }
     },
     "compose": {
@@ -1691,6 +1746,56 @@
       "connect": "Connecter {network} pour suivre",
       "reconnect": "Reconnecter {network} pour suivre",
       "loading": "Chargement du profil…"
+    },
+    "bookmark": {
+      "label": "Signet",
+      "add": "Mettre en signet",
+      "remove": "Retirer le signet",
+      "kept": {
+        "title": "Signet gardé sur GPS.social",
+        "reconnectBody": "Votre connexion à {network} date d’avant les signets : il n’y est pas encore. Reconnectez-vous une fois pour l’envoyer aussi sur {network}.",
+        "failedBody": "{network} n’a pas répondu : il n’y est pas encore. Vous pourrez l’y envoyer depuis Réglages › Mes signets.",
+        "reconnect": "Reconnecter {network}",
+        "later": "Plus tard"
+      }
+    },
+    "replies": {
+      "label": "Réponses à un post",
+      "loading": "Lecture des réponses",
+      "retryLoad": "Réessayer",
+      "emptyPending": "{count, plural, one {Le réseau en compte une : elle arrive ici en quelques minutes.} other {Le réseau en compte # : elles arrivent ici en quelques minutes.}}",
+      "emptyNone": "Personne n’a encore répondu.",
+      "more": "Voir la suite sur {network}",
+      "you": "Vous",
+      "openReply": "Ouvrir la réponse sur {network} (nouvel onglet)",
+      "reply": "Répondre",
+      "replyToLabel": "Répondre à {name}",
+      "unavailableTitle": "Réponse non disponible",
+      "unavailableBody": "Son auteur ne partage pas ses posts sur GPS.social.",
+      "sentOn": "Envoyée sur {network}.",
+      "retryOn": "Réessayer sur {network}",
+      "backToText": "Revenir au texte",
+      "connect": "Connecter {network} pour répondre",
+      "replyingTo": "En réponse à {name}",
+      "replyToPost": "Répondre au post plutôt",
+      "textLabel": "Votre réponse",
+      "placeholder": "Répondre à {name}…",
+      "tooLong": "Votre réponse est trop longue pour ce réseau.",
+      "sent": "envoyée",
+      "sending": "Envoi en cours",
+      "send": "Envoyer",
+      "placeholderFirst": "Écrire la première réponse…",
+      "showMore": "{count, plural, one {Voir l’autre réponse} other {Voir les # autres réponses}}",
+      "hide": "Masquer les réponses",
+      "emptyElsewhere": "{count, plural, one {Le réseau en compte une, mais elle ne se lit pas ici : réponse privée, supprimée, ou venue d’une instance que celle de l’auteur ne connaît pas.} other {Le réseau en compte #, mais elles ne se lisent pas ici : réponses privées, supprimées, ou venues d’instances que celle de l’auteur ne connaît pas.}}",
+      "member": "Membre de GPS.social",
+      "likeFailed": "Le ♡ n’est pas parti sur {network}.",
+      "followed": "vous suivez",
+      "sortLabel": "Ordre des réponses",
+      "sortRecent": "Les plus récentes",
+      "sortLiked": "Les plus aimées",
+      "teaser": "{name} a répondu :",
+      "teaserFollowed": "{name}, que vous suivez, a répondu :"
     }
   },
   "v3Search": {
@@ -1885,16 +1990,15 @@
     "computePosition": "Calculer ma position",
     "computePositionCta": "Calculer ma position →",
     "search": {
-      "label": "Rechercher une communauté ou une organisation",
-      "placeholder": "Une communauté, une organisation…",
+      "label": "Rechercher une communauté, une organisation ou une personne",
+      "placeholder": "Une communauté, un nom, un pseudo…",
       "clear": "Effacer la saisie",
       "close": "Fermer la recherche",
       "communities": "Communautés",
-      "subCommunities": "Sous-communautés",
-      "accounts": "Organisations",
+      "accounts": "Comptes",
       "inCommunity": "dans {name}",
-      "accountsSoon": "Encore une lettre pour chercher les organisations.",
-      "loading": "Recherche des organisations…",
+      "accountsSoon": "Encore une lettre pour chercher les comptes.",
+      "loading": "Recherche des comptes…",
       "noResult": "Aucun résultat pour cette saisie.",
       "results": "{count, plural, =0 {Aucun résultat} one {# résultat} other {# résultats}}",
       "openAccount": "Voir {name} sur la carte"

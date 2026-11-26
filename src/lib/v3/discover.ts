@@ -1,6 +1,6 @@
 import type { CommunityInfluencer, CommunityListCard } from '@/lib/types/community';
 import type { DiscoverCardResponse, DiscoverInfluencer } from '@/lib/types/discover';
-import { DISCOVER_SEARCH_MAX, DISCOVER_SEARCH_MIN } from '@/lib/types/discover';
+import { DISCOVER_SEARCH_LIMIT, DISCOVER_SEARCH_MAX, DISCOVER_SEARCH_MIN } from '@/lib/types/discover';
 import type { CommunityCatalog } from './communities';
 import { v3EntryTarget } from './entry';
 import { V3_APP_COMMUNITY_PATH, V3_APP_PATH, V3_LANDING_PATH } from './routes';
@@ -98,9 +98,49 @@ export function discoverQuery(raw: string): string | null {
   return length >= DISCOVER_SEARCH_MIN && length <= DISCOVER_SEARCH_MAX ? query : null;
 }
 
-/** La recherche dans le catalogue, partagée avec la recherche de l'app (`matchCatalog`, `search.ts`). */
+/**
+ * La recherche dans le catalogue, partagée avec la recherche de l'app (`matchCatalog`, `search.ts`) :
+ * toutes les communautés et sous-communautés trouvées, sans plafond — `rankDiscoverCatalog` en garde 4.
+ */
 export type DiscoverCatalogMatch = CatalogMatch;
-export const matchDiscoverCatalog = matchCatalog;
+export function matchDiscoverCatalog(raw: string | null, catalog: CommunityCatalog | null): DiscoverCatalogMatch[] {
+  return matchCatalog(raw, catalog, Number.POSITIVE_INFINITY);
+}
+
+/**
+ * Le tri de la recherche de `/discover` (Fanny, 26/11) : **le nom le plus court d'abord** — le nom qui
+ * s'affiche, compté en caractères ; à longueur égale, le plus grand `weightOf` (la taille d'une
+ * communauté) ; puis l'ordre reçu (le tri est stable : pour les personnes morales, celui de la base).
+ */
+export function byShortestName<T>(items: readonly T[], nameOf: (item: T) => string, weightOf?: (item: T) => number | null): T[] {
+  const length = (item: T) => [...nameOf(item).trim()].length;
+  return [...items].sort((a, b) => length(a) - length(b) || (weightOf ? (weightOf(b) ?? -1) - (weightOf(a) ?? -1) : 0));
+}
+
+/**
+ * La liste des communautés et sous-communautés de la recherche de `/discover` (26/11) : 4 au plus
+ * (`DISCOVER_SEARCH_LIMIT`), le nom affiché le plus court d'abord, à longueur égale la plus grande.
+ * `nameOf` : le nom dans la langue de la page (`useCommunities`) ; `sizeOf` : sa taille, null si inconnue.
+ */
+export function rankDiscoverCatalog(
+  raw: string | null,
+  catalog: CommunityCatalog | null,
+  nameOf: (match: DiscoverCatalogMatch) => string | null,
+  sizeOf: (match: DiscoverCatalogMatch) => number | null,
+  limit = DISCOVER_SEARCH_LIMIT,
+): DiscoverCatalogMatch[] {
+  const named = matchDiscoverCatalog(raw, catalog).filter((match) => nameOf(match));
+  return byShortestName(named, (match) => nameOf(match) ?? '', sizeOf).slice(0, limit);
+}
+
+/**
+ * Les comptes de la recherche de `/discover` (26/11 : personnes morales et membres visibles), triés par le service après les noms des
+ * membres (`withMemberNames`) : 4 au plus, le nom affiché le plus court d'abord ; à longueur égale,
+ * l'ordre de la base (142, 166 : un nom qui commence par la saisie, puis le degré du nœud).
+ */
+export function rankDiscoverAccounts<T extends { name: string }>(accounts: readonly T[], limit = DISCOVER_SEARCH_LIMIT): T[] {
+  return byShortestName(accounts, (account) => account.name).slice(0, limit);
+}
 
 /**
  * Qui voit `/discover` : sans session, la page (null) ; sinon l'aiguillage du v3 (`v3EntryTarget`, règle

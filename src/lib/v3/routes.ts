@@ -105,12 +105,22 @@ export const V3_SETTINGS_NEWSLETTERS_PATH = `${V3_APP_SETTINGS_PATH}/newsletters
 export const V3_SETTINGS_IDENTITY_PATH = `${V3_APP_SETTINGS_PATH}/identity`;
 /** Réglages › Votre historique (« Mes données », H1, 12/11 et 13/11). */
 export const V3_SETTINGS_HISTORY_PATH = `${V3_APP_SETTINGS_PATH}/history`;
+/** Réglages › Mes signets (26/11/2026) : sous « Mes données ». */
+export const V3_SETTINGS_BOOKMARKS_PATH = `${V3_APP_SETTINGS_PATH}/bookmarks`;
 /** Réglages › Mentions légales (« À propos », 10/11). */
 export const V3_SETTINGS_LEGAL_PATH = `${V3_APP_SETTINGS_PATH}/legal`;
 /** La politique de confidentialité : page publique (connecté ou non), au dessin du v3 depuis le 13/11 ; ouverte par « À propos ». */
 export const PRIVACY_POLICY_PATH = '/privacy_policy';
 /**
- * « Revenir à l'appli » de la page 404 et de la politique de confidentialité (13/11) : l'app pour
+ * Les pages sans compte (26/11 ; `docs/etat/ETAT_don.md`, `docs/etat/ETAT_a_propos.md`), au dessin de la
+ * politique de confidentialité : « Soutenir » (le contenu de `V3_APP_DONATE_PATH`) et les Mentions
+ * légales (celui de `V3_SETTINGS_LEGAL_PATH`). Ouvertes depuis la Landing et `/discover`.
+ */
+export const PUBLIC_DONATE_PATH = '/soutenir';
+export const PUBLIC_LEGAL_PATH = '/mentions-legales';
+/**
+ * « Revenir à l'appli » de la page 404 et des pages publiques (politique de confidentialité 13/11,
+ * Soutenir et Mentions légales 26/11) : l'app pour
  * une session ouverte (sa garde renvoie vers l'onboarding qui n'est pas fini), la landing sinon.
  */
 export function backToAppPath(signedIn: boolean): string {
