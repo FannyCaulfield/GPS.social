@@ -74,9 +74,12 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
     identifier: 'custom',
     message: 'Too many support requests for this email address today.'
   },
+  // Lue par les Réglages, leurs sous-pages et le feed à chaque visite, écrite à chaque bouton : à 10
+  // le compte en prod atteignait la limite en testant (27/11, 429 → boutons grisés). GET et POST
+  // partagent le compteur.
   '/api/newsletter/request': {
     windowMs: 5 * 60 * 1000,
-    maxRequests: 10,          // Plus permissif pour les updates de consentements
+    maxRequests: 60,
     identifier: 'userId'
   },
   '/api/share': {

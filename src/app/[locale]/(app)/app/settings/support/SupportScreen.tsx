@@ -1,9 +1,9 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { SettingsCard } from '@/components/v3/settings/SettingsCard';
-import { SettingsErrorModal, type SettingsFailure } from '@/components/v3/settings/SettingsErrorModal';
+import { SettingsErrorModal, canRetry, type SettingsFailure } from '@/components/v3/settings/SettingsErrorModal';
 import { SettingsWhyBand } from '@/components/v3/settings/SettingsInfoLink';
 import { SettingsSubHeader } from '@/components/v3/settings/SettingsSubHeader';
 import { useNewsletter } from '@/hooks/useNewsLetter';
@@ -31,8 +31,12 @@ function Steps({ steps }: { steps: string[] }) {
 
 export function SupportScreen({ hasBluesky, hasMastodon }: { hasBluesky: boolean; hasMastodon: boolean }) {
   const t = useTranslations('v3Settings.supportPage');
-  const { consents, isLoading, setConsent } = useNewsletter();
+  const { consents, isLoading, setConsent, loadError, reload } = useNewsletter();
   const [failure, setFailure] = useState<SettingsFailure | null>(null);
+  // Les consentements illisibles (27/11) : la modale d'erreur, avec « Réessayer ».
+  useEffect(() => {
+    if (loadError) setFailure({ code: loadError, retry: canRetry(loadError) ? reload : undefined });
+  }, [loadError, reload]);
 
   const changeConsent = useCallback(
     async (type: ConsentType, next: boolean) => {

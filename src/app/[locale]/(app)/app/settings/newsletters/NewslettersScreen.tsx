@@ -1,11 +1,11 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BottomCard } from '@/components/v3/BottomCard';
 import { BottomSheet } from '@/components/v3/BottomSheet';
 import { SettingsCard } from '@/components/v3/settings/SettingsCard';
-import { SettingsErrorModal, type SettingsFailure } from '@/components/v3/settings/SettingsErrorModal';
+import { SettingsErrorModal, canRetry, type SettingsFailure } from '@/components/v3/settings/SettingsErrorModal';
 import { SettingsSubHeader } from '@/components/v3/settings/SettingsSubHeader';
 import { useNewsletter } from '@/hooks/useNewsLetter';
 import { isValidEmail } from '@/lib/utils';
@@ -25,8 +25,12 @@ type NewsletterType = 'email_newsletter' | 'oep_newsletter';
 
 export function NewslettersScreen() {
   const t = useTranslations('v3Settings.newslettersPage');
-  const { email, consents, isLoading, setConsent, setConsentWithEmail } = useNewsletter();
+  const { email, consents, isLoading, setConsent, setConsentWithEmail, loadError, reload } = useNewsletter();
   const [failure, setFailure] = useState<SettingsFailure | null>(null);
+  // Les consentements illisibles (27/11) : la modale d'erreur, avec « Réessayer ».
+  useEffect(() => {
+    if (loadError) setFailure({ code: loadError, retry: canRetry(loadError) ? reload : undefined });
+  }, [loadError, reload]);
 
   const titles: Record<NewsletterType, string> = {
     email_newsletter: t('gpsSocial.title'),

@@ -281,7 +281,11 @@ export function SettingsScreen({
   // Consentement `feed` : il porte sur MES posts, pas sur ma lecture. L'interrupteur montre la valeur
   // effective — oui par défaut, sans ligne (partage par défaut, 10/11/2026). Le retirer
   // supprime mes posts côté service : rien ne part avant « Retirer mes posts ».
-  const { email: knownEmail, consents, isLoaded: consentsLoaded, setConsent } = useNewsletter();
+  const { email: knownEmail, consents, isLoaded: consentsLoaded, setConsent, loadError: consentsError, reload: reloadConsents } = useNewsletter();
+  // Les consentements illisibles (27/11) : la modale d'erreur des Réglages, avec « Réessayer ».
+  useEffect(() => {
+    if (consentsError) setFailure({ code: consentsError, retry: canRetry(consentsError) ? reloadConsents : undefined });
+  }, [consentsError, reloadConsents]);
   const [feedOffConfirm, setFeedOffConfirm] = useState(initialSheet === 'feedOff');
   const changeFeedConsent = async (next: boolean) => {
     const result = await setConsent('feed', next);

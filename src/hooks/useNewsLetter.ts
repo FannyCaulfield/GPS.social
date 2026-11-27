@@ -1,7 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import {
-  fetchNewsletterData,
   postFeedNoticeSeen,
   postNewsletterConsents,
   updateNewsletterConsents,
@@ -12,6 +11,8 @@ import {
   RawNewsletterResponse
 } from '@/lib/services/newsletterService';
 import { consentAfterWrite } from '@/lib/v3/feedConsent';
+import type { ErrorCode } from '@/lib/client-errors';
+import { apiRequest } from '@/lib/v3/apiRequest';
 
 /**
  * A hook for managing newsletter preferences and consents
@@ -35,13 +36,24 @@ export function useNewsletter() {
   // sont des valeurs par défaut, pas celles de la personne.
   const [isLoaded, setIsLoaded] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  // La lecture des consentements a échoué (27/11 : 429 vu en prod, les boutons restaient grisés sans
+  // rien dire) : son code, que l'écran affiche avec « Réessayer » (`reload`).
+  const [loadError, setLoadError] = useState<ErrorCode | null>(null);
+  const [loadSeq, setLoadSeq] = useState(0);
+  const reload = useCallback(() => setLoadSeq((n) => n + 1), []);
 
   // Load initial data
   useEffect(() => {
     const loadData = async () => {
       try {
         setIsLoading(true);
-        const rawData: RawNewsletterResponse = await fetchNewsletterData();
+        setLoadError(null);
+        const result = await apiRequest<RawNewsletterResponse>('/api/newsletter/request', { cache: 'no-store' });
+        if (!result.ok) {
+          setLoadError(result.code);
+          throw new Error(`Failed to load newsletter data (${result.code})`);
+        }
+        const rawData: RawNewsletterResponse = result.data;
         
         // Transformer les données brutes en NewsletterData
         const newsletterData: NewsletterData = {
@@ -72,7 +84,7 @@ export function useNewsletter() {
     };
 
     loadData();
-  }, []);
+  }, [loadSeq]);
 
   /**
    * Un consentement, mise à jour optimiste : l'état revient à sa valeur précédente si la route
@@ -210,6 +222,9 @@ export function useNewsletter() {
     isLoading,
     isLoaded,
     error,
+    /** Le code de la lecture en échec ; `reload` la refait. */
+    loadError,
+    reload,
     updateConsent,
     updateEmailWithNewsletter,
     setConsent,
