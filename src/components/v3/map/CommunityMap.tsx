@@ -42,7 +42,7 @@ import { mapAccountFrom, mapAccountUrl } from '@/lib/v3/mapAccount';
 import { clustersInMapSpace, type MapCluster } from '@/lib/v3/map/clusters';
 import { MAP_TO_NETWORK_END, type MapLevel } from '@/lib/v3/map/lod';
 import { MAP_TEXT_SCALE_DESKTOP, parseRelations, type GraphWindow, type MapRelation } from '@/lib/v3/map/network';
-import { autoMapStretch, communitiesInMapSpace, mapStretchFrom, toMapSpace } from '@/lib/v3/map/view';
+import { autoMapStretch, communitiesInMapSpace, mapStretchFrom, rememberedMapViewMode, rememberMapViewMode, toMapSpace } from '@/lib/v3/map/view';
 import { relationsModalKey, relationsPointsUrl, relationsSharesUrl, relationsTabPointsUrl, splitRelationPoints, type RelationsMapTab } from '@/lib/v3/relationsMap';
 import { V3_APP_FEED_PATH, V3_COMMUNITY_PARAM, V3_NETWORK_PATH, V3_PUBLIC_MAP_PATH, V3_SUB_COMMUNITY_PARAM } from '@/lib/v3/routes';
 import { setUmamiScreenData, trackUmami as trackUmamiEvent, type UmamiEvent, type UmamiEventData } from '@/lib/v3/umami';
@@ -813,7 +813,18 @@ export function CommunityMap({
   }, [selection, selected]);
 
   // ── La vue Liste (C4) : préchargée en un appel, dès que la carte est dessinée ──
-  const [view, setView] = useState<'map' | 'list'>('map');
+  // Carte ou Liste, la dernière vue montrée sur Communauté (27/11) : elle reste d'un onglet à l'autre.
+  // Mobile : la page remontée la reprend (`rememberMapViewMode`) ; une adresse qui vise un endroit de la
+  // carte (communauté, sous-communauté, compte) ouvre la carte. Desktop : la carte du layout garde son
+  // état ; hors de l'accueil (Relations, Recherche), elle se montre, et la liste revient avec l'accueil.
+  const [view, setView] = useState<'map' | 'list'>(() =>
+    !isPublic && openCommunityFromPage == null && openSubFromPage == null && focusSub == null && focusAccount == null
+      ? rememberedMapViewMode()
+      : 'map',
+  );
+  useEffect(() => {
+    if (!isPublic) rememberMapViewMode(view);
+  }, [view, isPublic]);
   const [drawn, setDrawn] = useState(false);
   const [cards, setCards] = useState<CommunityCardsState>({ status: 'idle' });
   const cardsRequestRef = useRef(0);
@@ -837,13 +848,17 @@ export function CommunityMap({
   }, [isPublic]);
   const unsupported = state.status === 'unsupported';
   useEffect(() => {
-    if ((drawn || unsupported) && cards.status === 'idle') readCards();
-  }, [drawn, unsupported, cards.status, readCards]);
+    if ((drawn || unsupported || view === 'list') && cards.status === 'idle') readCards();
+  }, [drawn, unsupported, view, cards.status, readCards]);
   const onFirstRender = useCallback(() => {
     markReady();
     setDrawn(true);
   }, [markReady]);
-  const showList = view === 'list' || unsupported;
+  const showList = (view === 'list' && onHome) || unsupported;
+  // Arrivée sur la liste (le choix gardé) : pas de canevas, rien à attendre pour l'overlay.
+  useEffect(() => {
+    if (showList) markReady();
+  }, [showList, markReady]);
   const onDiscoverListChange = discover?.onListChange;
   useEffect(() => {
     onDiscoverListChange?.(showList);
@@ -851,15 +866,17 @@ export function CommunityMap({
 
   // Soit la carte, soit la liste : la carte repart de la vue d'ensemble (le canevas est recréé),
   // sans rejouer une ancienne demande de caméra.
+  // Desktop : la liste qui revient avec l'accueil (27/11) part de là aussi.
+  useEffect(() => {
+    if (!showList) return;
+    setRequest(null);
+    levelRef.current = 'map';
+    buttonLevelRef.current = null;
+    setLevel('map');
+  }, [showList]);
   const applyView = useCallback(
     (next: 'map' | 'list') => {
-      if (next === 'list') {
-        closeSelection();
-        setRequest(null);
-        levelRef.current = 'map';
-        buttonLevelRef.current = null;
-        setLevel('map');
-      }
+      if (next === 'list') closeSelection();
       setView(next);
     },
     [closeSelection],
@@ -893,8 +910,8 @@ export function CommunityMap({
   const viewMemoryKey = !isPublic && versionId !== null && stretch !== null ? `${versionId}:${stretch}:${isDesktop ? 'desktop' : 'mobile'}` : null;
 
   // ── Une entrée de la barre latérale desktop (13/11, « le changement d'onglet reset la vue ») ──
-  // Le « @ », la modale de Relations, la balise d'un compte et la vue Liste partent. **La caméra, elle,
-  // reste** (17/11 : entre Feed, Communauté et Recherche, toute la vue reste, le zoom et l'endroit
+  // Le « @ », la modale de Relations et la balise d'un compte partent. **La caméra, elle, et le choix
+  // Carte / Liste (27/11) restent** (17/11 : entre Feed, Communauté et Recherche, toute la vue reste, le zoom et l'endroit
   // regardé ; la carte ne bouge que sur un geste qui demande d'y aller) — la liste quittée recrée le
   // canevas, qui reprend la vue gardée (`viewMemoryKey`).
   const resetToken = home.resetToken;
@@ -905,8 +922,7 @@ export function CommunityMap({
     closeSelection();
     closeRelationsModal();
     setAccountMark(null);
-    if (view === 'list') applyView('map');
-  }, [resetToken, closeSelection, closeRelationsModal, view, applyView]);
+  }, [resetToken, closeSelection, closeRelationsModal]);
   useEffect(() => {
     // Un autre geste a retiré le paramètre (bulle tapée…) : la balise reste (jusqu'à la sortie). Sur
     // `/discover` (16/11), la page le retire en ouvrant une fiche (une bulle, la recherche,
@@ -1102,13 +1118,12 @@ export function CommunityMap({
   );
 
   // ── DK5 (Relations dans le panneau, esquisse D8) ──
-  // Quitter l'accueil ferme la liste du « @ » (elle couvrait le feed) et revient sur la carte ;
-  // quitter Relations ferme sa modale.
+  // Quitter l'accueil ferme la liste du « @ » (elle couvrait le feed) et montre la carte (la vue Liste
+  // revient avec l'accueil, `showList`) ; quitter Relations ferme sa modale.
   useEffect(() => {
     if (onHome) return;
     if (selectionOpen) closeSelection();
-    if (view === 'list') applyView('map');
-  }, [onHome, selectionOpen, closeSelection, view, applyView]);
+  }, [onHome, selectionOpen, closeSelection]);
   useEffect(() => {
     if (!onRelations) closeRelationsModal();
   }, [onRelations, closeRelationsModal]);

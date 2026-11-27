@@ -224,7 +224,23 @@ export function rememberedMapView(key: string | null | undefined): MapCamera | n
   return key ? rememberedViews.get(key) ?? null : null
 }
 
+/**
+ * Carte ou Liste, le dernier choix du membre (27/11, mobile) : revenir sur l'onglet Communauté (la page
+ * remontée) retrouve la vue choisie par la bascule. Comme la vue gardée : en mémoire, la visite
+ * seulement ; un rechargement repart de la carte.
+ */
+let rememberedMode: 'map' | 'list' = 'map'
+
+export function rememberMapViewMode(mode: 'map' | 'list'): void {
+  rememberedMode = mode
+}
+
+export function rememberedMapViewMode(): 'map' | 'list' {
+  return rememberedMode
+}
+
 /** Oublier les vues gardées (tests). */
 export function forgetMapViews(): void {
   rememberedViews.clear()
+  rememberedMode = 'map'
 }

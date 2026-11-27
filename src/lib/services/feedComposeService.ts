@@ -8,7 +8,8 @@ import { pgSocialAccountRepository } from '@/lib/repositories/auth/pg-social-acc
 import { pgConsentRepository } from '@/lib/repositories/consent/pg-consent-repository'
 import { pgFeedPublishedPostsRepository } from '@/lib/repositories/network/pg-feed-published-posts-repository'
 import { pgFediverseInstanceRepository } from '@/lib/repositories/instances/pg-fediverse-instance-repository'
-import { createBlueskyOAuthClient } from '@/lib/services/blueskyOAuthClient'
+import { createBlueskyOAuthClient, getStoredBlueskySession } from '@/lib/services/blueskyOAuthClient'
+import { blueskyScopeAllowsPostDelete } from '@/lib/auth/bluesky-scopes'
 import { checkRateLimit, consumeRateLimit } from '@/lib/services/rateLimitService'
 import { assertSafeMastodonHost } from '@/lib/validation/mastodon-host'
 import type { FeedPlatform } from '@/lib/types/feedActions'
@@ -125,7 +126,7 @@ async function rememberPublished(input: PublishInput, result: FeedPublishRespons
   // La trace pour la recherche (119) : jamais le texte ni les images. Sans la table (migration pas
   // encore appliquée) ou en panne : au journal, le post reste publié.
   try {
-    await pgFeedPublishedPostsRepository.record(input.userId, result.network, result.uri || null, result.url, input.images.length, input.key)
+    await pgFeedPublishedPostsRepository.record(input.userId, result.network, result.uri || null, result.url, input.images.length, input.key, input.replyTo?.root ?? null)
   } catch (error) {
     logger.logError(SOURCE, 'recordPublished', error instanceof Error ? error : new Error(String(error)), input.userId, { network: result.network })
   }
@@ -423,13 +424,105 @@ async function publishMastodon(input: PublishInput): Promise<FeedPublishResponse
   if (!response.ok) throw networkUnavailable('mastodon')
 
   const status = (await readResponseJson(response).catch(() => null)) as { uri?: unknown; url?: unknown } | null
-  const uri = typeof status?.uri === 'string' ? status.uri : null
-  const url = safePostUrl(status?.url) ?? safePostUrl(uri)
+  // La clé du service feed (27/11) : l'adresse web du statut, sinon son uri ActivityPub
+  // (`mastodon_status_key`). Avec l'uri seule, la réponse affichée tout de suite ne se reconnaissait
+  // pas dans celle relue par le service : vue deux fois (Fanny, 27/11).
+  const url = safePostUrl(status?.url) ?? safePostUrl(typeof status?.uri === 'string' ? status.uri : null)
+  const uri = url ?? (typeof status?.uri === 'string' ? status.uri : null)
   // Publié mais corps illisible : on le dit publié (republier ferait un doublon).
   return { network: 'mastodon', uri: uri ?? '', url }
 }
 
 // ---------------------------------------------------------------------------------------------
+// Supprimer une de SES réponses (27/11, décidé par Fanny)
+// ---------------------------------------------------------------------------------------------
+
+const BLUESKY_POST_URI = /^at:\/\/(did:[a-z]+:[A-Za-z0-9._:%-]+)\/app\.bsky\.feed\.post\/([A-Za-z0-9._~:-]{1,512})$/
+
+const blueskyDeleteScopeMissing = () =>
+  new ApiError(403, 'ERR_FEED_SCOPE_MISSING', 'Session lacks post delete scope', { network: 'bluesky', scope: 'repo:app.bsky.feed.post?action=delete', canReconnect: true })
+
+/**
+ * Bluesky : seulement un post du dépôt de la personne (le DID de l'`uri` est le sien ; sinon 404,
+ * comme un post inconnu). Le droit se lit dans les scopes gardés avec la session ; une session
+ * d'avant le 27/11 ne l'a pas → `ERR_FEED_SCOPE_MISSING`, `canReconnect`. Un post déjà supprimé :
+ * `deleteRecord` réussit quand même.
+ */
+async function deleteBluesky(userId: string, uri: string): Promise<void> {
+  const account = await pgAccountRepository.getProviderAccount('bluesky', userId)
+  const did = account?.provider_account_id
+  if (!did) throw providerMissing('bluesky')
+  if (!did.startsWith('did:')) throw reauthRequired('bluesky')
+  const match = BLUESKY_POST_URI.exec(uri)
+  if (!match || match[1] !== did) throw postNotFound('bluesky')
+
+  const stored = await getStoredBlueskySession(did)
+  if (!stored) throw reauthRequired('bluesky')
+  if (blueskyScopeAllowsPostDelete(stored?.tokenSet?.scope ?? account?.scope) === false) throw blueskyDeleteScopeMissing()
+
+  try {
+    const client = await createBlueskyOAuthClient()
+    const session = await client.restore(did)
+    if (!session) throw reauthRequired('bluesky')
+    const agent = new Agent(session)
+    await agent.com.atproto.repo.deleteRecord({ repo: did, collection: 'app.bsky.feed.post', rkey: match[2] })
+  } catch (error) {
+    if (Number((error as { status?: unknown } | null)?.status) === 403) throw blueskyDeleteScopeMissing()
+    const mapped = blueskyError(error, 'post')
+    if (!(error instanceof ApiError)) {
+      logger.logWarning(SOURCE, 'bluesky', `reply delete failed: ${error instanceof Error ? error.message : String(error)}`, userId, { code: mapped.code })
+    }
+    throw mapped
+  }
+}
+
+/** L'identifiant d'un statut dans son adresse, quand elle est sur `host` (les formes de Mastodon, GoToSocial, Pleroma). */
+const MASTODON_STATUS_PATHS = [/^\/@[^/]+\/([A-Za-z0-9]+)\/?$/, /^\/users\/[^/]+\/statuses\/([A-Za-z0-9]+)\/?$/, /^\/@[^/]+\/statuses\/([A-Za-z0-9]+)\/?$/, /^\/notice\/([A-Za-z0-9]+)\/?$/]
+
+export function mastodonLocalStatusId(uri: string, host: string): string | null {
+  try {
+    const url = new URL(uri)
+    if (url.protocol !== 'https:' || url.hostname.toLowerCase() !== host.toLowerCase()) return null
+    for (const pattern of MASTODON_STATUS_PATHS) {
+      const match = pattern.exec(url.pathname)
+      if (match) return match[1]
+    }
+  } catch {
+    // Pas une adresse : pas d'identifiant.
+  }
+  return null
+}
+
+/**
+ * Mastodon : `DELETE /api/v1/statuses/:id` sur l'instance de la personne (`write:statuses`, là
+ * depuis toujours). Sa réponse est sur SON instance : l'identifiant se lit dans l'adresse, sans
+ * recherche ; sinon le statut est résolu par la recherche (comme ♡ ↻). L'instance refuse le statut
+ * d'un autre (404 / 403) : rien n'est supprimé. **Un statut introuvable n'est jamais un succès**
+ * (vu par Fanny le 27/11 : « supprimée » ici, toujours là sur Mastodon — la recherche ne l'avait pas
+ * trouvé, et c'était compté comme déjà supprimé).
+ */
+async function deleteMastodon(userId: string, uri: string): Promise<void> {
+  const account = await pgAccountRepository.getProviderAccount('mastodon', userId)
+  if (!account) throw providerMissing('mastodon')
+  const host = await mastodonHost(userId)
+  if (!host) throw providerMissing('mastodon')
+  if (!account.access_token) throw reauthRequired('mastodon')
+  if (!mastodonScopeAllows(account.scope, MASTODON_PUBLISH_SCOPE)) throw await scopeMissing(host, MASTODON_PUBLISH_SCOPE)
+  try {
+    await assertSafeMastodonHost(host)
+  } catch {
+    throw networkUnavailable('mastodon')
+  }
+  const origin = `https://${host}`
+  const headers = { Authorization: `Bearer ${account.access_token}`, Accept: 'application/json' }
+  const id = mastodonLocalStatusId(uri, host) ?? String((await findMastodonStatus(origin, headers, host, uri)).id)
+  const response = await mastodonFetch(`${origin}/api/v1/statuses/${encodeURIComponent(id)}`, { method: 'DELETE', headers })
+  throwForMastodonStatus(response)
+  const scope = await refusedForScope(response, host, MASTODON_PUBLISH_SCOPE)
+  if (scope) throw scope
+  if (response.status === 404 || response.status === 403) throw postNotFound('mastodon')
+  if (!response.ok) throw networkUnavailable('mastodon')
+}
 
 export const feedComposeService = {
   /** Les limites des réseaux liés, et si la personne partage ses posts (le message de succès). */
@@ -453,6 +546,12 @@ export const feedComposeService = {
    */
   async reply(input: PublishInput & { replyTo: { uri: string; root: string } }): Promise<FeedPublishResponse> {
     return feedComposeService.publish(input)
+  },
+
+  /** Supprime une réponse de la personne sur UN réseau ; lève une ApiError sinon. Rien n'est gardé. */
+  async deleteReply(userId: string, network: FeedPlatform, uri: string): Promise<void> {
+    if (network === 'bluesky') await deleteBluesky(userId, uri)
+    else await deleteMastodon(userId, uri)
   },
 
   /** Publie sur UN réseau ; rend le post publié ou lève une ApiError. */

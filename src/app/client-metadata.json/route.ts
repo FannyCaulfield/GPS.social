@@ -12,7 +12,7 @@ export const GET = withPublicValidation(
     const metadata = {
       client_id: `${baseUrl}/client-metadata.json`,
       application_type: "web",
-      client_name: "OpenPortability",
+      client_name: "GPS.social",
       redirect_uris: [
         `${baseUrl}/api/auth/bluesky/callback`
       ],

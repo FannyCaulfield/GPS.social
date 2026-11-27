@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ChatCircleText,
   ArrowSquareOut,
   ArrowsClockwise,
   BookmarkSimple,
@@ -23,7 +24,9 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState, type ReactNode } from 'react';
 import { SettingsErrorMessage } from '@/components/v3/settings/SettingsErrorModal';
 import { Spinner } from '@/components/v3/ui/Spinner';
+import { Link } from '@/i18n/navigation';
 import { apiRequest } from '@/lib/v3/apiRequest';
+import { postPagePath } from '@/lib/v3/postView';
 import type { ErrorCode } from '@/lib/client-errors';
 import type { HistoryEntry, HistoryGroupAccount, HistoryGroupPage, HistoryNetwork } from '@/lib/v3/history';
 import { trackUmami } from '@/lib/v3/umami';
@@ -41,6 +44,33 @@ const ICON_SIZE = 24;
 
 function time(at: string, locale: string) {
   return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(new Date(at));
+}
+
+/** Le post dans sa fiche GPS.social (27/11, demandé par Fanny) plutôt que sur son réseau. */
+function PostLink({ href, children, onClick }: { href: string; children: ReactNode; onClick?: () => void }) {
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      className="inline-flex items-center gap-1 self-start rounded-tag font-body text-caption leading-copy font-medium text-interactive underline hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive"
+    >
+      {children}
+    </Link>
+  );
+}
+
+/** Un lien vers un post : sa fiche quand c'est un post Bluesky ou Mastodon, sinon son adresse. */
+function PostOrExternalLink({ network, url, children, onClick }: { network: string | null; url: string; children: ReactNode; onClick?: () => void }) {
+  const page = network === 'bluesky' || network === 'mastodon' ? postPagePath(url) : null;
+  return page ? (
+    <PostLink href={page} onClick={onClick}>
+      {children}
+    </PostLink>
+  ) : (
+    <ExternalLink href={url} onClick={onClick}>
+      {children}
+    </ExternalLink>
+  );
 }
 
 function ExternalLink({ href, children, onClick }: { href: string; children: ReactNode; onClick?: () => void }) {
@@ -229,18 +259,26 @@ function useShape(entry: HistoryEntry): Shape {
         title: t(`feedAction.${entry.action}`),
         lines: [where],
         extra: url ? (
-          <ExternalLink href={url} onClick={() => trackUmami('history_post_open_click', entry.network ? { network: entry.network } : undefined)}>
+          <PostOrExternalLink network={entry.network} url={url} onClick={() => trackUmami('history_post_open_click', entry.network ? { network: entry.network } : undefined)}>
             {t('feedAction.open')}
-          </ExternalLink>
+          </PostOrExternalLink>
         ) : null,
       };
     }
-    case 'published':
+    case 'published': {
+      // Une réponse (170) : « Vous avez commenté un post », le lien ouvre le post du fil, sa
+      // réponse dessous ; un post : sa propre fiche. Sans adresse connue : les liens des réseaux.
+      const page = postPagePath(entry.root) ?? entry.links.map((link) => postPagePath(link.uri)).find((path): path is string => !!path) ?? null;
+      const first = entry.links[0]?.network;
       return {
-        icon: <NotePencil size={ICON_SIZE} />,
-        title: t('published.title'),
+        icon: entry.root ? <ChatCircleText size={ICON_SIZE} /> : <NotePencil size={ICON_SIZE} />,
+        title: entry.root ? t('published.titleReply') : t('published.title'),
         lines: entry.images > 0 ? [t('published.images', { count: entry.images })] : [],
-        extra: (
+        extra: page ? (
+          <PostLink href={page} onClick={() => trackUmami('history_post_open_click', first === 'bluesky' || first === 'mastodon' ? { network: first } : undefined)}>
+            {entry.root ? t('published.openThread') : t('feedAction.open')}
+          </PostLink>
+        ) : (
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {entry.links.map((link) => {
               const url = safeUrl(link.url);
@@ -253,6 +291,7 @@ function useShape(entry: HistoryEntry): Shape {
           </div>
         ),
       };
+    }
     case 'account':
       return {
         icon: entry.action === 'link' ? <LinkIcon size={ICON_SIZE} /> : <LinkBreak size={ICON_SIZE} />,
@@ -277,9 +316,9 @@ function useShape(entry: HistoryEntry): Shape {
         title: t('report.title'),
         lines: [...lines, entry.handled ? t('report.handled') : t('report.received')],
         extra: url ? (
-          <ExternalLink href={url} onClick={() => trackUmami('history_post_open_click', entry.network === 'bluesky' || entry.network === 'mastodon' || entry.network === 'youtube' ? { network: entry.network } : undefined)}>
+          <PostOrExternalLink network={entry.network} url={url} onClick={() => trackUmami('history_post_open_click', entry.network === 'bluesky' || entry.network === 'mastodon' || entry.network === 'youtube' ? { network: entry.network } : undefined)}>
             {t('feedAction.open')}
-          </ExternalLink>
+          </PostOrExternalLink>
         ) : null,
       };
     }

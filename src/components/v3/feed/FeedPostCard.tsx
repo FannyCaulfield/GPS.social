@@ -89,6 +89,8 @@ export type FeedPostCardProps = {
    * `FeedVideoPlaybackProvider` ; jamais l'admin (17/11), ni la carte de profil.
    */
   playVideos?: boolean;
+  /** La mesure du tap qui ouvre le post, à la place de `feed_post_open` (carte de profil, 27/11). */
+  onOpenPost?: () => void;
   className?: string;
 };
 
@@ -318,7 +320,7 @@ export function ReportButton({ onClick, label }: { onClick: () => void; label: s
   );
 }
 
-export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onReport, onReplies, repliesOpen = false, replies, onTeaser, onBookmark, bookmarkPending = false, quote, playVideos = false, className }: FeedPostCardProps) {
+export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onReport, onReplies, repliesOpen = false, replies, onTeaser, onBookmark, bookmarkPending = false, quote, playVideos = false, onOpenPost, className }: FeedPostCardProps) {
   const t = useTranslations('v3Feed');
   const format = useFormatter();
   const name = authorName(post);
@@ -352,7 +354,7 @@ export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onRep
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => trackUmami('feed_post_open', { network: post.platform })}
+          onClick={() => (onOpenPost ? onOpenPost() : trackUmami('feed_post_open', { network: post.platform }))}
           aria-label={t('post.open', { name, network: t(`networks.${post.platform}`) })}
           className="absolute inset-0 rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive"
         />

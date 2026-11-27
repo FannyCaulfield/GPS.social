@@ -27,6 +27,11 @@ vi.mock('@/lib/repositories/network/pg-video-author-repository', () => ({ pgVide
 vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: {} }))
 vi.mock('@/lib/services/graphMapService', () => ({ graphMapService: {} }))
 vi.mock('@/lib/redis', () => ({ redis: { get: vi.fn(), set: vi.fn() } }))
+// Les comptes de la personne (27/11 : l'app reconnaît ses réponses elle-même).
+const mockSocialAccounts = vi.fn()
+const mockProviderAccount = vi.fn()
+vi.mock('@/lib/repositories/auth/pg-social-account-repository', () => ({ pgSocialAccountRepository: { getSocialAccountsByUserId: (...args: unknown[]) => mockSocialAccounts(...args) } }))
+vi.mock('@/lib/repositories/auth/pg-account-repository', () => ({ pgAccountRepository: { getProviderAccount: (...args: unknown[]) => mockProviderAccount(...args) } }))
 vi.mock('@/lib/log_utils', () => ({
   default: { logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn(), logDebug: vi.fn() },
 }))
@@ -51,6 +56,8 @@ describe('lire les réponses d’un post — route', () => {
     vi.clearAllMocks()
     vi.resetModules()
     mockReportedAmong.mockResolvedValue(new Set())
+    mockSocialAccounts.mockResolvedValue([])
+    mockProviderAccount.mockResolvedValue(null)
   })
 
   it('le post et son jumeau partent au service avec la personne de la session ; Mastodon nettoyé', async () => {
@@ -63,6 +70,21 @@ describe('lire les réponses d’un post — route', () => {
     expect(mockFetchReplies).toHaveBeenCalledWith([POST, TWIN], 'user-1')
     expect(res.data.threads).toEqual([{ platform: 'bluesky', uri: POST, replies: 2, checkedAt: '2026-11-26T10:05:00+00:00', pending: false }])
     expect(res.data.replies[1]).toMatchObject({ platform: 'mastodon', text: 'Salut & merci', mine: true, available: true })
+  })
+
+  it('ses propres réponses : « mine » posé par l’app (DID Bluesky, compte Mastodon) même si le service ne le dit pas', async () => {
+    mockProviderAccount.mockResolvedValue({ provider_account_id: 'did:plc:abcdefghijklmnopqrstuvwx' })
+    mockSocialAccounts.mockResolvedValue([{ provider: 'mastodon', username: 'flora', instance: 'https://piaille.fr' }])
+    mockFetchReplies.mockResolvedValue({
+      threads: [],
+      replies: [
+        reply('at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/r1'),
+        reply('https://piaille.fr/@flora/2', { platform: 'mastodon', url: 'https://piaille.fr/@flora/2' }),
+        reply('at://a/app.bsky.feed.post/r3'),
+      ],
+    })
+    const res = await get(`uri=${encodeURIComponent(POST)}`)
+    expect(res.data.replies.map((r: { mine: boolean }) => r.mine)).toEqual([true, true, false])
   })
 
   it('une réponse signalée par la personne disparaît, ses réponses avec elle', async () => {

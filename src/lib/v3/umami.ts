@@ -358,6 +358,10 @@ function umamiEventList() {
     'feed_replies_teaser_click',
     'feed_replies_sort_recent_click',
     'feed_replies_sort_liked_click',
+    // Supprimer une de ses réponses (Fanny, 27/11) : le réseau a dit oui, l'échec, la confirmation fermée.
+    'feed_reply_delete_click',
+    'feed_reply_delete_error',
+    'feed_reply_delete_cancel',
     'feed_profile_open',
     'feed_follow_click',
     'feed_follow_connect_click',

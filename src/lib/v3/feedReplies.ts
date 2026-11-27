@@ -271,7 +271,10 @@ export function localReply(
 /** Les réponses du service, plus celles de la personne pas encore relues, à leur place. */
 export function mergeLocalReplies(server: readonly FeedReply[], local: readonly FeedReply[]): FeedReply[] {
   const known = new Set(server.map((r) => r.uri))
-  const pending = local.filter((r) => !known.has(r.uri))
+  // Reconnue aussi par son adresse web (27/11 : une réponse Mastodon gardée sous son uri ActivityPub
+  // avant ce jour, le service sous son adresse web — vue deux fois).
+  const knownUrls = new Set(server.map((r) => r.url).filter(Boolean))
+  const pending = local.filter((r) => !known.has(r.uri) && !(r.url && knownUrls.has(r.url)))
   // Le service relit la réponse : sa version prend la place de la locale.
   if (pending.length === 0) return [...server]
   const out: FeedReply[] = []
@@ -370,4 +373,161 @@ export function replyUris(response: FeedRepliesResponse): string[] {
 export function withLikedReplies(response: FeedRepliesResponse, liked: ReadonlySet<string>): FeedRepliesResponse {
   if (liked.size === 0) return response
   return { ...response, replies: response.replies.map((reply) => (liked.has(reply.uri) ? { ...reply, liked: true } : reply)) }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Supprimer une de ses réponses, et ce qui reste sur l'appareil en attendant le service (27/11)
+// ---------------------------------------------------------------------------------------------
+
+/** Réponse de POST /api/contents/reply/delete. */
+export interface FeedReplyDeleteResponse {
+  network: FeedPlatform
+  uri: string
+  deleted: true
+}
+
+/**
+ * Le service relit le fil au réseau à chaque lecture (27/11), mais le réseau peut ne pas encore
+ * rendre ce que la personne vient de faire (une réponse Mastodon partie d'une autre instance que
+ * celle du post, quelques secondes sur Bluesky) : en attendant, l'appareil le garde, pour que sa
+ * réponse reste là (ou reste partie) même après un rechargement. sessionStorage, 30 min, jamais
+ * envoyé ; le texte de la réponse y est — celui que la personne vient d'écrire, sur son appareil.
+ */
+export const REPLIES_LOCAL_KEY = 'op.v3.repliesLocal'
+export const REPLIES_LOCAL_TTL_MS = 30 * 60 * 1000
+/**
+ * Les réponses en direct (27/11 ; `docs/etat/ETAT_feeds_commentaires.md`). Le service ne relit pas
+ * un fil au réseau plus d'une fois toutes les 10 s, tous lecteurs confondus.
+ * - après une réponse envoyée ou supprimée : deux relectures discrètes (le temps que le réseau la rende) ;
+ * - un fil dit `pending` (sa lecture au réseau court encore, ou il vient de changer) : relu 2,5 s,
+ *   puis 5 s, puis 10 s plus tard ;
+ * - tant que le bloc est déplié et l'onglet visible : relu toutes les 30 s, 10 min au plus.
+ */
+export const REPLIES_AFTER_ACTION_DELAYS_MS = [2_500, 14_000] as const
+export const REPLIES_PENDING_DELAY_MS = 2_500
+export const REPLIES_PENDING_MAX_REREADS = 3
+export const REPLIES_LIVE_POLL_MS = 30_000
+export const REPLIES_LIVE_POLL_MAX = 20
+/** Une réponse envoyée d'ici ne corrige le 💬 que ce temps-là : au-delà, le réseau la compte déjà. */
+export const REPLIES_COUNT_WAIT_MS = 2 * 60 * 1000
+
+/**
+ * Le 💬 d'un post : le nombre que le réseau vient de donner, corrigé de ce que la personne vient de
+ * faire et que le réseau ne rend pas encore — ses réponses directes au post envoyées d'ici et pas
+ * encore servies (+1 chacune, 2 min au plus : une réponse que le service ne montre jamais — au-delà
+ * des 100 premières, sous avertissement — est déjà dans le nombre du réseau), celles qu'elle a
+ * supprimées et qui sont encore servies (−1 chacune).
+ */
+export function threadCountWithLocal(
+  count: number,
+  platform: FeedPlatform,
+  served: readonly FeedReply[],
+  local: readonly FeedReply[],
+  deleted: ReadonlySet<string>,
+  now: number = Date.now(),
+): number {
+  const recent = (reply: FeedReply) => {
+    const at = Date.parse(reply.createdAt)
+    return Number.isFinite(at) && now - at < REPLIES_COUNT_WAIT_MS
+  }
+  const direct = (reply: FeedReply) => reply.platform === platform && reply.depth === 1 && !reply.parentUri
+  const uris = new Set(served.map((reply) => reply.uri))
+  const urls = new Set(served.map((reply) => reply.url).filter(Boolean))
+  const waiting = local.filter((reply) => direct(reply) && recent(reply) && !deleted.has(reply.uri) && !uris.has(reply.uri) && !(reply.url && urls.has(reply.url))).length
+  const stillServed = served.filter((reply) => direct(reply) && deleted.has(reply.uri)).length
+  return Math.max(0, count + waiting - stillServed)
+}
+
+export interface RepliesLocalStore {
+  sent: Array<{ post: string; at: number; reply: FeedReply }>
+  deleted: Array<{ uri: string; at: number }>
+}
+
+/** Relu sans confiance ; les entrées de plus de 30 min tombent. */
+export function parseRepliesLocal(raw: string | null, now = Date.now()): RepliesLocalStore {
+  if (!raw) return { sent: [], deleted: [] }
+  try {
+    const parsed = JSON.parse(raw) as Partial<RepliesLocalStore> | null
+    const fresh = (at: unknown) => typeof at === 'number' && now - at < REPLIES_LOCAL_TTL_MS && at <= now + 60_000
+    const sent = Array.isArray(parsed?.sent)
+      ? parsed!.sent.filter((entry) => entry && typeof entry.post === 'string' && fresh(entry.at) && entry.reply && typeof entry.reply.uri === 'string' && typeof entry.reply.text === 'string').slice(-50)
+      : []
+    const deleted = Array.isArray(parsed?.deleted) ? parsed!.deleted.filter((entry) => entry && typeof entry.uri === 'string' && fresh(entry.at)).slice(-100) : []
+    return { sent, deleted }
+  } catch {
+    return { sent: [], deleted: [] }
+  }
+}
+
+/** Les réponses envoyées d'ici pour ce post (ou son jumeau), pas encore relues par le service. */
+export function sentRepliesFor(store: RepliesLocalStore, posts: readonly string[]): FeedReply[] {
+  const deleted = new Set(store.deleted.map((entry) => entry.uri))
+  return store.sent.filter((entry) => posts.includes(entry.post) && !deleted.has(entry.reply.uri)).map((entry) => entry.reply)
+}
+
+export function withSentReplies(store: RepliesLocalStore, post: string, replies: readonly FeedReply[], now = Date.now()): RepliesLocalStore {
+  const known = new Set(replies.map((reply) => reply.uri))
+  return { ...store, sent: [...store.sent.filter((entry) => !known.has(entry.reply.uri)), ...replies.map((reply) => ({ post, at: now, reply }))] }
+}
+
+export function withDeletedReply(store: RepliesLocalStore, uri: string, now = Date.now()): RepliesLocalStore {
+  return { sent: store.sent.filter((entry) => entry.reply.uri !== uri), deleted: [...store.deleted.filter((entry) => entry.uri !== uri), { uri, at: now }] }
+}
+
+export function readRepliesLocal(): RepliesLocalStore {
+  try {
+    return parseRepliesLocal(window.sessionStorage.getItem(REPLIES_LOCAL_KEY))
+  } catch {
+    return { sent: [], deleted: [] }
+  }
+}
+
+export function writeRepliesLocal(store: RepliesLocalStore): void {
+  try {
+    window.sessionStorage.setItem(REPLIES_LOCAL_KEY, JSON.stringify(store))
+  } catch {
+    // Stockage refusé : ce qui vient d'être fait ne vit que le temps de la page.
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ses propres réponses, reconnues par l'app (27/11)
+// ---------------------------------------------------------------------------------------------
+
+/** Les comptes de la personne, sous la forme des réponses : DID Bluesky, `nom@instance` Mastodon. */
+export interface OwnReplyAccounts {
+  blueskyDid: string | null
+  mastodon: { username: string; host: string } | null
+}
+
+/**
+ * `mine` posé par l'app aussi (27/11 : le service ne reconnaît une réponse que par sa table des
+ * membres ; vu par Fanny, sa réponse sans « Supprimer »). Bluesky : l'at-uri de la réponse est dans
+ * son dépôt (`at://<son DID>/…`) ; Mastodon : son pseudo `nom@instance`, ou son adresse sur son
+ * instance (`https://<instance>/@<nom>/…`). Jamais retiré : ce que le service dit reste.
+ */
+export function withOwnReplies(response: FeedRepliesResponse, accounts: OwnReplyAccounts): FeedRepliesResponse {
+  const did = accounts.blueskyDid?.startsWith('did:') ? accounts.blueskyDid : null
+  const masto = accounts.mastodon ? { username: accounts.mastodon.username.replace(/^@/, '').toLowerCase(), host: accounts.mastodon.host.toLowerCase() } : null
+  if (!did && !masto) return response
+  const isOwn = (reply: FeedReply): boolean => {
+    if (!reply.available) return false
+    if (reply.platform === 'bluesky') return !!did && reply.uri.startsWith(`at://${did}/`)
+    if (!masto) return false
+    const handle = (reply.handle ?? '').replace(/^@/, '').toLowerCase()
+    if (handle === `${masto.username}@${masto.host}`) return true
+    try {
+      const url = new URL(reply.url)
+      return url.hostname.toLowerCase() === masto.host && url.pathname.toLowerCase().startsWith(`/@${masto.username}/`)
+    } catch {
+      return false
+    }
+  }
+  let changed = false
+  const replies = response.replies.map((reply) => {
+    if (reply.mine || !isOwn(reply)) return reply
+    changed = true
+    return { ...reply, mine: true }
+  })
+  return changed ? { ...response, replies } : response
 }

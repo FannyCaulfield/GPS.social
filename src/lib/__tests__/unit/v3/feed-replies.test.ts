@@ -10,6 +10,7 @@ import {
   toFeedReplies,
   toFeedReply,
   sortReplies,
+  threadCountWithLocal,
   visibleReplies,
   withLikedReplies,
   type FeedReply,
@@ -110,5 +111,23 @@ describe('réponses d’un post — règles pures', () => {
     expect(toFeedReply(raw(at('8'), { likes: -1 }))?.likes).toBeNull()
     const data = withLikedReplies(toFeedReplies({ threads: [], replies: [raw(at('9')), raw(at('10'))] }), new Set([at('10')]))
     expect(data.replies.map((x) => x.liked)).toEqual([false, true])
+  })
+  it('le 💬 : le nombre du réseau, corrigé de ce que la personne vient de faire et qu’il ne rend pas encore', () => {
+    const served = [shown('a'), shown('b'), shown('b1', { depth: 2, parentUri: 'b' })]
+    const none = new Set<string>()
+    const now = Date.parse('2026-11-26T10:00:30Z')
+    const count = (n: number, s: FeedReply[], local: FeedReply[], deleted: Set<string>, at = now) => threadCountWithLocal(n, 'bluesky', s, local, deleted, at)
+    expect(count(2, served, [], none)).toBe(2)
+    // Au-delà de 2 min, le réseau la compte déjà (jamais servie : au-delà des 100, sous avertissement).
+    expect(count(2, served, [shown('mine', { url: 'https://x/mine' })], none, now + 5 * 60_000)).toBe(2)
+    // Sa réponse directe pas encore rendue : +1 ; déjà rendue (par clé ou par adresse) : rien.
+    expect(count(2, served, [shown('mine', { url: 'https://x/mine' })], none)).toBe(3)
+    expect(count(2, served, [shown('a')], none)).toBe(2)
+    expect(count(2, [shown('a', { url: 'https://m/1' })], [shown('ap', { url: 'https://m/1' })], none)).toBe(2)
+    // Une réponse à une réponse, ou sur l'autre réseau, ne compte pas dans le 💬 du post.
+    expect(count(2, served, [shown('m2', { depth: 2, parentUri: 'a', url: 'https://x/m2' }), shown('m3', { platform: 'mastodon', url: 'https://x/m3' })], none)).toBe(2)
+    // Supprimée d'ici, encore rendue par le réseau : −1 ; jamais sous 0.
+    expect(count(2, served, [], new Set(['a']))).toBe(1)
+    expect(count(0, served, [], new Set(['a', 'b']))).toBe(0)
   })
 })

@@ -194,8 +194,10 @@ entries AS (
   UNION ALL
   -- Posts publiés : une rédaction = une entrée, un lien par réseau
   SELECT min(p.created_at), 'p:' || p.compose_id, 'posts', 'published',
+         -- reply_root (170) lu par to_jsonb : sans la colonne, NULL, jamais une erreur.
          jsonb_build_object('images', max(p.images),
-                            'links', jsonb_agg(jsonb_build_object('network', p.platform, 'url', p.url) ORDER BY p.platform))
+                            'root', max(to_jsonb(p) ->> 'reply_root'),
+                            'links', jsonb_agg(jsonb_build_object('network', p.platform, 'url', p.url, 'uri', p.uri) ORDER BY p.platform))
   FROM network.feed_published_posts p
   WHERE 'posts' = ANY($5::text[]) AND p.user_id = $1::uuid
   GROUP BY p.compose_id

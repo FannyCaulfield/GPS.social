@@ -793,6 +793,7 @@ export function FeedScreen({
                               onCollapse={() => toggleReplies(post)}
                               hidden={hiddenReplies}
                               now={now}
+                              onCountChange={(update) => feed.updatePost(post.uri, (current) => ({ ...current, replies: update(current.replies) }))}
                             />
                           ) : null
                         }
@@ -886,6 +887,7 @@ export function FeedScreen({
         }
         showRelation={author.state?.status === 'ready' && (authorAction.kind !== 'follow' || authorAction.back)}
         lastPost={author.state ? authorLastPost(posts.filter(isNetworkPost), author.state.post) : null}
+        onLastPostChange={(changed) => feed.updatePost(changed.uri, () => changed)}
         now={now}
       />
       <FollowJobSheet

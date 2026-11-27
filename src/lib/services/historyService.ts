@@ -132,11 +132,11 @@ export function toHistoryEntry(row: HistoryRow): HistoryEntry | null {
       const links = Array.isArray(d.links)
         ? d.links.flatMap((link: Record<string, unknown>) => {
             const net = network(link?.network)
-            return net ? [{ network: net, url: str(link.url) }] : []
+            return net ? [{ network: net, url: str(link.url), uri: str(link.uri) }] : []
           })
         : []
       if (links.length === 0) return null
-      return { ...base, type: 'published', images: num(d.images) ?? 0, links }
+      return { ...base, type: 'published', images: num(d.images) ?? 0, root: str(d.root), links }
     }
     case 'import': {
       const jobType = d.jobType

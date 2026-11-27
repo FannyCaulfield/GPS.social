@@ -7,6 +7,7 @@ import { FeedApiError } from '@/lib/repositories/content/feed-api-repository'
 import { feedAuthorService } from '@/lib/services/feedAuthorService'
 import { searchService } from '@/lib/services/searchService'
 import type { FeedAuthorPostResponse } from '@/lib/types/feedAuthor'
+import { withViewerStates } from '@/lib/services/feedService'
 
 /**
  * GET /api/contents/author-post?identity=<uuid> — le dernier post d'un contact, pour la carte de
@@ -50,7 +51,9 @@ async function handler(request: NextRequest, _data: {}, session: any) {
       return NextResponse.json({ post: null } satisfies FeedAuthorPostResponse)
     }
 
-    const post = await feedAuthorService.getLastPost(query.data.identity)
+    const found = await feedAuthorService.getLastPost(query.data.identity)
+    // Ses boutons sont ceux du feed (27/11) : l'état ♡ ↻ et signet de la personne.
+    const post = found ? ((await withViewerStates(session.user.id, [found]))[0] ?? found) : null
     return NextResponse.json({ post } satisfies FeedAuthorPostResponse)
   } catch (error) {
     if (error instanceof FeedApiError) {

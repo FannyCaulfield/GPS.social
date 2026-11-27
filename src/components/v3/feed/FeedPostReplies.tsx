@@ -9,12 +9,13 @@ import { PostAge, PostText } from '@/components/v3/feed/FeedPostCard';
 import { SettingsErrorMessage, canRetry } from '@/components/v3/settings/SettingsErrorModal';
 import { Spinner } from '@/components/v3/ui/Spinner';
 import { TextLink } from '@/components/v3/ui/TextLink';
-import { postThreadUris, useFeedPostReplies, type FeedPostRepliesState, type ReplyLikeFailure } from '@/hooks/useFeedReplies';
+import { postThreadUris, useFeedPostReplies, type FeedPostRepliesState, type ReplyDeleteFailure, type ReplyLikeFailure } from '@/hooks/useFeedReplies';
 import type { FeedNetworkPost } from '@/lib/types/feed';
 import type { FeedPlatform } from '@/lib/types/feedActions';
 import { FEED_COMPOSE_ALT_MAX, FEED_COMPOSE_MAX_IMAGES, FEED_COMPOSE_TEXT_HARD_MAX } from '@/lib/v3/feedCompose';
 import { hasMoreOnNetwork, REPLIES_SORT_MIN, repliesPending, repliesTotal, visibleReplies, type FeedReply, type RepliesSort } from '@/lib/v3/feedReplies';
 import { authorName, safeHttpUrl } from '@/lib/v3/feedScreen';
+import { EmojiPanelSlot, EmojiToggle, useEmojiPicker } from './EmojiPicker';
 
 /**
  * Les réponses d'un post, SOUS LE POST, dans sa carte du feed (26/11/2026) — NON DESSINÉ : esquisse
@@ -53,6 +54,8 @@ export type FeedPostRepliesHandlers = {
   hidden?: ReadonlySet<string>;
   /** Horloge de l'écran (ms). */
   now: number;
+  /** Le 💬 de la carte tenu à jour (27/11) : `useFeedPostReplies`. */
+  onCountChange?: (update: (count: number) => number) => void;
 };
 
 const GLYPHS: Record<FeedPlatform, { Glyph: Icon; bg: string }> = {
@@ -150,13 +153,13 @@ function ReplyMedia({ reply }: { reply: FeedReply }) {
 }
 
 /** Le ♡ qui n'est pas parti, sous la réponse : son code, et quoi faire (comme la sheet d'un ♡ du feed, en compact). */
-function LikeFailure({ failure, onRetry, onReconnect, onConnect, onClose }: { failure: ReplyLikeFailure; onRetry: () => void; onReconnect: () => void; onConnect: () => void; onClose: () => void }) {
+function LikeFailure({ failure, message = 'likeFailed', onRetry, onReconnect, onConnect, onClose }: { failure: Pick<ReplyLikeFailure, 'network' | 'code' | 'kind'>; message?: 'likeFailed' | 'deleteFailed'; onRetry: () => void; onReconnect: () => void; onConnect: () => void; onClose: () => void }) {
   const t = useTranslations('v3Feed');
   const tError = useTranslations('landingUpload.error');
   const network = t(`networks.${failure.network}`);
   return (
     <div role="alert" className="flex flex-col gap-1.5 rounded-tile border border-l-4 border-error bg-surface-raised px-3 py-2">
-      <p className="font-body text-micro leading-copy text-title">{t('replies.likeFailed', { network })}</p>
+      <p className="font-body text-micro leading-copy text-title">{t(`replies.${message}`, { network })}</p>
       <ErrorReference code={failure.code} codeLabel={tError('codeLabel')} copyLabel={tError('copy')} copiedLabel={tError('copied')} />
       <div className="flex flex-wrap items-center gap-3">
         {failure.kind === 'retry' ? <button type="button" onClick={onRetry} className={clsx(SMALL_ACTION_BASE, 'text-brand')}>{t('action.retry')}</button> : null}
@@ -178,6 +181,7 @@ function ReplyItem({
   onReport,
   onLike,
   failureActions,
+  deletion,
 }: {
   reply: FeedReply;
   now: number;
@@ -188,6 +192,16 @@ function ReplyItem({
   onReport: () => void;
   onLike: () => void;
   failureActions: { onRetry: () => void; onReconnect: () => void; onConnect: () => void; onClose: () => void };
+  /** Une réponse de la personne (27/11) : « Supprimer », sa confirmation, son échec. */
+  deletion?: {
+    asking: boolean;
+    busy: boolean;
+    failure: ReplyDeleteFailure | null;
+    onAsk: () => void;
+    onConfirm: () => void;
+    onCancel: () => void;
+    failureActions: { onRetry: () => void; onReconnect: () => void; onConnect: () => void; onClose: () => void };
+  };
 }) {
   const t = useTranslations('v3Feed');
   const nested = reply.depth === 2;
@@ -235,8 +249,32 @@ function ReplyItem({
               <button type="button" onClick={onReport} className={clsx(SMALL_ACTION, 'font-medium underline underline-offset-2')}>
                 {t('report.openShort')}
               </button>
+            ) : deletion && !deletion.asking ? (
+              <button type="button" onClick={deletion.onAsk} className={clsx(SMALL_ACTION, 'font-medium underline underline-offset-2')}>
+                {t('replies.delete')}
+              </button>
             ) : null}
           </div>
+          {deletion?.asking ? (
+            <div className={nested ? 'pl-7' : 'pl-8'}>
+              <div role="group" aria-label={t('replies.deleteAsk', { network: t(`networks.${reply.platform}`) })} className="flex flex-col gap-1.5 rounded-tile border border-rule bg-surface-raised px-3 py-2">
+                <p className="font-body text-micro leading-copy text-title">{t('replies.deleteAsk', { network: t(`networks.${reply.platform}`) })}</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" onClick={deletion.onConfirm} disabled={deletion.busy} aria-busy={deletion.busy || undefined} className={clsx(SMALL_ACTION_BASE, 'text-error disabled:opacity-50')}>
+                    {deletion.busy ? t('replies.deleting') : t('replies.deleteConfirm')}
+                  </button>
+                  <button type="button" onClick={deletion.onCancel} disabled={deletion.busy} className={SMALL_ACTION}>
+                    {t('replies.deleteCancel')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+          {deletion?.failure ? (
+            <div className={nested ? 'pl-7' : 'pl-8'}>
+              <LikeFailure failure={deletion.failure} message="deleteFailed" {...deletion.failureActions} />
+            </div>
+          ) : null}
           {likeFailure ? (
             <div className={nested ? 'pl-7' : 'pl-8'}>
               <LikeFailure failure={likeFailure} {...failureActions} />
@@ -325,8 +363,10 @@ function Composer({ state, linked, onConnect, first }: { state: FeedPostRepliesS
   const t = useTranslations('v3Feed');
   const textId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const { post, target, status } = state;
   const sending = status.kind === 'sending';
+  const emoji = useEmojiPicker({ textareaRef: textRef, value: state.text, onChange: state.setText });
   const available = target.kind === 'reply' ? [target.reply.platform] : postThreadUris(post).map((entry) => entry.platform);
   const usable = available.filter((network) => linked[network]);
   const toName = target.kind === 'reply' ? (target.reply.mine ? t('replies.you') : `@${(target.reply.handle ?? '').replace(/^@/, '')}`) : authorName(post);
@@ -360,6 +400,7 @@ function Composer({ state, linked, onConnect, first }: { state: FeedPostRepliesS
         {t('replies.textLabel')}
       </label>
       <textarea
+        ref={textRef}
         id={textId}
         name="text"
         rows={2}
@@ -370,6 +411,7 @@ function Composer({ state, linked, onConnect, first }: { state: FeedPostRepliesS
         disabled={sending}
         className={clsx(FIELD, 'min-h-14')}
       />
+      <EmojiPanelSlot open={emoji.open && !sending} panelId={emoji.panelId} onPick={emoji.insert} onClose={emoji.close} />
       {state.images.length > 0 ? (
         <ul className="flex flex-col gap-3">
           {state.images.map((image, position) => {
@@ -449,6 +491,7 @@ function Composer({ state, linked, onConnect, first }: { state: FeedPostRepliesS
         >
           <ImageSquare size={20} aria-hidden />
         </button>
+        <EmojiToggle compact open={emoji.open} onToggle={() => emoji.setOpen(!emoji.open)} panelId={emoji.panelId} disabled={sending} />
         <div className="flex min-w-0 flex-1 flex-wrap gap-1">
           {usable.map((network) => {
             const on = state.networks.includes(network);
@@ -522,8 +565,12 @@ export function FeedPostRepliesView({ state, linked, reconnecting = false, onCon
       </div>
     );
   } else {
-    const { shown, more } = visibleReplies(state.replies, state.expanded, hidden);
-    const total = repliesTotal(load.data);
+    // Les réponses supprimées d'ici (27/11) partent comme celles signalées, leurs réponses avec elles.
+    const gone = state.deleted.size > 0 ? new Set([...(hidden ?? []), ...state.deleted]) : hidden;
+    const { shown, more } = visibleReplies(state.replies, state.expanded, gone);
+    // Une réponse supprimée d'ici compte encore dans le nombre du réseau tant que le service n'a
+    // pas relu le post (27/11) : elle ne le fait pas dire « elle ne se lit pas ici ».
+    const total = Math.max(0, repliesTotal(load.data) - state.deletedHere);
     const network = thread.filter((entry) => hasMoreOnNetwork(load.data, entry.platform));
     body = (
       <div className="flex flex-col gap-3">
@@ -555,6 +602,24 @@ export function FeedPostRepliesView({ state, linked, reconnecting = false, onCon
                   onConnect: () => onConnect(reply.platform),
                   onClose: state.dismissLikeFailure,
                 }}
+                deletion={
+                  reply.mine
+                    ? {
+                        asking: state.deleteAsk === reply.uri,
+                        busy: state.deletePending.has(reply.uri),
+                        failure: state.deleteFailure?.uri === reply.uri ? state.deleteFailure : null,
+                        onAsk: () => state.askDelete(reply),
+                        onConfirm: () => void state.confirmDelete(reply),
+                        onCancel: () => state.cancelDelete(reply),
+                        failureActions: {
+                          onRetry: () => void state.confirmDelete(reply),
+                          onReconnect: () => onReconnect(reply.platform),
+                          onConnect: () => onConnect(reply.platform),
+                          onClose: state.dismissDeleteFailure,
+                        },
+                      }
+                    : undefined
+                }
               />
             ))}
           </ul>
@@ -595,6 +660,6 @@ export function FeedPostRepliesView({ state, linked, reconnecting = false, onCon
 
 /** Le bloc d'une carte dépliée : un état par carte (le hook se monte au dépliage). */
 export function FeedPostReplies({ post, ...handlers }: FeedPostRepliesHandlers & { post: FeedNetworkPost }) {
-  const state = useFeedPostReplies({ post, linked: handlers.linked });
+  const state = useFeedPostReplies({ post, linked: handlers.linked, onCountChange: handlers.onCountChange });
   return <FeedPostRepliesView state={state} {...handlers} />;
 }

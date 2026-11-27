@@ -346,6 +346,15 @@ function repliesState(over: Partial<FeedPostRepliesState> = {}): FeedPostReplies
     addFiles: noop,
     removeImage: noop,
     setAlt: noop,
+    deleted: new Set(),
+    deletedHere: 0,
+    deleteAsk: null,
+    deletePending: new Set(),
+    deleteFailure: null,
+    askDelete: noop,
+    cancelDelete: noop,
+    confirmDelete: async () => undefined,
+    dismissDeleteFailure: noop,
     ...over,
   };
 }

@@ -4,6 +4,7 @@ import { FEED_PLATFORMS } from '@/lib/types/feedActions'
 import type { BookmarkNetworkStatus, FeedBookmarkPreview } from '@/lib/types/feedBookmarks'
 import { mastodonHtmlToText } from './feed'
 import { isFeedReportUri } from './feedReport'
+import { youtubeVideoId } from './feedVideo'
 
 /**
  * Les signets (26/11/2026) — règles pures : corps des routes, curseur de la liste, ce qu'on tire
@@ -186,16 +187,30 @@ export function mastodonPreview(status: unknown, host: string): FeedBookmarkPrev
   }
 }
 
-/** La réponse oEmbed de YouTube (titre, chaîne, vignette). */
-export function youtubePreview(oembed: unknown): FeedBookmarkPreview | null {
+/**
+ * La vignette d'une vidéo YouTube, tirée de son identifiant (la même que le feed) : elle ne
+ * dépend pas d'une réponse de YouTube à notre serveur. null si l'adresse n'est pas une vidéo.
+ */
+export function youtubeThumbnail(uri: string): string | null {
+  const id = youtubeVideoId(uri)
+  return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null
+}
+
+/**
+ * La carte d'une vidéo YouTube : titre et chaîne de l'oEmbed quand YouTube répond, sinon la
+ * chaîne gardée au signet (`author`) et pas de titre ; la vignette toujours (27/11 : la beta
+ * montrait « Post plus disponible » pour une vidéo bien là, YouTube ne répondant pas au serveur).
+ */
+export function youtubePreview(oembed: unknown, uri: string, author: string | null = null): FeedBookmarkPreview | null {
   const o = oembed as { title?: unknown; author_name?: unknown; thumbnail_url?: unknown } | null
-  if (!o || typeof o !== 'object' || !str(o.title)) return null
-  const thumb = https(o.thumbnail_url)
+  const described = o && typeof o === 'object' ? o : null
+  const thumb = https(described?.thumbnail_url) ?? youtubeThumbnail(uri)
+  if (!thumb && !str(described?.title)) return null
   return {
-    displayName: str(o.author_name),
+    displayName: str(described?.author_name) ?? author,
     handle: null,
     avatarUrl: null,
-    text: str(o.title) ?? '',
+    text: str(described?.title) ?? '',
     createdAt: null,
     media: thumb ? { url: thumb, alt: null, type: 'video/youtube' } : null,
   }

@@ -48,7 +48,7 @@ import { ContactAvatar } from './ContactAvatar';
 import { contactDisplayName } from './ContactRow';
 import { NetworkBadges } from './NetworkBadges';
 import { ProfileChannelAbout } from './ProfileChannelAbout';
-import { ProfileLastPost } from './ProfileLastPost';
+import { ProfilePostCard } from './ProfilePostCard';
 import { GpsTag, RelationTag } from './RelationTag';
 
 /** Le nom accessible d'un lien de compte (nouvel onglet). */
@@ -66,7 +66,8 @@ function accountLinkLabelKey(network: MyNetworkAccount['network']): 'profile.lin
  *
  * Ce qu'on a : nom, avatar, communauté, icônes réseau, étiquette de relation (+ « via
  * GPS.social »), les comptes (handle par réseau), le dernier post (`lastPost` — Feeds : pris dans
- * la liste affichée ; Relations : GET /api/contents/author-post), et un bouton.
+ * la liste affichée ; Relations : GET /api/contents/author-post), et un bouton. Le dernier post est
+ * la carte du feed, avec ses gestes (`ProfilePostCard`, 27/11 : ♡ ↻ 💬 signet « Signaler »).
  * - Relations : « Suivre » depuis À suivre seulement (`onFollow`, décision du 29/09).
  * - Feeds : `action` — « Suivre », « Suivre en retour », « Connecter … pour suivre »,
  *   « Reconnecter … », ou « Suivi en cours… » (inactif). Voir `feedProfileAction`. Tant que le
@@ -123,6 +124,11 @@ export type ProfileSheetContentProps = {
   /** Étiquette de relation affichée même avec un bouton (« Vous suit » + « Suivre en retour »). */
   showRelation?: boolean;
   lastPost?: FeedPost | null;
+  /**
+   * Le dernier post changé par un geste fait ici (♡ ↻ signet, 27/11) : l'écran qui a la même carte
+   * ailleurs (le feed) la tient à jour.
+   */
+  onLastPostChange?: (post: FeedPost) => void;
   /** Horloge de l'écran (ms), pour l'âge du dernier post. */
   now?: number;
   /**
@@ -193,6 +199,7 @@ export function ProfileSheetContent({
   unfollow = null,
   showRelation,
   lastPost,
+  onLastPostChange,
   now,
   note,
   error,
@@ -310,12 +317,11 @@ export function ProfileSheetContent({
         </ul>
       ) : null}
       {lastPost ? (
-        <ProfileLastPost
-          post={lastPost}
-          authorName={name}
-          now={now ?? Date.now()}
-          onOpen={source ? () => trackUmami('profile_last_post_open', { network: lastPost.platform, source }) : undefined}
-        />
+        // La carte du feed, avec ses gestes (27/11, à la place du bloc compact « Dernier post »).
+        <section aria-label={t('profile.lastPostLabel', { name })} className="flex flex-col gap-2 border-t border-nav pt-4">
+          <span className="font-body text-body leading-[normal] font-bold text-title">{t('profile.lastPost')}</span>
+          <ProfilePostCard post={lastPost} now={now ?? Date.now()} source={source} onPostChange={onLastPostChange} />
+        </section>
       ) : null}
       {error ? (
         <div className="border-t border-nav pt-4">

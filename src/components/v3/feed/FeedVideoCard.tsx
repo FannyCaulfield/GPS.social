@@ -49,6 +49,7 @@ export function FeedVideoCard({
   onBookmark,
   bookmarkPending = false,
   playVideos = false,
+  onOpenPost,
   className,
 }: {
   post: FeedVideoPost;
@@ -60,6 +61,8 @@ export function FeedVideoCard({
   bookmarkPending?: boolean;
   /** Lire la vidéo à la place de sa vignette, au tap (17/11) : l'écran Feeds seulement. */
   playVideos?: boolean;
+  /** La mesure du tap qui ouvre YouTube, à la place de `feed_video_open` (carte de profil, 27/11). */
+  onOpenPost?: () => void;
   className?: string;
 }) {
   const t = useTranslations('v3Feed');
@@ -95,7 +98,7 @@ export function FeedVideoCard({
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => trackUmami('feed_video_open')}
+          onClick={() => (onOpenPost ? onOpenPost() : trackUmami('feed_video_open'))}
           aria-label={title ? t('video.open', { title, name }) : t('video.openUntitled', { name })}
           className="absolute inset-0 rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive"
         />

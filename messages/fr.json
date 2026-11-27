@@ -957,7 +957,9 @@
       "published": {
         "title": "Vous avez publié un post",
         "images": "{count, plural, one {Avec # image} other {Avec # images}}",
-        "open": "Voir sur {network}"
+        "open": "Voir sur {network}",
+        "titleReply": "Vous avez commenté un post",
+        "openThread": "Voir le post et votre commentaire"
       },
       "account": {
         "link": "Compte {network} lié",
@@ -1021,13 +1023,24 @@
         "notLinked": "{network} · gardé sur GPS.social seulement"
       },
       "unavailable": {
-        "title": "Post plus disponible",
-        "body": "Supprimé, ou {network} ne répond pas. Voir sur {network} →",
-        "bodyAuthor": "De {author}. Supprimé, ou {network} ne répond pas. Voir sur {network} →"
+        "title": "Aperçu indisponible",
+        "body": "{network} ne le montre pas pour l’instant. Voir sur {network} →",
+        "bodyAuthor": "De {author}. {network} ne le montre pas pour l’instant. Voir sur {network} →"
       },
       "open": "Voir le post de {name} sur {network} (nouvel onglet)",
       "openUnavailable": "Voir le post sur {network} (nouvel onglet)",
-      "remove": "Retirer le signet du post de {name}"
+      "remove": "Retirer le signet du post de {name}",
+      "removed": {
+        "title": "Post supprimé",
+        "body": "Il n’est plus sur {network} : retiré par son auteur ou par la modération.",
+        "bodyAuthor": "De {author}. Il n’est plus sur {network} : retiré par son auteur ou par la modération.",
+        "titleVideo": "Vidéo supprimée ou rendue privée",
+        "bodyVideo": "Elle n’est plus visible sur YouTube.",
+        "bodyVideoAuthor": "De {author}. Elle n’est plus visible sur YouTube.",
+        "remove": "Retirer"
+      },
+      "videoUntitled": "Vidéo sur YouTube",
+      "openVideo": "Voir « {title} » de {name} sur YouTube (nouvel onglet)"
     }
   },
   "v3About": {
@@ -1450,6 +1463,7 @@
         "empty": "Plus aucune relation en commun."
       },
       "lastPost": "Dernier post :",
+      "lastPostLabel": "Dernier post de {name}",
       "openPost": "Ouvrir le dernier post de {name} (nouvel onglet)",
       "likes": "{count, plural, one {# like} other {# likes}}",
       "reposts": "{count, plural, one {# partage} other {# partages}}",
@@ -1763,7 +1777,7 @@
       "label": "Réponses à un post",
       "loading": "Lecture des réponses",
       "retryLoad": "Réessayer",
-      "emptyPending": "{count, plural, one {Le réseau en compte une : elle arrive ici en quelques minutes.} other {Le réseau en compte # : elles arrivent ici en quelques minutes.}}",
+      "emptyPending": "{count, plural, one {Le réseau en compte une : elle arrive ici dans quelques secondes.} other {Le réseau en compte # : elles arrivent ici dans quelques secondes.}}",
       "emptyNone": "Personne n’a encore répondu.",
       "more": "Voir la suite sur {network}",
       "you": "Vous",
@@ -1795,7 +1809,35 @@
       "sortRecent": "Les plus récentes",
       "sortLiked": "Les plus aimées",
       "teaser": "{name} a répondu :",
-      "teaserFollowed": "{name}, que vous suivez, a répondu :"
+      "teaserFollowed": "{name}, que vous suivez, a répondu :",
+      "delete": "Supprimer",
+      "deleteAsk": "Supprimer cette réponse de {network} ?",
+      "deleteConfirm": "Supprimer",
+      "deleteCancel": "Annuler",
+      "deleting": "Suppression…",
+      "deleteFailed": "La réponse n’a pas été supprimée de {network}."
+    },
+    "emoji": {
+      "open": "Ajouter un emoji",
+      "close": "Fermer les emojis",
+      "panel": "Emojis",
+      "search": "Rechercher un emoji",
+      "skinTone": "Changer la couleur de peau",
+      "recent": "Récents",
+      "loading": "Chargement des emojis…",
+      "empty": "Aucun emoji trouvé"
+    },
+    "postPage": {
+      "metaTitle": "Post",
+      "title": "Post",
+      "back": "Retour",
+      "loading": "Chargement du post",
+      "retry": "Réessayer",
+      "removedTitle": "Post supprimé",
+      "removedBody": "Il n’est plus sur {network} : retiré par son auteur ou par la modération.",
+      "restrictedTitle": "Post non disponible ici",
+      "restrictedBody": "Son auteur ou {network} ne le montre pas en dehors du réseau.",
+      "seeOn": "Voir sur {network}"
     }
   },
   "v3Search": {

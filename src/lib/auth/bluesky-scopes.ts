@@ -7,7 +7,8 @@
  *
  * - suivre et ne plus suivre (worker : follow, unfollow, reconnexion automatique) ;
  * - liker, reposter, et les annuler (Feeds) ;
- * - publier un post, avec des images (Feeds, partage) — on ne supprime jamais de post ;
+ * - publier un post, avec des images (Feeds, partage), et supprimer une de SES réponses (Feeds,
+ *   27/11/2026 : `action=delete` ; une session d'avant ne l'a pas → « Reconnecter Bluesky ») ;
  * - mettre un post en signet et l'en retirer (Feeds, Réglages › Signets, 26/11/2026). Un signet
  *   Bluesky n'est pas un enregistrement du dépôt de la personne : c'est une procédure de l'AppView
  *   (`app.bsky.bookmark.createBookmark` / `deleteBookmark`), appelée par le PDS pour elle, d'où un
@@ -25,7 +26,7 @@ export const BLUESKY_REQUESTED_SCOPE = [
   'repo:app.bsky.graph.follow?action=create&action=delete',
   'repo:app.bsky.feed.like?action=create&action=delete',
   'repo:app.bsky.feed.repost?action=create&action=delete',
-  'repo:app.bsky.feed.post?action=create',
+  'repo:app.bsky.feed.post?action=create&action=delete',
   'blob:image/*',
   `rpc:app.bsky.feed.getPosts?aud=${APPVIEW}`,
   `rpc:app.bsky.actor.getProfile?aud=${APPVIEW}`,
@@ -45,6 +46,23 @@ export const BLUESKY_LEGACY_SCOPE = 'atproto transition:generic'
  * À retirer quand plus aucune session ouverte ne porte `transition:generic`.
  */
 export const BLUESKY_CLIENT_METADATA_SCOPE = `${BLUESKY_REQUESTED_SCOPE} transition:generic`
+
+/**
+ * Les droits d'une session permettent-ils de supprimer un de ses posts (sa réponse, 27/11) ?
+ * `transition:generic` couvre tout ; sinon `repo:app.bsky.feed.post` (ou `repo:*`) avec
+ * `action=delete`, ou sans `action` (toutes). `null` : droits inconnus — on essaie, le PDS dira.
+ */
+export function blueskyScopeAllowsPostDelete(scope: string | null | undefined): boolean | null {
+  if (typeof scope !== 'string' || !scope.trim()) return null
+  const granted = scope.split(/\s+/).filter(Boolean)
+  if (granted.includes('transition:generic')) return true
+  return granted.some((token) => {
+    const match = /^repo:(app\.bsky\.feed\.post|\*)(\?(.*))?$/.exec(token)
+    if (!match) return false
+    const actions = new URLSearchParams(match[3] ?? '').getAll('action')
+    return actions.length === 0 || actions.includes('delete')
+  })
+}
 
 /** Les deux procédures des signets (lexicons `app.bsky.bookmark.*`). */
 export const BLUESKY_BOOKMARK_METHODS = ['app.bsky.bookmark.createBookmark', 'app.bsky.bookmark.deleteBookmark'] as const

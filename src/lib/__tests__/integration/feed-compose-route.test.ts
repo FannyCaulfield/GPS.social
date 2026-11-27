@@ -207,7 +207,7 @@ describe('publier un post depuis Feeds — route', () => {
       expect(mockConsumeQuota).toHaveBeenCalledWith('user-1', 1)
       expect(mockRedisSet).toHaveBeenCalledWith(`feed:compose:user-1:${KEY}:bluesky`, expect.any(String), 86400)
       // La trace pour la recherche (119) : jamais le texte.
-      expect(mockRecordPublished).toHaveBeenCalledWith('user-1', 'bluesky', POST_URI, `https://bsky.app/profile/${DID}/post/3lnewpost`, 0, KEY)
+      expect(mockRecordPublished).toHaveBeenCalledWith('user-1', 'bluesky', POST_URI, `https://bsky.app/profile/${DID}/post/3lnewpost`, 0, KEY, null)
     })
 
     it('une image : envoyée en blob, avec sa description et son cadrage', async () => {
@@ -274,7 +274,7 @@ describe('publier un post depuis Feeds — route', () => {
     it('200 : publie en public sur l’instance de la personne, avec la clé d’idempotence', async () => {
       const res = await post('mastodon')
       expect(res.status).toBe(200)
-      expect(res.data).toEqual({ network: 'mastodon', uri: `${INSTANCE}/users/flora/statuses/1`, url: `${INSTANCE}/@flora/1` })
+      expect(res.data).toEqual({ network: 'mastodon', uri: `${INSTANCE}/@flora/1`, url: `${INSTANCE}/@flora/1` })
       const [, init] = callTo(`${INSTANCE}/api/v1/statuses`)!
       expect(init.headers).toMatchObject({ Authorization: 'Bearer masto-token', 'Idempotency-Key': KEY })
       expect(JSON.parse(init.body)).toEqual({ status: 'Bonjour depuis GPS.social', visibility: 'public' })
@@ -289,7 +289,7 @@ describe('publier un post depuis Feeds — route', () => {
       expect((mediaInit.body as FormData).get('description')).toBe('Un chat')
       const [, statusInit] = callTo(`${INSTANCE}/api/v1/statuses`)!
       expect(JSON.parse(statusInit.body).media_ids).toEqual(['media-9'])
-      expect(mockRecordPublished).toHaveBeenCalledWith('user-1', 'mastodon', `${INSTANCE}/users/flora/statuses/1`, `${INSTANCE}/@flora/1`, 1, KEY)
+      expect(mockRecordPublished).toHaveBeenCalledWith('user-1', 'mastodon', `${INSTANCE}/@flora/1`, `${INSTANCE}/@flora/1`, 1, KEY, null)
     })
 
     it('trop long pour l’instance (limite lue sur /api/v2/instance) : 400 sans publier', async () => {

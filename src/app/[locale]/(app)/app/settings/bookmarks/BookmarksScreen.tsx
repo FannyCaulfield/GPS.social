@@ -289,16 +289,34 @@ export function BookmarksEmpty() {
   );
 }
 
-/** Une carte de la liste : le post relu au réseau (ou « Post plus disponible »), puis où en est le signet. */
+/**
+ * Une carte de la liste : le post relu au réseau (sa première image ; une vidéo, sa vignette en tête),
+ * ou pourquoi il ne se relit pas — « Post supprimé » / « Vidéo supprimée ou rendue privée » quand le
+ * réseau le dit (27/11 : le signet reste, « Retirer » écrit en toutes lettres ; on ne le retire jamais
+ * tout seul), « Aperçu indisponible » quand il ne répond pas ; puis où en est le signet.
+ */
 export function BookmarkCard({ entry, date, removing, onRemove }: { entry: FeedBookmarkEntry; date: string; removing: boolean; onRemove: () => void }) {
   const t = useTranslations('v3Settings.bookmarksPage');
   const tFeed = useTranslations('v3Feed');
   const network = tFeed(`networks.${entry.platform}`);
   const href = safeHttpUrl(entry.url);
   const post = entry.post;
+  const isVideo = entry.platform === 'youtube';
+  const removed = !post && entry.unavailable === 'removed';
   const name = post?.displayName ?? post?.handle ?? entry.author ?? network;
   const handle = post?.handle && post.handle !== name ? post.handle : null;
   const status = t(`status.${bookmarkStatusKey(entry)}`, { network });
+  const [imageFailed, setImageFailed] = useState(false);
+  const picture = post?.media ? safeHttpUrl(post.media.url) : null;
+  const title = post ? post.text.trim() : '';
+
+  const image =
+    picture && !imageFailed ? (
+      <span className="pointer-events-none relative block aspect-video w-full overflow-hidden rounded-tile bg-surface-sunken">
+        {/* eslint-disable-next-line @next/next/no-img-element -- vignette YouTube, CDN Bluesky ou instance quelconque. */}
+        <img src={picture} alt={isVideo ? '' : (post?.media?.alt ?? '')} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} className="absolute inset-0 size-full object-cover" />
+      </span>
+    ) : null;
 
   return (
     <article className="relative flex flex-col gap-2 rounded-card bg-surface-raised p-4">
@@ -308,11 +326,19 @@ export function BookmarkCard({ entry, date, removing, onRemove }: { entry: FeedB
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => trackUmami('settings_bookmark_open_click', { network: entry.platform })}
-          aria-label={post ? t('open', { name, network }) : t('openUnavailable', { network })}
+          aria-label={post ? (isVideo ? t('openVideo', { title: title || t('videoUntitled'), name }) : t('open', { name, network })) : t('openUnavailable', { network })}
           className="absolute inset-0 rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive"
         />
       ) : null}
-      {post ? (
+      {post && isVideo ? (
+        <>
+          {image}
+          <div className="pointer-events-none flex min-w-0 flex-col gap-0.5">
+            <p className="font-body text-label leading-[1.3] font-bold break-words text-title">{title || t('videoUntitled')}</p>
+            {post.displayName ? <span className="truncate font-body text-micro leading-[normal] font-medium text-subtle">{post.displayName}</span> : null}
+          </div>
+        </>
+      ) : post ? (
         <>
           <div className="pointer-events-none flex min-w-0 items-center gap-3">
             <ContactAvatar name={name} avatarUrl={safeHttpUrl(post.avatarUrl)} community={null} backdrop="surface" />
@@ -321,8 +347,22 @@ export function BookmarkCard({ entry, date, removing, onRemove }: { entry: FeedB
               {handle ? <span className="truncate font-body text-micro leading-[normal] font-medium text-subtle">{handle}</span> : null}
             </div>
           </div>
-          {post.text ? <p className="pointer-events-none line-clamp-3 font-body text-label leading-[1.3] break-words whitespace-pre-line text-strong">{post.text}</p> : null}
+          {post.text ? <p className="pointer-events-none font-body text-label leading-[1.3] break-words whitespace-pre-line text-strong">{post.text}</p> : null}
+          {image}
         </>
+      ) : removed ? (
+        <div className="pointer-events-none flex flex-col gap-1">
+          <p className="font-body text-body leading-[normal] font-bold text-title">{isVideo ? t('removed.titleVideo') : t('removed.title')}</p>
+          <p className="font-body text-caption leading-copy text-subtle">
+            {isVideo
+              ? entry.author
+                ? t('removed.bodyVideoAuthor', { author: entry.author })
+                : t('removed.bodyVideo')
+              : entry.author
+                ? t('removed.bodyAuthor', { author: entry.author, network })
+                : t('removed.body', { network })}
+          </p>
+        </div>
       ) : (
         <div className="pointer-events-none flex flex-col gap-1">
           <p className="font-body text-body leading-[normal] font-bold text-title">{t('unavailable.title')}</p>
@@ -342,11 +382,14 @@ export function BookmarkCard({ entry, date, removing, onRemove }: { entry: FeedB
           disabled={removing}
           onClick={onRemove}
           className={clsx(
-            'relative z-10 -my-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-pill text-brand',
+            'relative z-10 -my-3 inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-pill text-brand',
+            removed && 'px-2 font-body text-label leading-flat font-bold',
             'transition-opacity duration-150 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive disabled:opacity-50 motion-reduce:transition-none',
           )}
         >
           <BookmarkSimple aria-hidden="true" focusable="false" size={20} weight="fill" />
+          {/* Un post qui n'existe plus : le geste est dit en toutes lettres (27/11). */}
+          {removed ? <span>{t('removed.remove')}</span> : null}
         </button>
       </footer>
     </article>

@@ -192,6 +192,22 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
     message: 'Too many replies. Please wait before replying again.'
   },
 
+  // La fiche d'un post (27/11) : une lecture au réseau, sans jeton, à chaque ouverture.
+  '/api/contents/post-view': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 120,
+    identifier: 'userId',
+    message: 'Too many post reads. Please wait before trying again.'
+  },
+
+  // Feed, supprimer une de ses réponses (27/11) : un POST par réseau, et les « Réessayer ».
+  '/api/contents/reply/delete': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 40,
+    identifier: 'userId',
+    message: 'Too many reply deletions. Please wait before trying again.'
+  },
+
   // Feed, signalement (F15 C2a) : un geste rare ; chaque premier envoi écrit une ligne et prévient
   // le support (mail, Telegram), la limite borne ce qu'une personne peut leur envoyer.
   '/api/contents/report': {
@@ -470,6 +486,13 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
   // Les courbes de la machine du feed (26/11) : lues au choix d'une période, puis toutes les minutes
   // tant que l'onglet est visible ; une requête regroupée dans la base du service.
   '/api/admin/feed-machine-history': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 60,
+    identifier: 'userId'
+  },
+  // Les réponses en direct (27/11) : lues au choix d'une période, puis toutes les minutes tant que la
+  // ligne est dépliée et l'onglet visible ; un MGET dans le Redis du service.
+  '/api/admin/feed-replies-live': {
     windowMs: 5 * 60 * 1000,
     maxRequests: 60,
     identifier: 'userId'

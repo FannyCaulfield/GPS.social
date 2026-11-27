@@ -153,17 +153,27 @@ export const feedApiRepository = {
   async fetchReplies(uris: string[], viewer: string): Promise<unknown> {
     const { baseUrl, secret } = readConfig()
 
-    const url = new URL(`${baseUrl}/feed/replies`)
-    for (const uri of uris) url.searchParams.append('uri', uri)
-
-    let response: Response
-    try {
-      response = await fetch(url.toString(), {
+    // `live=1` (27/11) : le service relit le fil au réseau sur le moment (2,5 s au plus, puis ce
+    // qu'il garde), avec ses règles. Un service d'avant refuse ce paramètre (422) : relu sans lui.
+    const call = (live: boolean) => {
+      const url = new URL(`${baseUrl}/feed/replies`)
+      for (const uri of uris) url.searchParams.append('uri', uri)
+      if (live) url.searchParams.set('live', '1')
+      return fetch(url.toString(), {
         method: 'GET',
         headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json', [FEED_VIEWER_ID_HEADER]: viewer },
         cache: 'no-store',
         signal: AbortSignal.timeout(FEED_API_TIMEOUT_MS),
       })
+    }
+
+    let response: Response
+    try {
+      response = await call(true)
+      if (response.status === 422) {
+        logger.logWarning('FeedApi', 'fetchReplies', 'Feed service refuses live=1 (422): read without it', 'system')
+        response = await call(false)
+      }
     } catch (error) {
       const name = error instanceof Error ? error.name : 'unknown'
       recordFeedCall('replies', outcomeOfError(error))
@@ -203,6 +213,30 @@ export const feedApiRepository = {
       throw new FeedApiError('unavailable', 'Feed service body is not a JSON object', response.status)
     }
     return body
+  },
+
+  /**
+   * Dit au service que ce fil vient de changer (27/11) : `POST /feed/replies/refresh` `{ uris }`
+   * (1 ou 2 : le post et son jumeau). Après une réponse envoyée ou supprimée : la lecture suivante
+   * (`live=1`) relit le fil au réseau même s'il vient d'être lu, et le prochain tour des collecteurs
+   * le relit en priorité (le secours). Jamais bloquant : 2 s au plus, toute erreur (service d'avant : 404)
+   * seulement au journal.
+   */
+  async refreshReplies(uris: string[]): Promise<void> {
+    if (uris.length === 0) return
+    try {
+      const { baseUrl, secret } = readConfig()
+      const response = await fetch(`${baseUrl}/feed/replies/refresh`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uris: uris.slice(0, 2) }),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(2_000),
+      })
+      if (!response.ok) logger.logWarning('FeedApi', 'refreshReplies', `Feed service responded with status ${response.status}`, 'system')
+    } catch (error) {
+      logger.logWarning('FeedApi', 'refreshReplies', `Feed service unreachable (${error instanceof Error ? error.name : 'unknown'})`, 'system')
+    }
   },
 
   /**

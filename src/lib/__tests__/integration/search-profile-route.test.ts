@@ -17,6 +17,8 @@ const mockLogWarning = vi.fn()
 const mockChannels = vi.fn()
 const mockLinkedin = vi.fn()
 const mockMemberYoutube = vi.fn()
+/** L'état ♡ ↻ et signet de la personne (27/11) : sans réponse, le post tel quel. */
+const mockWithViewerStates = vi.fn()
 
 vi.mock('@/lib/validation/middleware', () => ({
   withValidation: (_schema: unknown, handler: (request: any, data: any, session: any) => Promise<any>) => {
@@ -44,6 +46,9 @@ vi.mock('@/lib/repositories/content/feed-api-repository', () => ({
   FeedApiError: class FeedApiError extends Error {},
 }))
 vi.mock('@/lib/redis', () => ({ redis: { get: vi.fn(), set: vi.fn(), incr: mockRedisIncr, expire: mockRedisExpire } }))
+vi.mock('@/lib/services/feedService', () => ({
+  withViewerStates: async (userId: string, posts: unknown[]) => (await mockWithViewerStates(userId, posts)) ?? posts,
+}))
 vi.mock('@/lib/log_utils', () => ({
   default: { logError: mockLogError, logWarning: mockLogWarning, logInfo: vi.fn(), logDebug: vi.fn() },
 }))
@@ -143,6 +148,14 @@ describe('GET /api/search/profile', () => {
       expect(mockFetchAuthorPost).toHaveBeenCalledWith(OWNER)
       expect(res.data.lastPost).toMatchObject({ platform: 'mastodon', uri: URI, text: 'Un & deux', actions: { liked: false, reposted: false } })
       expect(JSON.stringify(res.data)).not.toContain(OWNER)
+    })
+
+    it('l’état ♡ ↻ et signet de la personne posé sur le post (27/11 : les boutons de la carte de profil sont ceux du feed)', async () => {
+      mockGetOwner.mockResolvedValue(OWNER)
+      mockFetchAuthorPost.mockResolvedValue(servicePost)
+      mockWithViewerStates.mockImplementationOnce(async (_user: string, posts: any[]) => posts.map((post) => ({ ...post, actions: { liked: false, reposted: true }, bookmarked: true })))
+      const res = await profile({ id: KEY })
+      expect(res.data.lastPost).toMatchObject({ uri: URI, actions: { liked: false, reposted: true }, bookmarked: true })
     })
 
     it('elle ne les partage pas : null, sans appeler le service', async () => {

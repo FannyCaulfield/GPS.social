@@ -71,9 +71,20 @@ export interface FeedBookmarkEntry {
   bookmarkedAt: string
   network: BookmarkNetworkStatus
   code: string | null
-  /** null : le post n'a pas pu être relu (supprimé, réseau muet) → « Post plus disponible ». */
+  /**
+   * null : le post n'a pas pu être relu (`unavailable` dit pourquoi). Une vidéo YouTube que YouTube
+   * ne décrit pas (oEmbed muet ou refusé) garde sa vignette, tirée de son identifiant, sans titre.
+   */
   post: FeedBookmarkPreview | null
+  /**
+   * Pourquoi `post` est null (27/11) : `removed` — le réseau dit que le post n'existe plus (supprimé
+   * par son auteur ou la modération, compte disparu ; vidéo supprimée ou rendue privée) ; `unknown` —
+   * le réseau n'a pas répondu, ou ne le montre pas sans connexion. null quand `post` est là.
+   */
+  unavailable: BookmarkUnavailable | null
 }
+
+export type BookmarkUnavailable = 'removed' | 'unknown'
 
 /** Par réseau d'action : la session d'aujourd'hui a-t-elle le droit des signets ? */
 export type BookmarkRights = Record<FeedPlatform, 'ok' | 'scope_missing' | 'reauth_required' | 'not_linked' | 'unknown'>

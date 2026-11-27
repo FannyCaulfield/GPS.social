@@ -31,6 +31,7 @@ import {
   type FeedBookmarkPreview,
   type FeedBookmarkResponse,
   type FeedBookmarksResponse,
+  type BookmarkUnavailable,
   type FeedBookmarksSendResponse,
 } from '@/lib/types/feedBookmarks'
 import { bareHost, sameMastodonStatus } from '@/lib/v3/feedActions'
@@ -67,7 +68,9 @@ import { blueskyPostUrl, mastodonAuthor } from '@/lib/v3/memberHistory'
  * - Au journal de « Votre historique » : `bookmark` quand le signet est créé chez nous, `unbookmark`
  *   quand il y est retiré (rien quand il y était déjà, ou n'y était pas). Jamais le texte du post.
  * - La liste relit chaque post au réseau, sans jeton (AppView publique, instance de l'auteur,
- *   oEmbed de YouTube) : on ne garde pas le texte. Un post qui ne se relit plus : `post: null`.
+ *   oEmbed de YouTube) : on ne garde pas le texte. Un post qui ne se relit plus : `post: null`, et
+ *   `unavailable` dit si le réseau le dit supprimé (`removed`) ou n'a pas répondu (`unknown`).
+ *   Une vidéo YouTube garde sa vignette (tirée de son identifiant) même sans réponse de YouTube.
  */
 
 const SOURCE = 'FeedBookmark'
@@ -98,32 +101,55 @@ function warn(method: string, userId: string, error: unknown, extra: Record<stri
 // Lectures publiques (sans jeton) : la liste, et l'auteur d'un signet gardé sans le réseau
 // ---------------------------------------------------------------------------------------------
 
-async function publicJson(url: string): Promise<unknown | null> {
+/**
+ * Une lecture publique : le corps JSON, ou le statut HTTP du refus (null : pas de réponse —
+ * délai, redirection, réseau). Le statut dit « supprimé » (404, 410…) ou « muet » (le reste).
+ */
+type PublicRead = { ok: true; body: unknown } | { ok: false; status: number | null }
+
+async function publicRead(url: string): Promise<PublicRead> {
   try {
     const response = await fetch(url, {
       headers: { Accept: 'application/json' },
       redirect: 'error',
       signal: AbortSignal.timeout(PREVIEW_TIMEOUT_MS),
     })
-    if (!response.ok) return null
-    return await readResponseJson(response)
+    if (!response.ok) return { ok: false, status: response.status }
+    const body = await readResponseJson(response)
+    return body == null ? { ok: false, status: null } : { ok: true, body }
   } catch {
-    return null
+    return { ok: false, status: null }
   }
 }
 
-async function blueskyPublicPosts(uris: string[]): Promise<Map<string, unknown>> {
+async function publicJson(url: string): Promise<unknown | null> {
+  const read = await publicRead(url)
+  return read.ok ? read.body : null
+}
+
+/**
+ * Les posts Bluesky relus à l'AppView publique, et les `uri` dont elle a répondu : un post absent
+ * d'une réponse est supprimé (par son auteur ou la modération, ou son compte a disparu).
+ */
+async function blueskyPublicPosts(uris: string[]): Promise<{ found: Map<string, unknown>; answered: Set<string> }> {
   const found = new Map<string, unknown>()
+  const answered = new Set<string>()
   for (let i = 0; i < uris.length; i += 25) {
+    const batch = uris.slice(i, i + 25)
     const params = new URLSearchParams()
-    for (const uri of uris.slice(i, i + 25)) params.append('uris', uri)
+    for (const uri of batch) params.append('uris', uri)
     const body = (await publicJson(`https://public.api.bsky.app/xrpc/app.bsky.feed.getPosts?${params.toString()}`)) as { posts?: Array<{ uri?: unknown }> } | null
-    for (const post of body?.posts ?? []) if (typeof post?.uri === 'string') found.set(post.uri, post)
+    if (!body || !Array.isArray(body.posts)) continue
+    for (const uri of batch) answered.add(uri)
+    for (const post of body.posts) if (typeof post?.uri === 'string') found.set(post.uri, post)
   }
-  return found
+  return { found, answered }
 }
 
-async function mastodonPublicStatus(uri: string): Promise<{ status: unknown; host: string } | null> {
+/** 404 / 410 : l'instance de l'auteur dit que le statut n'existe plus. */
+const MASTODON_REMOVED_STATUSES = new Set([404, 410])
+
+async function mastodonPublicStatus(uri: string): Promise<{ status: unknown; host: string } | 'removed' | null> {
   const location = mastodonStatusLocation(uri)
   if (!location) return null
   try {
@@ -131,12 +157,27 @@ async function mastodonPublicStatus(uri: string): Promise<{ status: unknown; hos
   } catch {
     return null
   }
-  const status = await publicJson(`https://${location.host}/api/v1/statuses/${encodeURIComponent(location.id)}`)
-  return status ? { status, host: location.host } : null
+  const read = await publicRead(`https://${location.host}/api/v1/statuses/${encodeURIComponent(location.id)}`)
+  if (read.ok) return { status: read.body, host: location.host }
+  return read.status !== null && MASTODON_REMOVED_STATUSES.has(read.status) ? 'removed' : null
+}
+
+/**
+ * oEmbed de YouTube. 400 et 404 : la vidéo n'existe plus (supprimée, ou d'une chaîne fermée) ;
+ * 401 / 403 : elle est privée, ou sa chaîne interdit l'intégration — on ne sait pas, elle garde sa
+ * carte. Une absence de réponse (délai, page de consentement, refus des adresses de serveur) :
+ * la carte aussi, sans titre.
+ */
+const YOUTUBE_REMOVED_STATUSES = new Set([400, 404])
+
+async function youtubeOembedRead(uri: string): Promise<PublicRead> {
+  return publicRead(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(uri)}`)
 }
 
 async function youtubeOembed(uri: string): Promise<unknown | null> {
-  return publicJson(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(uri)}`)
+  const read = await youtubeOembedRead(uri)
+  if (!read.ok) logger.logWarning(SOURCE, 'youtubeOembed', `oEmbed de YouTube sans réponse (${read.status ?? 'aucune'})`, undefined, { status: read.status })
+  return read.ok ? read.body : null
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -193,7 +234,7 @@ async function blueskySend(userId: string, uri: string): Promise<Outcome> {
     warn('bluesky', userId, error)
     const outcome = outcomeFromError(blueskyBookmarkError(error))
     // Gardé sans le réseau : l'auteur et le cid se lisent quand même, sans jeton.
-    const post = (await blueskyPublicPosts([uri])).get(uri) as { cid?: unknown; author?: { handle?: unknown } } | undefined
+    const post = (await blueskyPublicPosts([uri])).found.get(uri) as { cid?: unknown; author?: { handle?: unknown } } | undefined
     const handle = typeof post?.author?.handle === 'string' ? post.author.handle : null
     return { ...outcome, cid: typeof post?.cid === 'string' ? post.cid : null, author: handle, url: blueskyPostUrl(uri, handle) }
   }
@@ -313,13 +354,27 @@ function rowResponse(row: DBFeedBookmark, canReconnect: boolean): FeedBookmarkRe
   }
 }
 
-async function preview(row: DBFeedBookmark, bluesky: Map<string, unknown>): Promise<FeedBookmarkPreview | null> {
-  if (row.platform === 'bluesky') return bluesky.has(row.uri) ? blueskyPreview(bluesky.get(row.uri)) : null
+type Relu = { post: FeedBookmarkPreview | null; unavailable: BookmarkUnavailable | null }
+
+function relu(post: FeedBookmarkPreview | null, removed = false): Relu {
+  return post ? { post, unavailable: null } : { post: null, unavailable: removed ? 'removed' : 'unknown' }
+}
+
+/** Le post relu au réseau, ou pourquoi il ne l'est pas (27/11 : supprimé ≠ réseau muet). */
+async function preview(row: DBFeedBookmark, bluesky: { found: Map<string, unknown>; answered: Set<string> }): Promise<Relu> {
+  if (row.platform === 'bluesky') {
+    if (bluesky.found.has(row.uri)) return relu(blueskyPreview(bluesky.found.get(row.uri)))
+    return relu(null, bluesky.answered.has(row.uri))
+  }
   if (row.platform === 'mastodon') {
     const found = await mastodonPublicStatus(row.uri)
-    return found ? mastodonPreview(found.status, found.host) : null
+    if (found === 'removed') return relu(null, true)
+    return relu(found ? mastodonPreview(found.status, found.host) : null)
   }
-  return youtubePreview(await youtubeOembed(row.uri))
+  const read = await youtubeOembedRead(row.uri)
+  if (!read.ok && read.status !== null && YOUTUBE_REMOVED_STATUSES.has(read.status)) return relu(null, true)
+  if (!read.ok) logger.logWarning(SOURCE, 'preview', `oEmbed de YouTube sans réponse (${read.status ?? 'aucune'})`, undefined, { status: read.status })
+  return relu(youtubePreview(read.ok ? read.body : null, row.uri, row.author))
 }
 
 /** Le droit d'aujourd'hui, par réseau, sans appeler le réseau (ce que la liste propose d'envoyer). */
@@ -413,7 +468,7 @@ export const feedBookmarkService = {
         bookmarkedAt: new Date(row.created_at).toISOString(),
         network: row.network_status,
         code: bookmarkStatusCode(row.network_status, row.network_error),
-        post: await preview(row, bluesky).catch(() => null),
+        ...(await preview(row, bluesky).catch((): Relu => ({ post: null, unavailable: 'unknown' }))),
       })),
     )
     return {

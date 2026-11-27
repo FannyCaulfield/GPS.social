@@ -151,7 +151,7 @@ describe('répondre à un post du feed — route', () => {
     expect(sent.reply).toEqual({ root: { uri: ROOT, cid: 'cid-3lroot' }, parent: { uri: ROOT, cid: 'cid-3lroot' } })
     expect(sent.text).toBe('Merci !')
     expect(mockConsumeQuota).toHaveBeenCalledWith('user-1', 1)
-    expect(mockRecordPublished).toHaveBeenCalledWith('user-1', 'bluesky', MINE, expect.any(String), 0, KEY)
+    expect(mockRecordPublished).toHaveBeenCalledWith('user-1', 'bluesky', MINE, expect.any(String), 0, KEY, ROOT)
   })
 
   it('Bluesky, à une réponse : parent = la réponse, root = le post', async () => {
@@ -181,7 +181,7 @@ describe('répondre à un post du feed — route', () => {
   it('Mastodon : le statut résolu sur l’instance de la personne, in_reply_to_id, public, clé d’idempotence', async () => {
     const res = await reply({ network: 'mastodon', text: 'Merci', key: KEY, uri: MASTO_POST, root: MASTO_POST })
     expect(res.status).toBe(200)
-    expect(res.data).toEqual({ network: 'mastodon', uri: `${INSTANCE}/users/flora/statuses/900`, url: `${INSTANCE}/@flora/900` })
+    expect(res.data).toEqual({ network: 'mastodon', uri: `${INSTANCE}/@flora/900`, url: `${INSTANCE}/@flora/900` })
     const search = mockFetch.mock.calls.find((call) => String(call[0]).startsWith(`${INSTANCE}/api/v2/search`))
     expect(String(search?.[0])).toContain('resolve=true')
     const status = mockFetch.mock.calls.find((call) => call[0] === `${INSTANCE}/api/v1/statuses`)
@@ -203,7 +203,7 @@ describe('répondre à un post du feed — route', () => {
     const sent = agent.post.mock.calls[0][0]
     expect(sent.embed.images[0].alt).toBe('un graphique')
     expect(sent.reply.root.uri).toBe(ROOT)
-    expect(mockRecordPublished).toHaveBeenCalledWith('user-1', 'bluesky', MINE, expect.any(String), 1, KEY)
+    expect(mockRecordPublished).toHaveBeenCalledWith('user-1', 'bluesky', MINE, expect.any(String), 1, KEY, ROOT)
     expect((await reply({ network: 'bluesky', text: 'x', key: KEY, uri: ROOT, root: ROOT }, SESSION, [{ alt: '' }])).data.code).toBe('ERR_SRV_VALIDATION')
   })
 

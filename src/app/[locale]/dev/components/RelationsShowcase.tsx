@@ -778,8 +778,8 @@ export function RelationsParts() {
         </Sheet>
       </Demo>
       <Demo
-        label="ProfileSheet — avec le dernier post du contact (F8)"
-        note="GET /api/contents/author-post : seulement pour un contact inscrit qui partage ses posts ; sinon la carte reste comme au-dessus. Les autres états (boutons du feed) : section « Feeds »."
+        label="ProfileSheet — avec le dernier post du contact (F8 ; la carte du feed depuis le 27/11)"
+        note="GET /api/contents/author-post : seulement pour un contact inscrit qui partage ses posts ; sinon la carte reste comme au-dessus. Depuis le 27/11 (décidé par Fanny, non dessiné) : la carte du feed avec ses gestes — ♡ ↻ réels, 💬 qui déplie les réponses dessous, signet, « Signaler » — à la place du bloc compact de la maquette. Ici, sans réseau lié : un ♡ ouvre la sheet « Connecter … »."
       >
         <Sheet>
           <ProfileSheetContent
@@ -806,7 +806,7 @@ export function RelationsParts() {
       </Demo>
       <Demo
         label="ProfileSheet — le dernier post est une vidéo YouTube du membre (28/10, non dessiné)"
-        note="Son contenu le plus récent est une vidéo de sa chaîne : le titre, la vignette à droite (absente ici : la page de dev n’appelle pas YouTube), les vues à la place de ♡ ↻. Le bloc ouvre la vidéo sur YouTube."
+        note="Son contenu le plus récent est une vidéo de sa chaîne : la carte vidéo du feed (27/11) — titre, vignette (absente ici : la page de dev n’appelle pas YouTube), vues, signet et « Signaler ». Le tap ouvre la vidéo sur YouTube."
       >
         <Sheet>
           <ProfileSheetContent

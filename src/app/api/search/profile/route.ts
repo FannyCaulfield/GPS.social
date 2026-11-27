@@ -7,6 +7,7 @@ import { feedAuthorService } from '@/lib/services/feedAuthorService'
 import { consumeSearchProfileQuota } from '@/lib/services/searchQuota'
 import { searchService } from '@/lib/services/searchService'
 import { SEARCH_PERSON_KEY_PATTERN, type SearchProfileResponse } from '@/lib/types/search'
+import { withViewerStates } from '@/lib/services/feedService'
 
 /**
  * GET /api/search/profile?id=<i:identité | x:id X> — la carte d'une personne trouvée par la
@@ -56,9 +57,11 @@ async function profile(request: NextRequest, _data: {}, session: any) {
     }
 
     const found = await searchService.profile(session.user.id, params.data.id)
-    const lastPost = found?.identityId
+    const authorPost = found?.identityId
       ? await feedAuthorService.getLastPostOrNull(session.user.id, found.identityId)
       : null
+    // Ses boutons sont ceux du feed (27/11) : l'état ♡ ↻ et signet de la personne.
+    const lastPost = authorPost ? ((await withViewerStates(session.user.id, [authorPost]))[0] ?? authorPost) : null
     return NextResponse.json({ profile: found, lastPost } satisfies SearchProfileResponse)
   } catch (error) {
     const err = error instanceof Error ? error : new Error(String(error))

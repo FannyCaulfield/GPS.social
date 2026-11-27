@@ -41,7 +41,7 @@ function getClientMetadata(baseUrl: string) {
   const metadata = {
     client_id: `${baseUrl}/client-metadata.json`,
     application_type: 'web' as 'web',
-    client_name: "OpenPortability",
+    client_name: "GPS.social",
     redirect_uris,
     grant_types,
     response_types,

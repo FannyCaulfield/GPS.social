@@ -81,6 +81,8 @@ export const config = {
   matcher: [
     // Skip all internal paths (_next), API routes, and static files
     // Keep the matcher broad; we bypass specific endpoints in the handler above
-    '/((?!api|_next/static|_next/image|favicon.ico).*)',
+    // v3/emoji/ : les données du sélecteur d'emojis (public/v3/emoji, 27/11), lues par le navigateur
+    // à leur adresse — sans cette exception, la langue les redirigerait vers /<langue>/… (404).
+    '/((?!api|_next/static|_next/image|favicon.ico|v3/emoji/).*)',
   ],
 };

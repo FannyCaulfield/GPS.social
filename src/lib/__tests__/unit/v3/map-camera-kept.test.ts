@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MIN_ZOOM_BELOW_FIT, zoomBoundsBeside } from '@/lib/v3/map/lod'
-import { cameraOnLayoutChange, fitZoom, forgetMapViews, rememberedMapView, rememberMapView, type MapBounds } from '@/lib/v3/map/view'
+import { cameraOnLayoutChange, fitZoom, forgetMapViews, rememberedMapView, rememberedMapViewMode, rememberMapView, rememberMapViewMode, type MapBounds } from '@/lib/v3/map/view'
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 
@@ -49,6 +49,23 @@ describe('la carte garde sa vue d’un onglet à l’autre (17/11)', () => {
     expect(rememberedMapView('13:1:mobile')).toBeNull()
     rememberMapView(null, { target: [1, 1, 0], zoom: 1 })
     expect(rememberedMapView(null)).toBeNull()
+  })
+
+  it('Carte ou Liste (27/11) : la dernière vue montrée sur Communauté, gardée d’un onglet à l’autre pour la visite', () => {
+    expect(rememberedMapViewMode()).toBe('map')
+    rememberMapViewMode('list')
+    expect(rememberedMapViewMode()).toBe('list')
+    forgetMapViews()
+    expect(rememberedMapViewMode()).toBe('map')
+    const map = read('src/components/v3/map/CommunityMap.tsx')
+    // Lue au montage (mobile : la page remontée), pas sur /discover, sauf une adresse qui vise la carte.
+    expect(map).toMatch(/!isPublic && openCommunityFromPage == null && openSubFromPage == null && focusSub == null && focusAccount == null\s*\?\s*rememberedMapViewMode\(\)/)
+    expect(map).toContain('if (!isPublic) rememberMapViewMode(view);')
+    // Desktop : hors de l'accueil, la carte se montre ; ni la barre ni le départ de l'accueil ne remettent Carte.
+    expect(map).toContain("const showList = (view === 'list' && onHome) || unsupported;")
+    expect(map).not.toContain("if (view === 'list') applyView('map');")
+    // La liste d'arrivée se lit sans attendre un canevas qui n'est pas dessiné.
+    expect(map).toContain("(drawn || unsupported || view === 'list') && cards.status === 'idle'")
   })
 
   it('le câblage : la barre ne demande plus la vue d’ensemble ; la carte de l’app garde sa vue, pas celle de /discover', () => {

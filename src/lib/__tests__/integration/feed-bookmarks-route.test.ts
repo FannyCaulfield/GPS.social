@@ -357,9 +357,13 @@ describe('les signets — routes', () => {
       const page = response.data
       expect(page.bookmarks).toHaveLength(3)
       const byPlatform = Object.fromEntries(page.bookmarks.map((b: any) => [b.platform, b]))
-      expect(byPlatform.bluesky.post).toBeNull() // l'AppView publique ne l'a pas rendu
+      expect(byPlatform.bluesky.post).toBeNull() // l'AppView publique a répondu sans lui : supprimé
+      expect(byPlatform.bluesky.unavailable).toBe('removed')
       expect(byPlatform.mastodon.post).toMatchObject({ text: 'Bonjour', handle: 'mediapart@mamot.fr' })
+      expect(byPlatform.mastodon.unavailable).toBeNull()
       expect(byPlatform.youtube.post).toMatchObject({ text: 'Une vidéo', displayName: 'La chaîne' })
+      // La vignette se tire de l'identifiant de la vidéo quand l'oEmbed n'en donne pas.
+      expect(byPlatform.youtube.post.media).toMatchObject({ url: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg', type: 'video/youtube' })
       expect(page.nextCursor).toBeNull()
       expect(page.rights).toEqual({ bluesky: 'ok', mastodon: 'ok' })
       expect(page.pending).toEqual({ bluesky: 0, mastodon: 0 })
@@ -367,6 +371,53 @@ describe('les signets — routes', () => {
       const read = mockFetch.mock.calls.find((c) => (c[0] as string).startsWith('https://mamot.fr/api/v1/statuses/'))!
       expect(read[1]?.headers?.Authorization).toBeUndefined()
       expect(mockAssertSafeHost).toHaveBeenCalledWith('mamot.fr')
+    })
+
+    it('supprimé ou muet (27/11) : le réseau qui dit « n’existe plus » ≠ le réseau qui ne répond pas', async () => {
+      await bookmark({ platform: 'bluesky', uri: AT_URI })
+      await bookmark({ platform: 'mastodon', uri: STATUS_URL })
+      await bookmark({ platform: 'youtube', uri: VIDEO_URL })
+
+      // Tous muets : AppView en 502, instance qui ne répond pas, YouTube qui redirige (page de consentement).
+      mockFetch.mockImplementation(async (url: string) => {
+        if (url.startsWith('https://public.api.bsky.app/')) return json(502, {})
+        if (url.startsWith('https://mamot.fr/api/v1/statuses/')) throw new Error('timeout')
+        if (url.startsWith('https://www.youtube.com/oembed')) throw new TypeError('redirect mode is set to error')
+        throw new Error(`appel inattendu : ${url}`)
+      })
+      let byPlatform = Object.fromEntries((await list()).data.bookmarks.map((b: any) => [b.platform, b]))
+      expect(byPlatform.bluesky).toMatchObject({ post: null, unavailable: 'unknown' })
+      expect(byPlatform.mastodon).toMatchObject({ post: null, unavailable: 'unknown' })
+      // La vidéo garde sa carte : sa vignette, la chaîne gardée au signet, pas de titre.
+      expect(byPlatform.youtube).toMatchObject({
+        unavailable: null,
+        post: { text: '', displayName: 'La chaîne', media: { url: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg' } },
+      })
+
+      // Tous disent « n'existe plus » : statut Mastodon 404, oEmbed 400 (vidéo supprimée).
+      mockFetch.mockImplementation(async (url: string) => {
+        if (url.startsWith('https://public.api.bsky.app/')) return json(200, { posts: [] })
+        if (url.startsWith('https://mamot.fr/api/v1/statuses/')) return json(404, { error: 'Record not found' })
+        if (url.startsWith('https://www.youtube.com/oembed')) return json(400, {})
+        throw new Error(`appel inattendu : ${url}`)
+      })
+      byPlatform = Object.fromEntries((await list()).data.bookmarks.map((b: any) => [b.platform, b]))
+      expect(byPlatform.bluesky).toMatchObject({ post: null, unavailable: 'removed' })
+      expect(byPlatform.mastodon).toMatchObject({ post: null, unavailable: 'removed' })
+      expect(byPlatform.youtube).toMatchObject({ post: null, unavailable: 'removed' })
+      // Rien n'est retiré tout seul.
+      expect(store.size).toBe(3)
+
+      // YouTube 401 (privée, ou intégration interdite) : on ne sait pas — la carte, sans titre.
+      mockFetch.mockImplementation(async (url: string) => {
+        if (url.startsWith('https://public.api.bsky.app/')) return json(200, { posts: [] })
+        if (url.startsWith('https://mamot.fr/api/v1/statuses/')) return json(401, {})
+        if (url.startsWith('https://www.youtube.com/oembed')) return json(401, {})
+        throw new Error(`appel inattendu : ${url}`)
+      })
+      byPlatform = Object.fromEntries((await list()).data.bookmarks.map((b: any) => [b.platform, b]))
+      expect(byPlatform.mastodon).toMatchObject({ post: null, unavailable: 'unknown' })
+      expect(byPlatform.youtube).toMatchObject({ unavailable: null, post: { text: '' } })
     })
 
     it('un curseur illisible : 400', async () => {

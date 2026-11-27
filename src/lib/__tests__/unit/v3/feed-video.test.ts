@@ -139,7 +139,7 @@ describe('où le lecteur existe (17/11 : jamais dans l’admin)', () => {
   })
 
   it.each([
-    'src/components/v3/relations/ProfileLastPost.tsx',
+    'src/components/v3/relations/ProfilePostCard.tsx',
     'src/components/v3/feed/FeedQuoteCard.tsx',
   ])('%s ne lit pas les vidéos', (path) => {
     const source = read(path)

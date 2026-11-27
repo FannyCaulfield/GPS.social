@@ -957,7 +957,9 @@
       "published": {
         "title": "You published a post",
         "images": "{count, plural, one {With # image} other {With # images}}",
-        "open": "See on {network}"
+        "open": "See on {network}",
+        "titleReply": "You commented on a post",
+        "openThread": "See the post and your comment"
       },
       "account": {
         "link": "{network} account linked",
@@ -1021,13 +1023,24 @@
         "notLinked": "{network} · kept on GPS.social only"
       },
       "unavailable": {
-        "title": "Post no longer available",
-        "body": "Deleted, or {network} is not responding. See on {network} →",
-        "bodyAuthor": "By {author}. Deleted, or {network} is not responding. See on {network} →"
+        "title": "Preview unavailable",
+        "body": "{network} isn’t showing it right now. See it on {network} →",
+        "bodyAuthor": "By {author}. {network} isn’t showing it right now. See it on {network} →"
       },
       "open": "See {name}’s post on {network} (new tab)",
       "openUnavailable": "See the post on {network} (new tab)",
-      "remove": "Remove the bookmark of {name}’s post"
+      "remove": "Remove the bookmark of {name}’s post",
+      "removed": {
+        "title": "Post deleted",
+        "body": "It’s no longer on {network}: removed by its author or by moderation.",
+        "bodyAuthor": "By {author}. It’s no longer on {network}: removed by its author or by moderation.",
+        "titleVideo": "Video deleted or made private",
+        "bodyVideo": "It’s no longer visible on YouTube.",
+        "bodyVideoAuthor": "By {author}. It’s no longer visible on YouTube.",
+        "remove": "Remove"
+      },
+      "videoUntitled": "Video on YouTube",
+      "openVideo": "Watch “{title}” by {name} on YouTube (new tab)"
     }
   },
   "v3About": {
@@ -1450,6 +1463,7 @@
         "empty": "No mutual connections anymore."
       },
       "lastPost": "Latest post:",
+      "lastPostLabel": "Latest post by {name}",
       "openPost": "Open the latest post by {name} (new tab)",
       "likes": "{count, plural, one {# like} other {# likes}}",
       "reposts": "{count, plural, one {# repost} other {# reposts}}",
@@ -1763,7 +1777,7 @@
       "label": "Replies to a post",
       "loading": "Loading replies",
       "retryLoad": "Try again",
-      "emptyPending": "{count, plural, one {The network counts one: it will show up here in a few minutes.} other {The network counts #: they will show up here in a few minutes.}}",
+      "emptyPending": "{count, plural, one {The network counts one: it will show up here in a few seconds.} other {The network counts #: they will show up here in a few seconds.}}",
       "emptyNone": "Nobody has replied yet.",
       "more": "See more on {network}",
       "you": "You",
@@ -1795,7 +1809,35 @@
       "sortRecent": "Most recent",
       "sortLiked": "Most liked",
       "teaser": "{name} replied:",
-      "teaserFollowed": "{name}, whom you follow, replied:"
+      "teaserFollowed": "{name}, whom you follow, replied:",
+      "delete": "Delete",
+      "deleteAsk": "Delete this reply from {network}?",
+      "deleteConfirm": "Delete",
+      "deleteCancel": "Cancel",
+      "deleting": "Deleting…",
+      "deleteFailed": "The reply was not deleted from {network}."
+    },
+    "emoji": {
+      "open": "Add an emoji",
+      "close": "Close emojis",
+      "panel": "Emojis",
+      "search": "Search emoji",
+      "skinTone": "Change skin tone",
+      "recent": "Recent",
+      "loading": "Loading emojis…",
+      "empty": "No emoji found"
+    },
+    "postPage": {
+      "metaTitle": "Post",
+      "title": "Post",
+      "back": "Back",
+      "loading": "Loading the post",
+      "retry": "Try again",
+      "removedTitle": "Post deleted",
+      "removedBody": "It’s no longer on {network}: removed by its author or by moderation.",
+      "restrictedTitle": "Post not available here",
+      "restrictedBody": "Its author or {network} doesn’t show it outside the network.",
+      "seeOn": "See it on {network}"
     }
   },
   "v3Search": {

@@ -28,7 +28,9 @@ import { withAuthorProofs } from './feedAuthorProof'
 import { feedReportService } from './feedReportService'
 import { postIdentitiesOf } from './memberIdentityService'
 import { withPostIdentities } from '../v3/feedIdentity'
-import { replyUris, toFeedReplies, withLikedReplies, type FeedRepliesResponse } from '../v3/feedReplies'
+import { replyUris, toFeedReplies, withLikedReplies, withOwnReplies, type FeedRepliesResponse, type OwnReplyAccounts } from '../v3/feedReplies'
+import { pgSocialAccountRepository } from '../repositories/auth/pg-social-account-repository'
+import { pgAccountRepository } from '../repositories/auth/pg-account-repository'
 
 /** 10 min : la communauté d'une personne ne change que si elle lie ou délie un compte. */
 const VIEWER_COMMUNITY_TTL_SECONDS = 600
@@ -143,6 +145,36 @@ async function authorPositions(userId: string, posts: FeedPost[]): Promise<FeedA
     logger.logWarning('Service', 'feedService.getFeed', `Feed author positions unavailable: ${message}`, userId)
     return null
   }
+}
+
+/**
+ * L'état ♡ ↻ et signet de la personne sur des posts lus hors du feed (le dernier post d'une carte
+ * de profil, 27/11 : ses boutons sont ceux du feed). Jamais bloquant, comme pour le feed.
+ */
+/** Les comptes de la personne pour reconnaître ses réponses (27/11). Jamais bloquant. */
+async function ownReplyAccounts(userId: string): Promise<OwnReplyAccounts> {
+  try {
+    // Le DID comme le reste de l'app le lit (♡ ↻, réponses) : `"next-auth".accounts`.
+    const [accounts, blueskyAccount] = await Promise.all([
+      pgSocialAccountRepository.getSocialAccountsByUserId(userId),
+      pgAccountRepository.getProviderAccount('bluesky', userId).catch(() => null),
+    ])
+    const bluesky = blueskyAccount ?? accounts.find((account) => account.provider === 'bluesky')
+    const mastodon = accounts.find((account) => account.provider === 'mastodon')
+    const host = mastodon?.instance ? mastodon.instance.replace(/^https?:\/\//i, '').replace(/\/+$/, '') : null
+    return {
+      blueskyDid: bluesky?.provider_account_id ?? null,
+      mastodon: mastodon?.username && host ? { username: mastodon.username, host } : null,
+    }
+  } catch {
+    return { blueskyDid: null, mastodon: null }
+  }
+}
+
+export async function withViewerStates(userId: string, posts: FeedPost[]): Promise<FeedPost[]> {
+  if (posts.length === 0) return posts
+  const [states, bookmarks] = await Promise.all([actionStates(userId, posts), bookmarkedUris(userId, posts)])
+  return withBookmarkStates(withActionStates(posts, states), bookmarks)
 }
 
 export const feedService = {
@@ -263,8 +295,8 @@ export const feedService = {
    * signalées (ni leurs réponses). Les signalements illisibles ne bloquent pas : tout est servi.
    */
   async getReplies(userId: string, uris: string[]): Promise<FeedRepliesResponse> {
-    const body = await feedApiRepository.fetchReplies(uris, userId)
-    const first = toFeedReplies(body)
+    const [body, accounts] = await Promise.all([feedApiRepository.fetchReplies(uris, userId), ownReplyAccounts(userId)])
+    const first = withOwnReplies(toFeedReplies(body), accounts)
     if (first.replies.length === 0) return first
     let reported = new Set<string>()
     try {
@@ -273,7 +305,7 @@ export const feedService = {
       const message = error instanceof Error ? error.message : String(error)
       logger.logWarning('Service', 'feedService.getReplies', `Reported replies unavailable: ${message}`, userId)
     }
-    const replies = reported.size ? toFeedReplies(body, reported) : first
+    const replies = reported.size ? withOwnReplies(toFeedReplies(body, reported), accounts) : first
     // Les ♡ posés depuis l'app sur ces réponses (comme sur un post). Jamais bloquant.
     try {
       const states = (await feedActionService.statesFor(userId, replyUris(replies))) ?? {}

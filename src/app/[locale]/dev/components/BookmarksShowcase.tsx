@@ -20,6 +20,7 @@ function entry(over: Partial<FeedBookmarkEntry>): FeedBookmarkEntry {
     network: 'sent',
     code: null,
     post: { displayName: 'LDH', handle: 'ldh.bsky.social', avatarUrl: null, text: 'Le rapport annuel est en ligne : ce qui a changé cette année pour les libertés publiques, chiffres à l’appui.', createdAt: '2026-11-25T18:00:00Z', media: null },
+    unavailable: null,
     ...over,
   };
 }
@@ -46,11 +47,31 @@ const CARDS: { label: string; entry: FeedBookmarkEntry }[] = [
       url: 'https://www.youtube.com/watch?v=abcdefghijk',
       author: 'CNRS',
       network: 'local_only',
-      post: { displayName: 'CNRS', handle: null, avatarUrl: null, text: 'Les trous noirs en 5 minutes', createdAt: null, media: null },
+      post: { displayName: 'CNRS', handle: null, avatarUrl: null, text: 'Les trous noirs en 5 minutes', createdAt: null, media: { url: 'https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg', alt: null, type: 'video/youtube' } },
     }),
   },
-  { label: 'Post plus disponible (relu sans succès), auteur connu', entry: entry({ post: null }) },
-  { label: 'Post plus disponible, auteur inconnu', entry: entry({ post: null, author: null, platform: 'mastodon' }) },
+  {
+    label: 'YouTube — YouTube ne décrit pas la vidéo : vignette et chaîne, sans titre (27/11)',
+    entry: entry({
+      platform: 'youtube',
+      uri: 'https://www.youtube.com/watch?v=abcdefghijk',
+      url: 'https://www.youtube.com/watch?v=abcdefghijk',
+      author: 'CNRS',
+      network: 'local_only',
+      post: { displayName: 'CNRS', handle: null, avatarUrl: null, text: '', createdAt: null, media: { url: 'https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg', alt: null, type: 'video/youtube' } },
+    }),
+  },
+  {
+    label: 'Bluesky — avec une image',
+    entry: entry({ post: { displayName: 'LDH', handle: 'ldh.bsky.social', avatarUrl: null, text: 'La couverture du rapport.', createdAt: null, media: { url: 'https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg', alt: 'Couverture', type: null } } }),
+  },
+  {
+    label: 'YouTube — vidéo supprimée ou rendue privée (removed, 27/11)',
+    entry: entry({ platform: 'youtube', uri: 'https://www.youtube.com/watch?v=abcdefghijk', url: 'https://www.youtube.com/watch?v=abcdefghijk', author: 'CNRS', network: 'local_only', post: null, unavailable: 'removed' }),
+  },
+  { label: 'Bluesky — post supprimé (removed, 27/11)', entry: entry({ post: null, unavailable: 'removed' }) },
+  { label: 'Aperçu indisponible (le réseau ne répond pas), auteur connu', entry: entry({ post: null, unavailable: 'unknown' }) },
+  { label: 'Aperçu indisponible, auteur inconnu', entry: entry({ post: null, author: null, platform: 'mastodon', unavailable: 'unknown' }) },
 ];
 
 function Demo({ label, children }: { label: string; children: ReactNode }) {

@@ -18,10 +18,22 @@ import {
 import {
   localReply,
   mergeLocalReplies,
+  readRepliesLocal,
   replyNetworks,
+  REPLIES_AFTER_ACTION_DELAYS_MS,
+  REPLIES_LIVE_POLL_MAX,
+  REPLIES_LIVE_POLL_MS,
+  REPLIES_PENDING_DELAY_MS,
+  REPLIES_PENDING_MAX_REREADS,
   REPLIES_SORT_DEFAULT,
+  sentRepliesFor,
   sortReplies,
+  threadCountWithLocal,
+  withDeletedReply,
+  withSentReplies,
+  writeRepliesLocal,
   type FeedReply,
+  type FeedReplyDeleteResponse,
   type FeedRepliesResponse,
   type FeedReplyResponse,
   type RepliesSort,
@@ -35,13 +47,27 @@ import { defaultComposeLimits, type ComposeImageItem } from './useFeedCompose';
  * esquisse « sous le post » validée le 26/11, « À voir avec David », cas 16 ; état :
  * `docs/etat/ETAT_feeds_commentaires.md`). Un hook par carte dépliée : chacune garde son état.
  *
- * - Lecture : `GET /api/contents/replies?uri=<post>&twin=<jumeau>` au dépliage (ce que le service
- *   garde ; aucune lecture au réseau).
+ * - Lecture : `GET /api/contents/replies?uri=<post>&twin=<jumeau>` au dépliage. Le service relit le
+ *   fil AU RÉSEAU sur le moment (27/11 ; 2,5 s au plus, sinon ce qu'il garde et `pending`), avec ses
+ *   règles ; aussi pour un post qu'il n'a pas (non-membre, trop ancien).
  * - Répondre AU POST : un `POST /api/contents/reply` par réseau coché — ceux du post et de son jumeau
  *   que la personne a liés, cochés par défaut. Répondre À UNE RÉPONSE : le seul réseau de la
  *   réponse. En parallèle ; « Réessayer » ne rejoue que les réseaux en échec, avec la MÊME clé
  *   d'idempotence (comme Publier). La réponse s'affiche tout de suite, à sa place, avant que le
- *   service la relise (quelques minutes).
+ *   réseau la rende.
+ *
+ * - Après une réponse envoyée ou supprimée (27/11) : la route dit au service que le fil a changé ;
+ *   l'appareil garde ce qui vient d'être fait 30 min (`REPLIES_LOCAL_KEY`) — la réponse reste là, ou
+ *   reste partie, même après un rechargement, tant que le réseau ne la rend pas (Mastodon d'une autre
+ *   instance que celle du post) ; le fil est relu sans bruit à 2,5 et 14 s.
+ * - En direct : un fil dit `pending` est relu 2,5 s plus tard (trois fois au plus) ; tant que le bloc
+ *   est déplié et l'onglet visible, le fil est relu toutes les 30 s (10 min au plus, reparti à chaque
+ *   geste) et au retour sur l'onglet.
+ * - Supprimer une de SES réponses (27/11, décidé par Fanny) : « Supprimer » sous la réponse,
+ *   confirmé à sa place (« Supprimer » / « Annuler »), `POST /api/contents/reply/delete` ; l'échec
+ *   sous la réponse avec son code (« Reconnecter … » pour une session Bluesky d'avant le droit).
+ *   Umami : `feed_reply_delete_click` (le réseau a dit oui), `feed_reply_delete_error`
+ *   `{network, code}`, `feed_reply_delete_cancel` `{network}`.
  *
  * Umami (26/11) : `feed_replies_open` `{network}` (émis par l'écran au dépliage, et au « Réessayer »
  * de la lecture), `feed_reply_send` `{network}` (un par réseau qui a dit oui), `feed_reply_error`
@@ -51,6 +77,10 @@ import { defaultComposeLimits, type ComposeImageItem } from './useFeedCompose';
 const READ_ROUTE = '/api/contents/replies';
 const SEND_ROUTE = '/api/contents/reply';
 const LIKE_ROUTE = '/api/contents/like';
+const DELETE_ROUTE = '/api/contents/reply/delete';
+
+/** La suppression d'une réponse qui n'a pas abouti : sous la réponse, son code, et quoi faire. */
+export type ReplyDeleteFailure = { uri: string; network: FeedPlatform; code: ErrorCode; kind: FeedActionSheetKind };
 
 /** Le ♡ d'une réponse qui n'est pas parti : sous la réponse, son code, et quoi faire. */
 export type ReplyLikeFailure = { uri: string; network: FeedPlatform; code: ErrorCode; kind: FeedActionSheetKind; undo: boolean };
@@ -117,9 +147,45 @@ function defaultNetworks(post: FeedNetworkPost, target: ReplyTarget, linked: Lin
   return replyNetworks(postThreadUris(post), linked).map((entry) => entry.platform);
 }
 
-export function useFeedPostReplies({ post, linked }: { post: FeedNetworkPost; linked: LinkedFeedNetworks }) {
+export function useFeedPostReplies({
+  post,
+  linked,
+  onCountChange,
+}: {
+  post: FeedNetworkPost;
+  linked: LinkedFeedNetworks;
+  /**
+   * Le 💬 de la carte tenu à jour (27/11) : le nombre exact relu (le fil du post, sur son réseau), ou
+   * ±1 dès qu'une réponse directe au post est envoyée ou supprimée sur son réseau.
+   */
+  onCountChange?: (update: (count: number) => number) => void;
+}) {
+  const countRef = useRef(onCountChange);
+  countRef.current = onCountChange;
   const [load, setLoad] = useState<RepliesLoad>({ kind: 'loading' });
-  const [local, setLocal] = useState<FeedReply[]>([]);
+  const twinUri = post.twin && post.twin.platform !== post.platform ? post.twin.uri : null;
+  // Ce que la personne vient de faire, gardé sur l'appareil (27/11) : relu au dépliage.
+  const [local, setLocal] = useState<FeedReply[]>(() => (typeof window === 'undefined' ? [] : sentRepliesFor(readRepliesLocal(), [post.uri, ...(twinUri ? [twinUri] : [])])));
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(() => new Set(typeof window === 'undefined' ? [] : readRepliesLocal().deleted.map((entry) => entry.uri)));
+  const [deleteAsk, setDeleteAsk] = useState<string | null>(null);
+  const [deletePending, setDeletePending] = useState<ReadonlySet<string>>(() => new Set());
+  const [deleteFailure, setDeleteFailure] = useState<ReplyDeleteFailure | null>(null);
+  // Les réponses supprimées depuis cette carte (le nombre du réseau ne le sait pas encore).
+  const [deletedHere, setDeletedHere] = useState(0);
+  const rereads = useRef<number[]>([]);
+  // Pour le 💬 : ce que la personne vient de faire, lu par la lecture en cours.
+  const localRef = useRef(local);
+  localRef.current = local;
+  const deletedRef = useRef(deleted);
+  deletedRef.current = deleted;
+  // Les relectures en direct : celles d'un fil `pending` à la suite, celles du bloc déplié, la dernière lecture.
+  const pendingRereads = useRef(0);
+  const pendingTimer = useRef<number | null>(null);
+  const polls = useRef(0);
+  const lastRead = useRef(0);
+  // Une lecture visible (dépliage, « Réessayer ») en cours : aucune relecture discrète ne la double.
+  const visibleReads = useRef(0);
+  const mounted = useRef(true);
   const [expanded, setExpanded] = useState(false);
   const [target, setTarget] = useState<ReplyTarget>({ kind: 'post' });
   const [text, setText] = useState('');
@@ -138,17 +204,84 @@ export function useFeedPostReplies({ post, linked }: { post: FeedNetworkPost; li
   imagesRef.current = images;
   const keyRef = useRef(newKey());
   const readSeq = useRef(0);
-  const twinUri = post.twin && post.twin.platform !== post.platform ? post.twin.uri : null;
 
-  const read = useCallback(async () => {
+  /** `quiet` : une relecture après coup, sans repasser par le chargement ni montrer un échec. */
+  const read = useCallback(async (quiet = false) => {
+    if (!mounted.current || (quiet && visibleReads.current > 0)) return;
     const seq = ++readSeq.current;
-    setLoad({ kind: 'loading' });
+    // Au départ de la lecture : une lecture de plus d'1 s (le réseau) ne fait plus sauter la relecture
+    // des 30 s suivante (elle passait à 60 s).
+    lastRead.current = Date.now();
+    if (!quiet) {
+      visibleReads.current += 1;
+      setLoad({ kind: 'loading' });
+    }
     const params = new URLSearchParams({ uri: post.uri });
     if (twinUri) params.set('twin', twinUri);
     const result = await apiRequest<FeedRepliesResponse>(`${READ_ROUTE}?${params.toString()}`, { cache: 'no-store' });
-    if (seq !== readSeq.current) return;
+    if (!quiet) visibleReads.current -= 1;
+    if (seq !== readSeq.current || !mounted.current) return;
+    if (result.ok) {
+      const thread = result.data.threads.find((entry) => entry.uri === post.uri);
+      // Pas tant que le fil attend d'être relu : son nombre serait celui d'avant le geste.
+      if (thread && !thread.pending && typeof thread.replies === 'number' && thread.replies >= 0) {
+        const count = threadCountWithLocal(thread.replies, post.platform, result.data.replies, localRef.current, deletedRef.current);
+        countRef.current?.(() => count);
+      }
+      // Un fil dont la lecture au réseau court encore : relu peu après, sans bruit.
+      if (pendingTimer.current !== null) window.clearTimeout(pendingTimer.current);
+      pendingTimer.current = null;
+      if (!result.data.threads.some((entry) => entry.pending)) {
+        pendingRereads.current = 0;
+      } else if (pendingRereads.current < REPLIES_PENDING_MAX_REREADS) {
+        // 2,5 s, 5 s, 10 s : la dernière passe les 10 s pendant lesquelles le service ne relit pas un fil.
+        const delay = REPLIES_PENDING_DELAY_MS * 2 ** pendingRereads.current;
+        pendingRereads.current += 1;
+        pendingTimer.current = window.setTimeout(() => {
+          pendingTimer.current = null;
+          void readRef.current(true);
+        }, delay);
+      }
+    }
+    if (quiet && !result.ok) return;
     setLoad(result.ok ? { kind: 'ready', data: result.data } : { kind: 'error', code: result.code });
-  }, [post.uri, twinUri]);
+  }, [post.platform, post.uri, twinUri]);
+  const readRef = useRef(read);
+  readRef.current = read;
+
+  /** Les relectures discrètes après une réponse envoyée ou supprimée (le temps que le réseau la rende). */
+  const scheduleRereads = useCallback(() => {
+    if (!mounted.current) return;
+    rereads.current.forEach((timer) => window.clearTimeout(timer));
+    polls.current = 0;
+    pendingRereads.current = 0;
+    rereads.current = REPLIES_AFTER_ACTION_DELAYS_MS.map((delay) => window.setTimeout(() => void read(true), delay));
+  }, [read]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      rereads.current.forEach((timer) => window.clearTimeout(timer));
+      if (pendingTimer.current !== null) window.clearTimeout(pendingTimer.current);
+    };
+  }, []);
+
+  // En direct tant que le bloc est déplié : relu toutes les 30 s, onglet visible seulement, et au
+  // retour sur l'onglet si la dernière lecture date ; 10 min au plus sans geste.
+  useEffect(() => {
+    const due = () => document.visibilityState === 'visible' && polls.current < REPLIES_LIVE_POLL_MAX && Date.now() - lastRead.current >= REPLIES_LIVE_POLL_MS - 1_000;
+    const tick = () => {
+      if (!due()) return;
+      polls.current += 1;
+      void read(true);
+    };
+    const timer = window.setInterval(tick, REPLIES_LIVE_POLL_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [read]);
 
   // Au dépliage (le composant se monte quand la carte se déplie) : les réponses, et les limites de
   // longueur des réseaux liés (celles de Publier).
@@ -317,6 +450,10 @@ export function useFeedPostReplies({ post, linked }: { post: FeedNetworkPost; li
       }
       if (done.length) {
         setLocal((current) => [...current, ...done]);
+        writeRepliesLocal(withSentReplies(readRepliesLocal(), post.uri, done));
+        const direct = done.filter((reply) => reply.platform === post.platform && reply.depth === 1).length;
+        if (direct > 0 && target.kind === 'post') countRef.current?.((count) => count + direct);
+        scheduleRereads();
         // La réponse envoyée se voit, même au-delà des 3 premières.
         setExpanded(true);
       }
@@ -330,7 +467,51 @@ export function useFeedPostReplies({ post, linked }: { post: FeedNetworkPost; li
         setStatus({ kind: 'failed', failure: failures[0], failed: failures.map((entry) => entry.network) });
       }
     },
-    [clearImages, post, resetComposer, target, trimmed],
+    [clearImages, post, resetComposer, scheduleRereads, target, trimmed],
+  );
+
+  /** « Supprimer » sous une de ses réponses : la confirmation, à sa place. */
+  const askDelete = useCallback((reply: FeedReply) => {
+    setDeleteFailure(null);
+    setDeleteAsk(reply.uri);
+  }, []);
+  const cancelDelete = useCallback((reply: FeedReply) => {
+    trackUmami('feed_reply_delete_cancel', { network: reply.platform });
+    setDeleteAsk(null);
+  }, []);
+
+  /** Supprimer sur le réseau, puis cacher ici (et sur l'appareil, en attendant le service). */
+  const confirmDelete = useCallback(
+    async (reply: FeedReply) => {
+      if (deletePending.has(reply.uri)) return;
+      const root = postThreadUris(post).find((entry) => entry.platform === reply.platform)?.uri;
+      if (!root) return;
+      setDeleteFailure(null);
+      setDeletePending((current) => new Set(current).add(reply.uri));
+      const result = await apiRequest<FeedReplyDeleteResponse>(DELETE_ROUTE, {
+        method: 'POST',
+        body: JSON.stringify({ network: reply.platform, uri: reply.uri, root }),
+      });
+      setDeletePending((current) => {
+        const next = new Set(current);
+        next.delete(reply.uri);
+        return next;
+      });
+      if (result.ok) {
+        trackUmami('feed_reply_delete_click', { network: reply.platform });
+        setDeleteAsk(null);
+        setDeleted((current) => new Set(current).add(reply.uri));
+        setDeletedHere((count) => count + 1);
+        if (reply.platform === post.platform && reply.depth === 1 && !reply.parentUri) countRef.current?.((count) => Math.max(0, count - 1));
+        setLocal((current) => current.filter((entry) => entry.uri !== reply.uri));
+        writeRepliesLocal(withDeletedReply(readRepliesLocal(), reply.uri));
+        scheduleRereads();
+      } else {
+        trackUmami('feed_reply_delete_error', { network: reply.platform, code: result.code });
+        setDeleteFailure({ uri: reply.uri, network: reply.platform, code: result.code, kind: feedActionSheetKind(result.code, true) });
+      }
+    },
+    [deletePending, post, scheduleRereads],
   );
 
   const submit = useCallback(() => {
@@ -390,6 +571,15 @@ export function useFeedPostReplies({ post, linked }: { post: FeedNetworkPost; li
     addFiles,
     removeImage,
     setAlt,
+    deleted,
+    deletedHere,
+    deleteAsk,
+    deletePending,
+    deleteFailure,
+    askDelete,
+    cancelDelete,
+    confirmDelete,
+    dismissDeleteFailure: () => setDeleteFailure(null),
   };
 }
 

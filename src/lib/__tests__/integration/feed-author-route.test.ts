@@ -17,6 +17,8 @@ const mockGetCommonRelations = vi.fn()
 const mockCard = vi.fn()
 const mockLinkedin = vi.fn()
 const mockMemberYoutube = vi.fn()
+/** L'état ♡ ↻ et signet de la personne (27/11) : sans réponse, le post tel quel. */
+const mockWithViewerStates = vi.fn()
 
 class FeedApiError extends Error {
   constructor(public readonly kind: string, message: string, public readonly status: number | null = null) {
@@ -49,6 +51,9 @@ vi.mock('@/lib/redis', () => ({ redis: { get: vi.fn(), set: vi.fn(), incr: vi.fn
 vi.mock('@/lib/repositories/content/feed-api-repository', () => ({
   feedApiRepository: { fetchAuthorPost: mockFetchAuthorPost },
   FeedApiError,
+}))
+vi.mock('@/lib/services/feedService', () => ({
+  withViewerStates: async (userId: string, posts: unknown[]) => (await mockWithViewerStates(userId, posts)) ?? posts,
 }))
 vi.mock('@/lib/log_utils', () => ({
   default: { logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn(), logDebug: vi.fn() },
@@ -274,6 +279,13 @@ describe('GET /api/contents/author-post', () => {
     expect(mockFetchAuthorPost).toHaveBeenCalledWith(OWNER)
     expect(res.data.post).toMatchObject({ platform: 'mastodon', uri: MASTO_URI, text: 'Un & deux', likes: 3, reposts: 1, actions: { liked: false, reposted: false } })
     expect(JSON.stringify(res.data)).not.toContain(OWNER)
+  })
+
+  it('l’état ♡ ↻ et signet de la personne posé sur le post (27/11 : les boutons de la carte de profil sont ceux du feed)', async () => {
+    mockWithViewerStates.mockImplementationOnce(async (_user: string, posts: any[]) => posts.map((post) => ({ ...post, actions: { liked: true, reposted: false }, bookmarked: true })))
+    const res = await lastPost({ identity: IDENTITY })
+    expect(mockWithViewerStates).toHaveBeenCalledWith('user-1', [expect.objectContaining({ uri: MASTO_URI })])
+    expect(res.data.post).toMatchObject({ uri: MASTO_URI, actions: { liked: true, reposted: false }, bookmarked: true })
   })
 
   it('pas une de mes relations (personne montrable sans relation, ou sans carte) : { post: null } sans chercher la personne ni appeler le service', async () => {

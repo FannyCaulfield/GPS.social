@@ -2,6 +2,7 @@ import {
   V3_APP_COMMUNITY_PATH,
   V3_APP_DONATE_PATH,
   V3_APP_SURVEY_PATH,
+  V3_APP_POST_PATH,
   V3_APP_FEED_PATH,
   V3_APP_NETWORK_PATH,
   V3_APP_PATH,
@@ -71,7 +72,9 @@ export function isDesktopPanelPath(pathname: string): boolean {
     pathname === V3_APP_NETWORK_PATH ||
     pathname === V3_APP_SEARCH_PATH ||
     pathname === V3_APP_DONATE_PATH ||
-    pathname === V3_APP_SURVEY_PATH
+    pathname === V3_APP_SURVEY_PATH ||
+    // La fiche d'un post (27/11), dans le panneau comme la carte de profil.
+    pathname.startsWith(`${V3_APP_POST_PATH}/`)
   )
 }
 

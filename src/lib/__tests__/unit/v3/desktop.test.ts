@@ -207,7 +207,7 @@ describe('la carte seule à l’arrivée, l’entrée Feed qui ouvre le panneau 
     expect(rail).toContain('desktopRailEntry(pathname, collapsed, ficheShown)')
   })
 
-  it('une entrée de la barre remet la vue à zéro (13/11) : panneau, feed du panneau — sauf la caméra (17/11)', () => {
+  it('une entrée de la barre remet la vue à zéro (13/11) : panneau, feed du panneau — sauf la caméra (17/11) et le choix Carte / Liste (27/11)', () => {
     const rail = read('src/components/v3/DesktopRail.tsx')
     expect(rail).toMatch(/const onEntry = [^\n]*\n\s*resetView\(\);/)
     expect(rail).not.toContain('setFeedOpen(true)')
@@ -216,7 +216,8 @@ describe('la carte seule à l’arrivée, l’entrée Feed qui ouvre le panneau 
     const map = read('src/components/v3/map/CommunityMap.tsx')
     expect(map).toMatch(/lastResetRef\.current = resetToken;\s*closeSelection\(\);\s*closeRelationsModal\(\);\s*setAccountMark\(null\);/)
     // 17/11 : changer d'onglet ne change pas la vue de la carte — plus de retour à la vue d'ensemble.
-    expect(map).toContain("if (view === 'list') applyView('map');\n  }, [resetToken")
+    // 27/11 : ni le choix Carte / Liste.
+    expect(map).toContain("setAccountMark(null);\n  }, [resetToken")
     expect(map).not.toContain("ask({ kind: 'level', level: 'map' });\n  }, [resetToken")
     expect(read('src/components/v3/HomePanel.tsx')).toContain('key={resetToken}')
   })

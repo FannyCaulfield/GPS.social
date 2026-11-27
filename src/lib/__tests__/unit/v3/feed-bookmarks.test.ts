@@ -114,8 +114,12 @@ describe('ce que la liste relit', () => {
   })
 
   it('YouTube : titre et chaîne ; sans titre, rien', () => {
-    expect(youtubePreview({ title: 'Vidéo', author_name: 'Chaîne', thumbnail_url: 'https://i.ytimg.com/x.jpg' })).toMatchObject({ text: 'Vidéo', displayName: 'Chaîne', media: { type: 'video/youtube' } })
-    expect(youtubePreview({ author_name: 'Chaîne' })).toBeNull()
+    const video = 'https://www.youtube.com/watch?v=abcdefghijk'
+    expect(youtubePreview({ title: 'Vidéo', author_name: 'Chaîne', thumbnail_url: 'https://i.ytimg.com/x.jpg' }, video)).toMatchObject({ text: 'Vidéo', displayName: 'Chaîne', media: { url: 'https://i.ytimg.com/x.jpg', type: 'video/youtube' } })
+    // Sans réponse de YouTube : la vignette de l'identifiant, la chaîne gardée au signet, pas de titre.
+    expect(youtubePreview(null, video, 'CNRS')).toEqual({ displayName: 'CNRS', handle: null, avatarUrl: null, text: '', createdAt: null, media: { url: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg', alt: null, type: 'video/youtube' } })
+    // Une adresse qui n'est pas une vidéo, sans oEmbed : rien à montrer.
+    expect(youtubePreview(null, 'https://www.youtube.com/@cnrs')).toBeNull()
   })
 })
 

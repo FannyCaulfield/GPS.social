@@ -4,6 +4,7 @@ import logger from '@/lib/log_utils'
 import { withValidation } from '@/lib/validation/middleware'
 import { apiError, internalErrorResponse } from '@/lib/api-errors'
 import { feedComposeService } from '@/lib/services/feedComposeService'
+import { feedApiRepository } from '@/lib/repositories/content/feed-api-repository'
 import { readComposeForm } from '@/lib/validation/feedComposeForm'
 import { FEED_COMPOSE_IMAGE_MAX_BYTES, FEED_COMPOSE_MAX_IMAGES } from '@/lib/v3/feedCompose'
 import { isReplyTargetUri, type FeedReplyResponse } from '@/lib/v3/feedReplies'
@@ -63,6 +64,8 @@ async function handler(request: NextRequest, _data: unknown, session: any) {
 
     const sent = await feedComposeService.reply({ userId: session.user.id, ...parsed.post, replyTo: { uri, root } })
     logger.logInfo('API', ROUTE, 'Reply published', session.user.id, { network, toPost: uri === root, images: parsed.post.images.length })
+    // Le service relit ce fil au prochain tour de ses collecteurs (27/11) ; jamais bloquant.
+    await feedApiRepository.refreshReplies([root])
     const response: FeedReplyResponse = { network: sent.network, uri: sent.uri, url: sent.url }
     return NextResponse.json(response)
   } catch (error) {

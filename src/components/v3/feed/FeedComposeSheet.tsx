@@ -22,6 +22,7 @@ import {
   type FeedComposeLimits,
   type FeedPublishResponse,
 } from '@/lib/v3/feedCompose';
+import { EmojiPanelSlot, EmojiToggle, useEmojiPicker } from './EmojiPicker';
 
 /**
  * Écrire et publier un post : la sheet du + de `/app/feed` (04/11/2026) — NON DESSINÉE.
@@ -116,9 +117,11 @@ function ComposeForm(props: FeedComposeSheetContentProps) {
   } = props;
   const t = useTranslations('v3Feed');
   const fileRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const textId = useId();
   const sending = status.kind === 'sending';
   const pending = networks.filter((network) => !published[network]);
+  const emoji = useEmojiPicker({ textareaRef: textRef, value: text, onChange: onTextChange });
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -173,6 +176,7 @@ function ComposeForm(props: FeedComposeSheetContentProps) {
           {t('compose.textLabel')}
         </label>
         <textarea
+          ref={textRef}
           id={textId}
           name="text"
           rows={6}
@@ -183,6 +187,7 @@ function ComposeForm(props: FeedComposeSheetContentProps) {
           disabled={sending}
           className={clsx(FIELD, 'min-h-36 text-card-title')}
         />
+        <EmojiPanelSlot open={emoji.open && !sending} panelId={emoji.panelId} onPick={emoji.insert} onClose={emoji.close} />
 
         {images.length > 0 ? (
           <ul className="flex flex-col gap-5">
@@ -259,6 +264,7 @@ function ComposeForm(props: FeedComposeSheetContentProps) {
           >
             <ImageSquare size={24} aria-hidden />
           </button>
+          <EmojiToggle open={emoji.open} onToggle={() => emoji.setOpen(!emoji.open)} panelId={emoji.panelId} disabled={sending} />
           <span className="flex items-center gap-1 rounded-pill bg-surface-soft px-3 py-1.5 font-body text-caption leading-flat font-medium text-default">
             <Globe size={14} weight="bold" aria-hidden />
             {t('compose.publicShort')}

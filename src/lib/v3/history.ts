@@ -62,7 +62,8 @@ export type HistoryEntry = { key: string; at: string } & (
       accounts: Array<{ network: 'bluesky' | 'mastodon'; handle: string; state: 'done' | 'failed' | 'pending' }>
     }
   | { type: 'feed_action'; action: 'like' | 'unlike' | 'repost' | 'unrepost' | 'bookmark' | 'unbookmark'; network: HistoryNetwork | null; url: string | null; author: string | null }
-  | { type: 'published'; images: number; links: Array<{ network: HistoryNetwork; url: string | null }> }
+  /** `root` (170, 27/11) : une réponse — le post de son fil ; null = un post publié (bouton +). */
+  | { type: 'published'; images: number; root: string | null; links: Array<{ network: HistoryNetwork; url: string | null; uri: string | null }> }
   | { type: 'account'; action: 'link' | 'unlink'; network: HistoryNetwork | null; account: string | null }
   | { type: 'identity'; change: 'name' | 'photo' | 'separate'; network: HistoryNetwork | null; account: string | null; separate: boolean | null }
   | { type: 'report'; network: string; url: string | null; author: string | null; reason: string; handled: boolean }

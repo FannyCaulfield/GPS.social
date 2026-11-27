@@ -96,6 +96,11 @@ export const V3_APP_DONATE_PATH = `${V3_APP_PATH}/soutenir`;
  * dans le panneau, comme la page du don.
  */
 export const V3_APP_SURVEY_PATH = `${V3_APP_PATH}/avis`;
+/**
+ * La fiche d'un post (27/11) : `/app/post/<id>`, `<id>` = l'adresse du post en base64url
+ * (`src/lib/v3/postView.ts`).
+ */
+export const V3_APP_POST_PATH = `${V3_APP_PATH}/post`;
 /** Sous-pages des Réglages (Figma Settings_Consent 36:9589, Settings_Suivi 36:9607). */
 export const V3_SETTINGS_CONSENT_PATH = `${V3_APP_SETTINGS_PATH}/consent`;
 export const V3_SETTINGS_SUPPORT_PATH = `${V3_APP_SETTINGS_PATH}/support`;
