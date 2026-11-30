@@ -68,6 +68,9 @@ export default async function RootLayout({ children, params }: Props) {
   return (
     <html lang={locale} className={`${inter.variable} ${spaceGrotesk.variable} ${fragmentMono.variable} ${generalSans.variable}`}>
       <head>
+        {/* Lien de retour vers l'acteur ActivityPub du service feed : son profil pointe vers
+            https://gps.social, Mastodon vient lire cette page et marque le lien comme vérifié. */}
+        <link rel="me" href="https://feed.openportability.org/ap/actor" />
         {/* Umami par le relais de l'app (`/api/op`, next.analytics-proxy.js) : moins arrêté par les bloqueurs.
             `UMAMI_WEBSITE_ID` : le site de l'Umami installé à côté de l'app (avec `UMAMI_HOST`) ; sinon celui d'Umami Cloud.
             `data-exclude-search` : l'adresse part sans ce qui suit le `?` (le compte regardé sur la carte, une recherche…). */}
