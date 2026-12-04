@@ -111,57 +111,25 @@ export const pgPythonTasksRepository = {
     }
   },
 
-  async waitingTaskExists(
-    userId: string,
-    platform: 'bluesky' | 'mastodon',
-    taskType: string
-  ): Promise<boolean> {
-    try {
-      const res = await queryJobs<{ exists: boolean }>(
-        `SELECT EXISTS (
-           SELECT 1 FROM jobs.python_tasks 
-           WHERE user_id = $1 AND platform = $2 AND task_type = $3 AND status = 'waiting'
-         ) as exists`,
-        [userId, platform, taskType]
-      )
-      return !!res.rows[0]?.exists
-    } catch (error) {
-      logger.logError('Repository', 'pgPythonTasksRepository.waitingTaskExists', 'Error checking waiting task', userId, { platform, taskType, error })
-      throw error
-    }
-  },
-
-  async createWaitingTask(
-    userId: string,
-    platform: 'bluesky' | 'mastodon',
-    taskType: string
-  ): Promise<string> {
-    try {
-      const res = await queryJobs<{ id: string }>(
-        `INSERT INTO jobs.python_tasks (user_id, status, task_type, platform)
-         VALUES ($1, 'waiting', $2, $3)
-         RETURNING id`,
-        [userId, taskType, platform]
-      )
-      return res.rows[0].id
-    } catch (error) {
-      logger.logError('Repository', 'pgPythonTasksRepository.createWaitingTask', 'Error creating waiting task', userId, { platform, taskType, error })
-      throw error
-    }
-  },
-
-  async deleteTasks(
+  /**
+   * Les messages du bot d'un membre sur un réseau (`test-dm`, `send-reco-newsletter`), au retrait de
+   * l'interrupteur ou d'un STOP. Jamais les autres types de la file : une `automatic-reconnect` en
+   * attente n'a rien à voir avec l'Accompagnement personnalisé.
+   */
+  async deleteDmTasks(
     userId: string,
     platform: 'bluesky' | 'mastodon',
     statuses: Array<'pending' | 'waiting' | 'processing' | 'completed' | 'failed'>
   ): Promise<void> {
     try {
       await queryJobs(
-        `DELETE FROM jobs.python_tasks WHERE user_id = $1 AND platform = $2 AND status = ANY($3)`,
+        `DELETE FROM jobs.python_tasks
+         WHERE user_id = $1 AND platform = $2 AND status = ANY($3)
+           AND task_type IN ('test-dm', 'send-reco-newsletter')`,
         [userId, platform, statuses]
       )
     } catch (error) {
-      logger.logError('Repository', 'pgPythonTasksRepository.deleteTasks', 'Error deleting tasks', userId, { platform, statuses, error })
+      logger.logError('Repository', 'pgPythonTasksRepository.deleteDmTasks', 'Error deleting tasks', userId, { platform, statuses, error })
       throw error
     }
   },

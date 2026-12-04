@@ -19,16 +19,13 @@ vi.mock('@/lib/repositories/auth/pg-social-account-repository', () => ({
   pgSocialAccountRepository: { getSocialAccountsByUserId: mockAccounts },
 }))
 vi.mock('@/lib/log_utils', () => ({ default: log }))
-vi.mock('@/lib/redis', () => ({ redis: { get: vi.fn(), lpush: vi.fn(), setex: vi.fn() } }))
+const redisMock = { get: vi.fn(), lpush: vi.fn(), setex: vi.fn() }
+vi.mock('@/lib/redis', () => ({ redis: redisMock }))
 vi.mock('@/lib/repositories/consent/pg-newsletter-listing-repository', () => ({
   pgNewsletterListingRepository: { insertNewsletterListing: vi.fn(), deleteNewsletterListing: vi.fn() },
 }))
-vi.mock('@/lib/repositories/jobs/pg-python-tasks-repository', () => ({
-  pgPythonTasksRepository: {
-    deleteTasks: vi.fn(), pendingTaskExists: vi.fn(), createPendingTask: vi.fn(),
-    waitingTaskExists: vi.fn(), createWaitingTask: vi.fn(),
-  },
-}))
+const tasksMock = { deleteDmTasks: vi.fn(), pendingTaskExists: vi.fn(), createPendingTask: vi.fn() }
+vi.mock('@/lib/repositories/jobs/pg-python-tasks-repository', () => ({ pgPythonTasksRepository: tasksMock }))
 
 const { notifyFeedConsentChange, buildFeedConsentAccounts, normalizeInstance, toFeedConsentAccount, FEED_CONSENT_MAX_ATTEMPTS } = await import('@/lib/consent/feed-consent-notifier')
 const { processConsentChange } = await import('@/lib/consent/process-consent-change')
@@ -312,5 +309,38 @@ describe('processConsentChange, type feed', () => {
     vi.stubGlobal('fetch', fetchMock)
     await processConsentChange({ ...payload(true), consent_type: 'research_participation' })
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('processConsentChange — Accompagnement personnalisé', () => {
+  const dm = (consent_type: 'bluesky_dm' | 'mastodon_dm', consent_value: boolean, handle: string | null) => ({
+    user_id: USER,
+    consent_type,
+    consent_value,
+    handle,
+    metadata: { trigger_operation: 'INSERT' as const, timestamp: '2026-12-04T10:00:00Z' },
+  })
+
+  beforeEach(() => {
+    tasksMock.deleteDmTasks.mockReset()
+    tasksMock.pendingTaskExists.mockReset().mockResolvedValue(false)
+    tasksMock.createPendingTask.mockReset().mockResolvedValue('task-1')
+    redisMock.lpush.mockReset()
+  })
+
+  it('oui avec pseudo : un test-dm pending, plus rien dans Redis', async () => {
+    await processConsentChange(dm('mastodon_dm', true, 'alice@instance.social'))
+    expect(tasksMock.createPendingTask).toHaveBeenCalledWith(USER, 'mastodon', 'test-dm', { handle: 'alice@instance.social' })
+    expect(redisMock.lpush).not.toHaveBeenCalled()
+  })
+
+  it('oui sans pseudo : aucune tâche (plus de test-dm waiting bloqué)', async () => {
+    await processConsentChange(dm('bluesky_dm', true, null))
+    expect(tasksMock.createPendingTask).not.toHaveBeenCalled()
+  })
+
+  it('non (interrupteur ou STOP) : les messages du bot en attente supprimés', async () => {
+    await processConsentChange(dm('bluesky_dm', false, 'alice.bsky.social'))
+    expect(tasksMock.deleteDmTasks).toHaveBeenCalledWith(USER, 'bluesky', ['pending', 'waiting'])
   })
 })

@@ -746,16 +746,18 @@
       "blueskyDm": {
         "title": "Bluesky private messages",
         "intro": "For the best experience, we guide you through the key steps of your reconnection.",
-        "body": "Receive personalised recommendations via DM on Bluesky.",
+        "body": "At most one private message a week on Bluesky, when at least 5 accounts you followed on X have been found there. Reply STOP to the message to stop it.",
         "step1": "Accept DMs on Bluesky",
-        "step2": "Follow the Openportability account",
+        "step2": "Follow the GPS.social account",
+        "step2Account": "Follow <link>{account}</link>",
         "connectRequired": "Connect a Bluesky account in “My networks” to enable this option."
       },
       "mastodonDm": {
         "title": "Mastodon private messages",
-        "body": "Receive personalised recommendations via DM on Mastodon.",
+        "body": "At most one private message a week on Mastodon, when at least 5 accounts you followed on X have been found there. Reply STOP to the message to stop it.",
         "step1": "Accept DMs on Mastodon",
-        "step2": "Follow the Openportability account",
+        "step2": "Follow the GPS.social account",
+        "step2Account": "Follow <link>{account}</link>",
         "connectRequired": "Connect a Mastodon account in “My networks” to enable this option."
       },
       "why": "ⓘ Why does it matter?"

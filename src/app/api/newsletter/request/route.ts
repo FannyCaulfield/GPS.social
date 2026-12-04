@@ -14,6 +14,12 @@ import { z } from 'zod';
 import { apiError, internalErrorResponse } from '@/lib/api-errors';
 import { clientIp, UNKNOWN_CLIENT_IP } from '@/lib/clientIp';
 
+/** Le réseau qu'exige chaque consentement aux messages privés du bot. */
+const DM_CONSENT_NETWORK: Record<string, 'bluesky' | 'mastodon' | undefined> = {
+  bluesky_dm: 'bluesky',
+  mastodon_dm: 'mastodon',
+};
+
 // Schéma vide pour les requêtes GET qui n'ont pas de body
 const EmptySchema = z.object({}).strict();
 type EmptyRequest = Record<string, never>;
@@ -108,6 +114,19 @@ async function updateConsentHandler(
       consentsToUpdate = data.consents;
     }
     
+    // Accompagnement personnalisé : un oui aux messages privés du bot exige un compte du réseau lié
+    // (l'écran grise l'interrupteur ; la route le vérifie aussi). Sans lui, le bot n'aurait personne
+    // à qui écrire : la tâche restait bloquée.
+    const linkedProviders = new Set(
+      ((session?.user?.social_accounts ?? []) as Array<{ provider?: string }>).map((account) => account.provider)
+    );
+    for (const consent of consentsToUpdate) {
+      const network = DM_CONSENT_NETWORK[consent.type];
+      if (consent.value === true && network && !linkedProviders.has(network)) {
+        return apiError(400, 'ERR_AUTH_NOT_LINKED', `No linked ${network} account`);
+      }
+    }
+
     // Mettre à jour les consentements en série (V3-17) : deux du même type envoyés ensemble
     // donnent deux lignes d'historique, dans l'ordre de la requête.
     for (const consent of consentsToUpdate) {

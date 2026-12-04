@@ -1,4 +1,3 @@
-import { redis } from '../redis'
 import logger from '../log_utils'
 import { pgNewsletterListingRepository } from '../repositories/consent/pg-newsletter-listing-repository'
 import { pgPythonTasksRepository } from '../repositories/jobs/pg-python-tasks-repository'
@@ -19,13 +18,12 @@ export type ConsentProcessingPayload = {
 }
 
 export async function processConsentChange(payload: ConsentProcessingPayload): Promise<void> {
-  const { user_id, consent_type, consent_value, handle, metadata } = payload
+  const { user_id, consent_type, consent_value, handle } = payload
 
+  // Ni le pseudo ni l'adresse IP dans le journal : le type et la valeur suffisent.
   logger.logInfo('ConsentProcessing', 'Processing consent change', `${consent_type}=${consent_value}`, user_id, {
     consent_type,
     consent_value,
-    handle,
-    metadata,
   })
 
   switch (consent_type) {
@@ -51,6 +49,14 @@ export async function processConsentChange(payload: ConsentProcessingPayload): P
   logger.logInfo('ConsentProcessing', 'Consent change processed successfully', consent_type, user_id)
 }
 
+/**
+ * Accompagnement personnalisé (`bluesky_dm`, `mastodon_dm`) :
+ * - oui avec le pseudo du réseau (lu par le déclencheur 057) → un `test-dm` `pending`, que le worker
+ *   envoie (message d'accueil) ; plus de tâche `waiting` sans pseudo, qui restait bloquée : sans
+ *   pseudo, rien n'est créé (la route refuse déjà un oui sans compte du réseau) ;
+ * - non (interrupteur ou réponse STOP au bot) → les messages en attente de ce réseau supprimés.
+ * La liste Redis `consent_tasks:<jour>` n'est plus écrite : personne ne la lisait.
+ */
 async function handlePlatformDMConsent(
   userId: string,
   consentType: 'bluesky_dm' | 'mastodon_dm',
@@ -60,18 +66,15 @@ async function handlePlatformDMConsent(
   const platform = consentType === 'bluesky_dm' ? 'bluesky' : 'mastodon'
 
   if (consentValue) {
-    if (handle) {
-      await createTestDMTask(userId, platform, handle)
-      logger.logInfo('ConsentProcessing', 'Created pending test-dm task', `${platform}:${handle}`, userId)
+    if (!handle) {
+      logger.logWarning('ConsentProcessing', 'DM consent without a linked account handle: no task created', platform, userId)
       return
     }
-
-    await createWaitingTestDMTask(userId, platform)
-    logger.logInfo('ConsentProcessing', 'Created waiting test-dm task', platform, userId)
+    await createTestDMTask(userId, platform, handle)
     return
   }
 
-  await pgPythonTasksRepository.deleteTasks(userId, platform, ['pending', 'waiting'])
+  await pgPythonTasksRepository.deleteDmTasks(userId, platform, ['pending', 'waiting'])
   logger.logInfo('ConsentProcessing', 'Deleted pending/waiting DM tasks', platform, userId)
 }
 
@@ -97,61 +100,6 @@ async function createTestDMTask(
     return
   }
 
-  const taskPayload = { handle }
-  const newTaskId = await pgPythonTasksRepository.createPendingTask(userId, platform, 'test-dm', taskPayload)
-
-  try {
-    await addTaskToRedis(userId, platform, handle, newTaskId)
-  } catch (error) {
-    logger.logError(
-      'ConsentProcessing',
-      'Failed to enqueue consent task in Redis (DB task still created)',
-      error instanceof Error ? error.message : String(error),
-      userId,
-      { platform, taskId: newTaskId }
-    )
-  }
-}
-
-async function createWaitingTestDMTask(
-  userId: string,
-  platform: 'bluesky' | 'mastodon'
-) {
-  const exists = await pgPythonTasksRepository.waitingTaskExists(userId, platform, 'test-dm')
-  if (exists) {
-    logger.logInfo('ConsentProcessing', 'Waiting test-dm task already exists', platform, userId)
-    return
-  }
-
-  await pgPythonTasksRepository.createWaitingTask(userId, platform, 'test-dm')
-}
-
-async function addTaskToRedis(
-  userId: string,
-  platform: 'bluesky' | 'mastodon',
-  handle: string,
-  taskId: string
-) {
-  const today = new Date().toISOString().split('T')[0]
-  const queueKey = `consent_tasks:${today}`
-  const dedupeKey = `task_dedup:${userId}:${platform}:test-dm`
-
-  const existingTask = await redis.get(dedupeKey)
-  if (existingTask) {
-    logger.logInfo('ConsentProcessing', 'Task already present in Redis dedupe', platform, userId)
-    return
-  }
-
-  const taskData = {
-    id: taskId,
-    user_id: userId,
-    task_type: 'test-dm',
-    platform,
-    handle,
-    created_at: new Date().toISOString(),
-    status: 'pending',
-  }
-
-  await redis.lpush(queueKey, JSON.stringify(taskData))
-  await redis.setex(dedupeKey, 3600, JSON.stringify(taskData))
+  await pgPythonTasksRepository.createPendingTask(userId, platform, 'test-dm', { handle })
+  logger.logInfo('ConsentProcessing', 'Created pending test-dm task', platform, userId)
 }

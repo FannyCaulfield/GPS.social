@@ -114,3 +114,22 @@ describe('POST /api/newsletter/request (F13)', () => {
     expect(mockUpdateConsent).not.toHaveBeenCalled()
   })
 })
+
+describe('POST /api/newsletter/request — Accompagnement personnalisé', () => {
+  it('un oui aux messages privés sans compte du réseau : 400 ERR_AUTH_NOT_LINKED, rien d’écrit', async () => {
+    const res = await post({ type: 'bluesky_dm', value: true })
+    expect(res.status).toBe(400)
+    expect(res.data).toMatchObject({ code: 'ERR_AUTH_NOT_LINKED' })
+    expect(mockUpdateConsent).not.toHaveBeenCalled()
+  })
+
+  it('avec le compte du réseau, le oui passe ; un non passe toujours', async () => {
+    const { POST } = await import('@/app/api/newsletter/request/route')
+    const session = { user: { id: 'user-1', social_accounts: [{ provider: 'mastodon' }] } }
+    const yes = await (POST as any)(request, { type: 'mastodon_dm', value: true }, session)
+    expect(yes.data).toEqual({ success: true })
+    const no = await post({ type: 'bluesky_dm', value: false })
+    expect(no.data).toEqual({ success: true })
+    expect(mockUpdateConsent).toHaveBeenCalledTimes(2)
+  })
+})

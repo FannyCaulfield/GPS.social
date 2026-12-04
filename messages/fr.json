@@ -746,16 +746,18 @@
       "blueskyDm": {
         "title": "Messages Privés Bluesky",
         "intro": "Pour une expérience optimale, nous vous accompagnons sur les étapes clés de votre reconnexion.",
-        "body": "Recevez des recommandations personnalisées via DM sur Bluesky.",
+        "body": "Au plus un message privé par semaine sur Bluesky, quand au moins 5 comptes que vous suiviez sur X y ont été retrouvés. Répondez STOP au message pour l’arrêter.",
         "step1": "Accepter les DMs sur Bluesky",
-        "step2": "Suivre le compte Openportability",
+        "step2": "Suivre le compte GPS.social",
+        "step2Account": "Suivre le compte <link>{account}</link>",
         "connectRequired": "Connectez un compte Bluesky dans « Mes réseaux » pour activer cette option."
       },
       "mastodonDm": {
         "title": "Messages Privés Mastodon",
-        "body": "Recevez des recommandations personnalisées via DM sur Mastodon.",
+        "body": "Au plus un message privé par semaine sur Mastodon, quand au moins 5 comptes que vous suiviez sur X y ont été retrouvés. Répondez STOP au message pour l’arrêter.",
         "step1": "Accepter les DMs sur Mastodon",
-        "step2": "Suivre le compte Openportability",
+        "step2": "Suivre le compte GPS.social",
+        "step2Account": "Suivre le compte <link>{account}</link>",
         "connectRequired": "Connectez un compte Mastodon dans « Mes réseaux » pour activer cette option."
       },
       "why": "ⓘ Pourquoi c’est important ?"
