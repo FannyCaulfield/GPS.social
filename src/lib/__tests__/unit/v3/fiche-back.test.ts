@@ -5,6 +5,7 @@ import {
   armProfileReturn,
   FICHE_NOTE_FRESH_MS,
   noteProfileBeforeFiche,
+  profileFicheBack,
   pendingProfileReturn,
   pushFiche,
   PROFILE_RETURN_FRESH_MS,
@@ -53,6 +54,25 @@ describe('la carte de profil quittée pour une fiche', () => {
     expect(takeProfileNote(Date.now() + FICHE_NOTE_FRESH_MS + 1)).toBeNull()
   })
 
+  it('ouverte depuis le feed d’une communauté (04/12) : la note le dit, la flèche rouvrira ce feed', () => {
+    rememberProfileOpen('feed', 'author', 'i:b', { id: 'i:b' })
+    noteProfileBeforeFiche('feed', 'Martin', HOME, { community: 3, sub: null }, true)
+    expect(takeProfileNote()).toMatchObject({ kind: 'profile', selection: { community: 3, sub: null }, feed: true })
+    // Sans communauté (Mes abonnements, Global) : pas de feed à rouvrir, la note n'en parle pas.
+    noteProfileBeforeFiche('feed', 'Martin', HOME, null, true)
+    expect(takeProfileNote()).not.toHaveProperty('feed')
+  })
+
+  it('une bulle cliquée pendant qu’une carte de profil est ouverte dans le panneau (Fanny, 04/12, « B ») : « ← <nom> »', () => {
+    rememberProfileOpen('feed', 'author', 'i:c', { id: 'i:c' })
+    expect(profileFicheBack('feed', 'Martin', HOME, { community: 3, sub: null }, true)).toEqual({
+      kind: 'profile', name: 'Martin', source: 'feed', key: 'i:c', path: HOME, selection: { community: 3, sub: null }, feed: true,
+    })
+    const state = read('src/components/v3/HomePanelState.tsx')
+    expect(state).toMatch(/const open = origin === 'map' && next !== null \? profileRef\.current : null;/)
+    expect(state).toContain('pushFiche(trailRef.current, homeSelectionKey(next), fromProfile ?? back ?? null, pathnameRef.current)')
+  })
+
   it('un écran qui n’a rien noté : pas de flèche vers une carte', () => {
     noteProfileBeforeFiche('map', 'X', HOME, null)
     expect(takeProfileNote()).toBeNull()
@@ -92,7 +112,7 @@ describe('le code', () => {
   })
 
   it('l’étiquette d’une carte de profil, sur desktop, note la carte avant d’ouvrir la fiche', () => {
-    expect(read('src/components/v3/relations/ProfileSheet.tsx')).toMatch(/noteProfileBeforeFiche\(source, name, pathname, home\.selection\);\s*onOpenChange\(false\);\s*router\.push\(desktopHomeFicheHref/)
+    expect(read('src/components/v3/relations/ProfileSheet.tsx')).toMatch(/noteProfileBeforeFiche\(source, name, pathname, home\.selection, home\.feedOpen\);\s*onOpenChange\(false\);\s*router\.push\(desktopHomeFicheHref/)
   })
 
   it('la flèche : un nom par destination (Umami, 09/11) ; une autre page par l’historique ; la même page, la carte une fois le panneau rendu', () => {
@@ -123,8 +143,10 @@ describe('le feed détaché de la fiche (09/11)', () => {
     // L'entrée Feed n'ouvre plus le feed de la communauté choisie : elle remet tout à zéro (13/11).
     expect(read('src/components/v3/DesktopRail.tsx')).not.toContain('setFeedOpen(true)')
     const state = read('src/components/v3/HomePanelState.tsx')
-    // Toute communauté choisie : sa fiche ; `&feed=1` (un lien vers le feed) : son feed.
-    expect(state).toMatch(/setTrail\(nextTrail\);\s*\/\/[^\n]*\n\s*setFeedOpen\(false\);/)
+    // Toute communauté choisie : sa fiche (sauf la flèche vers une carte de profil ouverte depuis son feed,
+    // 04/12) ; `&feed=1` (un lien vers le feed) : son feed.
+    expect(state).toMatch(/setTrail\(nextTrail\);(\s*\/\/[^\n]*\n)+\s*const feedShown = feed && next !== null;\s*setFeedOpen\(feedShown\);/)
+    expect(state).toMatch(/const applySelect = useCallback\(\s*\(next: HomeSelection, origin: CommunitySheetOrigin \| undefined, nextTrail: FicheTrailEntry\[\], feed = false\)/)
     expect(state).toContain('setFeedOpen(next !== null && feedFromAddressRef.current);')
     const sheet = read('src/components/v3/community/CommunitySheet.tsx')
     expect(sheet).toContain("{t('seeFeedOf', { name: communityName })}")

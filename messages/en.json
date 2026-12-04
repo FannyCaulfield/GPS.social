@@ -1968,6 +1968,24 @@
       }
     },
     "me": "You",
+    "meCard": {
+      "title": "You are here",
+      "close": "Close",
+      "community": "Your community:",
+      "openCommunity": "Open the {name} community card",
+      "openSub": "Open the {name} sub-community card",
+      "placedOnNode": "This point is your X account, where it sits in the graph.",
+      "placedByFollows": "Your X account isn’t in the graph: “You” sits on an account of your community, at the heart of the accounts you follow.",
+      "portabilityTitle": "Your portability",
+      "portability": "Accounts you follow found on Bluesky or Mastodon: <strong>{found, number} of {count, number}</strong> ({percent}).",
+      "missing": "{missing, plural, one {# person has} other {# people have}} no known Bluesky or Mastodon account yet.",
+      "truncated": "You follow more than {count, number} accounts on the map: the count covers the {count, number} most followed.",
+      "followingTitle": "Where the accounts you follow are",
+      "followingFound": "{found} found",
+      "others": "Others",
+      "followersTitle": "Where your followers are",
+      "seeRelations": "See my relations"
+    },
     "noPosition": "Your network isn’t on the map yet",
     "centreCommunity": "You are in the {name} community",
     "subTooltip": {

@@ -2,6 +2,7 @@ import { Suspense, type ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { auth } from '@/app/auth';
+import { AppEntryNote } from '@/components/v3/AppEntryNote';
 import { AppScrollShell } from '@/components/v3/AppScrollShell';
 import { AppSyncWatcher } from '@/components/v3/AppSyncBanner';
 import { AppViewModePing } from '@/components/v3/AppViewModePing';
@@ -93,6 +94,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         {/* L'avis des beta testeurs (13/11, sur la beta seulement) : le bandeau, à chaque visite. */}
         <SurveyBanner />
         <AppViewModePing />
+        {/* La page d'entrée dans l'app : « ← » d'une fiche de post n'en sort pas (04/12). */}
+        <AppEntryNote />
       </DesktopAppProviders>
     </ThemeRoot>
     </FeedCacheProvider>

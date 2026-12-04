@@ -152,6 +152,35 @@ describe('le relais d’Umami', () => {
     expect((await relay(event('feed_like_click'), { 'X-Real-IP': '203.0.113.52' }).response).status).toBe(200)
   })
 
+  it('transmet les mesures de performance d’une page (data-performance)', async () => {
+    const body = { type: 'performance', payload: { ...event(undefined).payload, ttfb: 120, fcp: 640.5, lcp: 1800, inp: 96, cls: 0.02, duration: 15234 } }
+    const { response, sent } = relay(body, { 'X-Real-IP': '8.8.4.4' })
+    expect((await response).status).toBe(200)
+    const forwarded = JSON.parse((sent.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)
+    expect(forwarded).toEqual(body)
+  })
+
+  it('transmet les mesures d’une page atteinte dans l’app (sans TTFB, FCP ni LCP)', async () => {
+    const { response } = relay({ type: 'performance', payload: { ...event(undefined).payload, cls: 0, inp: 40 } }, { 'X-Real-IP': '8.8.4.4' })
+    expect((await response).status).toBe(200)
+  })
+
+  it.each([
+    ['un nom', { type: 'performance', payload: { ...event('feed_like_click').payload, lcp: 1000 } }],
+    ['des données', { type: 'performance', payload: { ...event(undefined).payload, data: { network: 'bluesky' }, lcp: 1000 } }],
+    ['un champ inconnu', { type: 'performance', payload: { ...event(undefined).payload, lcp: 1000, cookie: 'x' } }],
+    ['un temps au-delà de 60 s', { type: 'performance', payload: { ...event(undefined).payload, lcp: 60_001 } }],
+    ['un temps négatif', { type: 'performance', payload: { ...event(undefined).payload, ttfb: -1 } }],
+    ['un CLS au-delà de 100', { type: 'performance', payload: { ...event(undefined).payload, cls: 101 } }],
+    ['un temps en texte', { type: 'performance', payload: { ...event(undefined).payload, lcp: '1000' } }],
+    ['un autre site', { type: 'performance', payload: { ...event(undefined).payload, website: 'autre-site', lcp: 1000 } }],
+    ['une mesure dans un événement', event('feed_like_click', undefined, { lcp: 1000 })],
+  ])('refuse une performance avec %s : 400, rien ne part', async (_cas, body) => {
+    const { response, sent } = relay(body, { 'X-Real-IP': '9.9.9.8' })
+    expect((await response).status).toBe(400)
+    expect(sent).not.toHaveBeenCalled()
+  })
+
   it('refuse un envoi vide', async () => {
     const sent = vi.fn()
     vi.stubGlobal('fetch', sent)

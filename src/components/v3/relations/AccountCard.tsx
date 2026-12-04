@@ -10,6 +10,7 @@ import type { ErrorCode } from '@/lib/client-errors';
 import type { FeedPost } from '@/lib/types/feed';
 import type { FeedPlatform } from '@/lib/types/feedActions';
 import type { SearchAccount, SearchProfile, SearchProfileResponse } from '@/lib/types/search';
+import { startReadyTime } from '@/hooks/useReadyTime';
 import { apiRequest } from '@/lib/v3/apiRequest';
 import { markAppReturn, type AppReturnTarget } from '@/lib/v3/appReturn';
 import { followNetworksLabel } from '@/lib/v3/feedAuthor';
@@ -96,6 +97,8 @@ export function useAccountCard({
   // La réponse d'une carte fermée ou remplacée entre-temps est ignorée.
   const current = useRef<string | null>(null);
   const quotaTracked = useRef(false);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
   const [jobSheetOpen, setJobSheetOpen] = useState(false);
   // Un job lancé ailleurs (Relations, Feeds, reconnexion automatique) ne fait rien apparaître ici.
   // Ce qui a été lancé d'ici, pour « Réessayer » : une personne, ou une liste (le « @ » de la carte).
@@ -118,9 +121,16 @@ export function useAccountCard({
       return;
     }
     setRead(null);
+    // Umami (02/12) : le temps d'attente de la carte, du tap à sa lecture (`perf_profile_ready_*`) ; une
+    // carte déjà lue pendant la visite s'affiche sans attente, rien ne part.
+    const timer = startReadyTime('profile');
     void apiRequest<SearchProfileResponse>(searchProfileUrl(id), { cache: 'no-store' }).then((result) => {
-      if (current.current !== id) return;
+      if (current.current !== id) {
+        timer.cancel();
+        return;
+      }
       if (!result.ok) {
+        timer.cancel();
         // Le quota des cartes atteint : mesuré une fois par écran.
         if (result.code === 'ERR_SEARCH_PROFILE_QUOTA' && !quotaTracked.current) {
           quotaTracked.current = true;
@@ -132,6 +142,7 @@ export function useAccountCard({
       const found = { profile: result.data.profile, lastPost: result.data.lastPost ?? null };
       profiles.current.set(id, found);
       setRead({ id, ...found, code: null });
+      timer.done({ source: sourceRef.current });
     });
   }, []);
 

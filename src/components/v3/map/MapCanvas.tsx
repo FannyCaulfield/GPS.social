@@ -208,6 +208,8 @@ const SELECTION_NAMES_LAYER_ID = 'v3-map-selection-names';
 const TAB_LAYER_PREFIX = 'v3-map-tab-';
 /** Les couches de la balise d'un compte (`?account=`, 04/11) : un tap rouvre sa carte de profil. */
 const ACCOUNT_LAYER_PREFIX = 'v3-map-account-';
+/** « Vous » (03/12) : son point et son nom ouvrent la carte « Vous êtes ici ». */
+const ME_LAYER_PREFIX = 'v3-map-me-';
 /**
  * La flèche au bord vers la balise hors de l'écran (desktop, DK3) : un disque à la couleur de sa
  * communauté, la flèche `ArrowRight` (Phosphor, bold) dedans, à la couleur du fond.
@@ -335,6 +337,8 @@ export type MapCanvasProps = {
   account?: MapAccountMark | null;
   /** Tap sur la balise du compte (ou son nom). */
   onAccountPress?: () => void;
+  /** Tap sur « Vous » (son point ou son nom, 03/12) : la carte « Vous êtes ici » ; absent, « Vous » ne se touche pas. */
+  onMePress?: () => void;
   /**
    * Desktop (DK3) : la balise hors de la partie visible a sa flèche au bord, dans sa direction ; un
    * clic fait glisser la carte vers elle, à la même échelle. La carte ne bouge jamais d'elle-même.
@@ -496,6 +500,7 @@ export function MapCanvas({
   onNamePress,
   account = null,
   onAccountPress,
+  onMePress,
   accountArrow = false,
   onAccountArrowPress,
   feedLink = null,
@@ -1160,6 +1165,8 @@ export function MapCanvas({
     };
   }, [step, chosenSet, selectedSub, glided, drawnClusters, clusterShapes]);
 
+  // « Vous » touchable seulement quand l'écran sait quoi en faire (pas sur la carte de Relations).
+  const meTouchable = Boolean(onMePress);
   const layers = useMemo<Layer[]>(() => {
     const rgb = (id: number): RGB => colors.byId.get(id) ?? colors.muted;
     const colorTriggers = { getFillColor: colors.version, getLineColor: colors.version, getColor: colors.version };
@@ -1650,11 +1657,11 @@ export function MapCanvas({
     }
 
     // ── « Vous » : à toutes les échelles, sur sa bulle à l'échelle Carte ; petit à l'échelle Carte,
-    // en balise à l'échelle Réseau, en fondu avec les bulles (15/10). Le compte de
-    // `?account=` (04/11) : le même dessin, à la couleur de sa communauté, au-dessus de « Vous »,
-    // et touchable (sa carte de profil). ──
+    // en balise à l'échelle Réseau, en fondu avec les bulles (15/10) ; touchable (03/12 : la carte
+    // « Vous êtes ici »). Le compte de `?account=` (04/11) : le même dessin, à la couleur de sa
+    // communauté, au-dessus de « Vous », et touchable (sa carte de profil). ──
     const markers: { prefix: string; point: [number, number]; text: string; color: RGB; pickable: boolean }[] = [];
-    if (mePoint) markers.push({ prefix: 'v3-map-me', point: mePoint, text: meLabel, color: colors.accent, pickable: false });
+    if (mePoint) markers.push({ prefix: ME_LAYER_PREFIX.slice(0, -1), point: mePoint, text: meLabel, color: colors.accent, pickable: meTouchable });
     if (accountPoint && account) {
       markers.push({ prefix: ACCOUNT_LAYER_PREFIX.slice(0, -1), point: accountPoint, text: account.name, color: rgb(account.community), pickable: true });
     }
@@ -2015,7 +2022,7 @@ export function MapCanvas({
     feedReading, feedReadingPoint, feedEdge,
     searchPoints, searchHovered, searchHoveredPoint, placedSearchLabels, searchEdge,
     colors, me, relations, foundRelations, missingRelations, visibleLines, selectionNames, placedSelectionNames, selectionShown, clusterFade, linesFade, networkFade, networkActive, base.nodes, tiles, mapFade, glide,
-    glided, dots, labels, characterSet, fontFamily, placedNames, nameCharacters, mePoint, meLabel, account, accountPoint,
+    glided, dots, labels, characterSet, fontFamily, placedNames, nameCharacters, mePoint, meLabel, meTouchable, account, accountPoint,
     hasClusters, clusterActive, clusterFade, clusterBurst, minorFade, majorClusters, minorClusters,
     placedClusterLabels, clusterCharacters, clusterShapes, shapeData, communityShapeData, communityShapeLabels,
     litSet, chosenSet, litKey, chosenKey, selectedSub, hoveredSub, selectedRings, edge,
@@ -2070,6 +2077,10 @@ export function MapCanvas({
         onAccountPress?.();
         return;
       }
+      if (info.layer?.id.startsWith(ME_LAYER_PREFIX) && info.picked) {
+        onMePress?.();
+        return;
+      }
       // Desktop (DK7) : la flèche vers la ligne survolée de la Recherche ; puis une balise de la
       // Recherche → la carte de profil du compte dans le panneau.
       if (info.layer?.id.startsWith(SEARCH_ARROW_LAYER_PREFIX) && info.picked) {
@@ -2116,7 +2127,7 @@ export function MapCanvas({
       if (community !== null) onCommunityPress(community, [info.x, info.y]);
       else onEmptyPress?.();
     },
-    [glided, mapFade, clusterFade, minorShown, clusters, clusterShapes, communities, onCommunityPress, onClusterPress, onEmptyPress, onNamePress, onSelectionNamePress, onAccountPress, onAccountArrowPress, onFeedArrowPress, onSearchArrowPress, onSearchMarkPress, glideTo, accountPoint, feedReadingPoint, searchHoveredPoint, relationNameAt],
+    [glided, mapFade, clusterFade, minorShown, clusters, clusterShapes, communities, onCommunityPress, onClusterPress, onEmptyPress, onNamePress, onSelectionNamePress, onAccountPress, onMePress, onAccountArrowPress, onFeedArrowPress, onSearchArrowPress, onSearchMarkPress, glideTo, accountPoint, feedReadingPoint, searchHoveredPoint, relationNameAt],
   );
 
   // Desktop (DK4, « Suivre la lecture ») : la carte glisse vers l'auteur du post lu, à la même échelle,

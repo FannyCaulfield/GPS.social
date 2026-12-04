@@ -14,6 +14,7 @@ import {
 } from '@/components/v3/map/MapControls';
 import { CommunityList, type CommunityCardsState, type CommunityMosaicControls } from '@/components/v3/map/CommunityList';
 import { MapErrorPanel } from '@/components/v3/map/MapErrorPanel';
+import { MeCardContent, type MeCardData } from '@/components/v3/map/MeCardSheet';
 import type { CommunityListCard } from '@/lib/types/community';
 import { COMMUNITY_POST, INFLUENCERS, NOW } from './SearchShowcase';
 import { MapSelectionBar, MapSelectionContent, mapSelectionIsList, type MapSelectionState } from '@/components/v3/map/MapSelectionSheet';
@@ -36,6 +37,15 @@ import { CloudParts } from './CloudShowcase';
  */
 
 const noop = () => undefined;
+
+/** La carte « Vous êtes ici » posée à plat, comme dans sa sheet (`v3-sheet` : la famille Publier / Signaler / Contacter). */
+function MeCardPanel({ data }: { data: MeCardData }) {
+  return (
+    <div className="v3-sheet w-full max-w-[412px] rounded-t-sheet bg-surface p-8 shadow-sheet">
+      <MeCardContent data={data} onClose={noop} onOpenCommunity={noop} onOpenSub={noop} onSeeRelations={noop} />
+    </div>
+  );
+}
 
 function Demo({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
   return (
@@ -497,6 +507,48 @@ export function MapParts() {
         <MapBackdrop>
           <MeOnBubbles />
         </MapBackdrop>
+      </Demo>
+
+      <Demo
+        label="« Vous » touché (03/12, détaillée le 04/12) — la carte « Vous êtes ici » : sur mon compte X (sous-communauté, followers) ; posé d’après mes abonnements, liste coupée, followers pas encore lus ; aucun retrouvé"
+        note="Non dessinée : la famille des sheets (SheetHeader, icône ⌖ de Localiser), par le bas sur mobile, au centre sur desktop. Ma communauté et, sur mon nœud X seulement, ma sous-communauté (leur fiche au tap) ; « Votre portabilité » : la jauge des retrouvés sur Bluesky ou Mastodon, ceux qui manquent ; « Où sont les comptes que vous suivez » : trois communautés et « Autres », barre à la couleur de la communauté, partie pleine = retrouvés ; « Où sont vos followers » : les trois plus grosses parts (046), lues à l’ouverture. Tout vient de ce que la carte a lu (map/me, map/relations). Ni nom ni photo. Pas sur la carte de Relations (desktop). Chiffres fictifs."
+      >
+        <MeCardPanel
+          data={{
+            community: 1,
+            sub: '1.1',
+            source: 'node',
+            relations: 215,
+            found: 176,
+            truncated: false,
+            following: { rows: [{ community: 1, count: 120, found: 98 }, { community: 2, count: 40, found: 31 }, { community: 3, count: 25, found: 22 }], others: { count: 30, found: 25 } },
+            followers: [{ community: 1, share: 40 }, { community: 2, share: 22 }, { community: 5, share: 9 }],
+          }}
+        />
+        <MeCardPanel
+          data={{
+            community: 2,
+            sub: null,
+            source: 'median',
+            relations: 20000,
+            found: 1234,
+            truncated: true,
+            following: { rows: [{ community: 2, count: 9000, found: 600 }, { community: 4, count: 6000, found: 400 }, { community: 0, count: 3000, found: 200 }], others: { count: 2000, found: 34 } },
+            followers: null,
+          }}
+        />
+        <MeCardPanel
+          data={{
+            community: 3,
+            sub: null,
+            source: 'median',
+            relations: 3,
+            found: 0,
+            truncated: false,
+            following: { rows: [{ community: 3, count: 2, found: 0 }, { community: 6, count: 1, found: 0 }], others: null },
+            followers: [],
+          }}
+        />
       </Demo>
 
       <Demo

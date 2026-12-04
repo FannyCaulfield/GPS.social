@@ -10,6 +10,7 @@ import { SecondaryButton } from '@/components/v3/ui/SecondaryButton';
 import { useRouter } from '@/i18n/navigation';
 import type { ErrorCode } from '@/lib/client-errors';
 import { apiRequest } from '@/lib/v3/apiRequest';
+import { appBackStaysInApp, currentAppLocation } from '@/lib/v3/appBack';
 import { safeHttpUrl } from '@/lib/v3/feedScreen';
 import type { PostViewResponse } from '@/lib/v3/postView';
 import { V3_APP_FEED_PATH } from '@/lib/v3/routes';
@@ -40,8 +41,9 @@ export function PostScreen({ id }: { id: string }) {
     void read();
   }, [read]);
 
+  // Venu d'une page de l'app : on y revient ; entré dans l'app par cette page (lien collé…) : le feed (04/12).
   const back = () => {
-    if (window.history.length > 1) router.back();
+    if (appBackStaysInApp(currentAppLocation())) router.back();
     else router.push(V3_APP_FEED_PATH);
   };
 

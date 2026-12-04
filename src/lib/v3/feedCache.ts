@@ -78,7 +78,9 @@ export type FeedArrival = {
 /**
  * À l'arrivée sur l'écran. Rien de gardé, ou gardé depuis 15 min ou plus → null (et la mémoire est
  * vidée) : l'ouverture d'aujourd'hui. `?community=<n>` l'emporte sur la pastille quittée : cette
- * pastille, en haut, avec sa liste si elle est gardée.
+ * pastille, en haut, avec sa liste si elle est gardée — **sauf si c'est la pastille quittée** (04/12,
+ * P3 de la navigation : le feed d'une communauté retrouvé au retour d'un post, mobile `/app/feed?community=`
+ * et panneau desktop) : elle revient comme les autres, au même endroit.
  */
 export function feedArrival(cache: FeedCache, now: number, initialCommunity: number | null): FeedArrival | null {
   const departure = cache.departure
@@ -87,7 +89,8 @@ export function feedArrival(cache: FeedCache, now: number, initialCommunity: num
     clearFeedCache(cache)
     return null
   }
-  if (initialCommunity !== null) {
+  const leftThisCommunity = departure.pill.kind === 'community' && departure.pill.id === initialCommunity
+  if (initialCommunity !== null && !leftThisCommunity) {
     const pill: FeedPill = { kind: 'community', id: initialCommunity }
     return { pill, response: cache.lists.get(pillKey(pill)) ?? null, scrollTop: 0, endReached: null, depth: null }
   }

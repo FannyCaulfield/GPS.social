@@ -187,7 +187,7 @@ export function HomePanelContent({
   fromSearch?: boolean;
 }) {
   const isDesktop = useIsDesktop();
-  const { selection, select, profile, listShown, ficheBack, goBackFromFiche, feedOpen, setFeedOpen, resetToken } = useHomePanel();
+  const { selection, select, profile, listShown, ficheBack, goBackFromFiche, feedOpen, showCommunityFeed, resetToken } = useHomePanel();
   const backLabel = useFicheBackLabel(ficheBack);
 
   // La fiche de la communauté choisie (desktop seulement) et ce qu'en lit la route de la fiche.
@@ -219,14 +219,15 @@ export function HomePanelContent({
   const openFeed = useCallback(() => {
     if (!chosen) return;
     trackUmami('community_feed_click', { community: chosen.community, from: 'panel' });
-    setFeedOpen(true);
+    // Son adresse (`&feed=1`, 04/12) : un rechargement, un lien copié ou le retour d'une autre page le rouvrent.
+    showCommunityFeed(true);
     toTop();
-  }, [chosen, setFeedOpen, toTop]);
+  }, [chosen, showCommunityFeed, toTop]);
   const backToFiche = useCallback(() => {
     trackUmami('community_back_to_fiche_click');
-    setFeedOpen(false);
+    showCommunityFeed(false);
     toTop();
-  }, [setFeedOpen, toTop]);
+  }, [showCommunityFeed, toTop]);
   const ficheKey = chosen ? `${chosen.community}:${chosen.sub ?? ''}` : null;
   const communities = useCommunities();
   const ficheLabel = chosen ? (chosen.sub ? (communities.subName(chosen.sub) ?? null) : communities.name(chosen.community)) : null;

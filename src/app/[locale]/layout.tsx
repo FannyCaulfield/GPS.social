@@ -73,12 +73,15 @@ export default async function RootLayout({ children, params }: Props) {
         <link rel="me" href="https://feed.openportability.org/ap/actor" />
         {/* Umami par le relais de l'app (`/api/op`, next.analytics-proxy.js) : moins arrêté par les bloqueurs.
             `UMAMI_WEBSITE_ID` : le site de l'Umami installé à côté de l'app (avec `UMAMI_HOST`) ; sinon celui d'Umami Cloud.
-            `data-exclude-search` : l'adresse part sans ce qui suit le `?` (le compte regardé sur la carte, une recherche…). */}
+            `data-exclude-search` : l'adresse part sans ce qui suit le `?` (le compte regardé sur la carte, une recherche…).
+            `data-performance` (02/12) : les temps du navigateur (TTFB, FCP, LCP, INP, CLS), un envoi par page vue,
+            lus dans l'onglet Performance d'Umami ; le relais les laisse passer, bornés. */}
         <Script
           src="/api/op/o.js"
           data-host-url="/api/op"
           data-website-id={umamiWebsiteId()}
           data-exclude-search="true"
+          data-performance="true"
           strategy="afterInteractive"
           nonce={nonce}
         />

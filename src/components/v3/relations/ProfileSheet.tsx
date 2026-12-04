@@ -514,11 +514,14 @@ export function ProfileSheet({
   const instanceId = useId();
   const closeRef = useRef(onOpenChange);
   closeRef.current = onOpenChange;
+  // Le nom, lu par le panneau quand une bulle est cliquée pendant que la carte est ouverte (« ← <nom> », 04/12).
+  const nameRef = useRef(name);
+  nameRef.current = name;
   const { claimProfile, releaseProfile, setProfileMark } = home;
   useEffect(() => {
     if (!inPanel || !isOpen) return;
     // Ouverte depuis un compte influent de la fiche : « ← La fiche ».
-    claimProfile(instanceId, () => closeRef.current(false), source === 'community' ? 'fiche' : undefined, source);
+    claimProfile(instanceId, () => closeRef.current(false), source === 'community' ? 'fiche' : undefined, source, () => nameRef.current);
     return () => releaseProfile(instanceId);
   }, [inPanel, isOpen, instanceId, source, claimProfile, releaseProfile]);
   const ownsPanel = inPanel && isOpen && home.profile?.id === instanceId;
@@ -560,7 +563,7 @@ export function ProfileSheet({
         return;
       }
       // La flèche de la fiche reviendra à cette carte (09/11) : l'écran qui l'a ouverte la rouvrira.
-      if (source) noteProfileBeforeFiche(source, name, pathname, home.selection);
+      if (source) noteProfileBeforeFiche(source, name, pathname, home.selection, home.feedOpen);
       onOpenChange(false);
       router.push(desktopHomeFicheHref(pathname, target));
       return;

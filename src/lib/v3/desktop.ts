@@ -183,10 +183,23 @@ export function homeSelectionKey(selection: HomeSelection): string {
 }
 
 /** L'adresse de l'accueil pour une sélection : la page de la carte, avec la communauté choisie. */
-export function homeSelectionHref(basePath: string, selection: HomeSelection): string {
+export function homeSelectionHref(basePath: string, selection: HomeSelection, feed = false): string {
   if (selection === null) return basePath
   const sub = selection.sub ? `&${V3_SUB_COMMUNITY_PARAM}=${selection.sub}` : ''
-  return `${basePath}?${V3_COMMUNITY_PARAM}=${selection.community}${sub}`
+  // Le feed de la communauté ouvert (« Voir le feed de <nom> → », 04/12, P3 de la navigation) : `&feed=1`,
+  // pour qu'un rechargement, un lien copié ou le retour d'une autre page le rouvre.
+  const feedParam = feed ? `&${V3_COMMUNITY_FEED_PARAM}=1` : ''
+  return `${basePath}?${V3_COMMUNITY_PARAM}=${selection.community}${sub}${feedParam}`
+}
+
+/**
+ * Une communauté choisie sur desktop change l'adresse (`select`) : sur l'accueil, elle **remplace** la
+ * précédente (un clic de bulle n'est pas une page) ; **depuis une autre page du panneau** (la Recherche,
+ * la fiche d'un post, « Soutenir », « Mon avis »), elle la **pousse** (04/12, P1 de la navigation) : sinon
+ * la page quittée sort de l'historique, et « ← La recherche » (`router.back()`) ou le Retour la sautent.
+ */
+export function homeSelectionPushes(pathname: string | null): boolean {
+  return pathname !== null && !isDesktopHomePath(pathname)
 }
 
 /**

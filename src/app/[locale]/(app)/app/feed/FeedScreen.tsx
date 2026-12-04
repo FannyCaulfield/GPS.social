@@ -28,6 +28,7 @@ import { StickyScreenHeader } from '@/components/v3/StickyScreenHeader';
 import { useFeed } from '@/hooks/useFeed';
 import { useFeedActions } from '@/hooks/useFeedActions';
 import { useFeedBookmarks } from '@/hooks/useFeedBookmarks';
+import { useReadyTime } from '@/hooks/useReadyTime';
 import { markBookmarkResend, sendPendingBookmarks, takeBookmarkResend } from '@/lib/v3/bookmarkResend';
 import { useFeedCompose } from '@/hooks/useFeedCompose';
 import { useFeedEnd } from '@/hooks/useFeedEnd';
@@ -255,8 +256,11 @@ export function FeedScreen({
   }, [cache]);
   const listedPills = useMemo(() => feedPills(communities), [communities]);
 
+  // Sans mémoire (rechargement, lien copié) : la communauté de l'adresse — sur desktop, celle choisie dans le
+  // panneau (04/12 : `&feed=1` rechargé montrait le feed de la communauté sous la pastille Mes abonnements).
+  const startCommunity = controlled ? selectedCommunity : initialCommunity;
   const [pill, setPill] = useState<FeedPill>(
-    () => arrival?.pill ?? (initialCommunity === null ? PERSONAL_PILL : { kind: 'community', id: initialCommunity }),
+    () => arrival?.pill ?? (startCommunity === null ? PERSONAL_PILL : { kind: 'community', id: startCommunity }),
   );
   // Desktop (DK4) : le feed du panneau reçoit aussi la place de ses auteurs sur la carte.
   const feed = useFeed(pill, arrival?.response ?? null, { positions: inPanel });
@@ -351,6 +355,14 @@ export function FeedScreen({
 
   const posts = feed.response?.posts ?? [];
   const body = feedBody({ loading: feed.loading, response: feed.response, code: feed.code });
+  // Umami (02/12) : le temps d'attente du feed, de l'ouverture de l'écran aux premiers posts (ou au feed
+  // vide), `perf_feed_ready_*` avec le feed regardé. Un feed repris de la mémoire (F12) s'affiche sans
+  // attente : rien ne part.
+  useReadyTime('feed', {
+    ready: body.kind === 'list' || body.kind === 'noPost',
+    enabled: arrival === null,
+    data: pill.kind === 'community' ? { viewing: pill.kind, viewing_community: pill.id } : { viewing: pill.kind },
+  });
   const notice = body.kind === 'list' ? fallbackNotice(feed.response) : null;
   const staleness = body.kind === 'list' ? feedStaleness(feed.response, now, feed.refreshFailed) : { stale: false, since: null };
 

@@ -10,6 +10,7 @@ import {
   appendSearchPage,
   effectiveSearchQuery,
   isSearchMemoryFresh,
+  searchMemoryLeftAt,
   pruneSearchCache,
   searchCacheKey,
   searchListFor,
@@ -34,7 +35,8 @@ import { trackUmami } from '@/lib/v3/umami';
  *   en cours ; revenir sur une liste déjà lue ne rappelle pas le serveur. Une erreur n'est jamais
  *   gardée.
  * - **La recherche survit à un aller-retour dans l'app** (`memory`, variable du module) : saisie,
- *   filtre, réponses et position de défilement, dix minutes. Un rechargement de la page
+ *   filtre, réponses et position de défilement, dix minutes après la sortie de l'écran (04/12 ;
+ *   avant : après la dernière frappe ou le dernier défilement). Un rechargement de la page
  *   repart de zéro ; rien n'est écrit dans un stockage (la saisie, ce sont des noms).
  * - `stale` : pendant un appel, la dernière liste affichée (la saisie change, la liste reste
  *   lisible au lieu de clignoter).
@@ -99,6 +101,13 @@ export function useSearch() {
     memory = { savedAt: Date.now(), input, query, filter, cache: cache.current, scrollTop: scrollTop.current };
   }, [input, query, filter]);
   useEffect(remember, [remember]);
+  // Quitter l'écran date la mémoire : les dix minutes partent de là (04/12).
+  useEffect(
+    () => () => {
+      memory = searchMemoryLeftAt(memory, Date.now());
+    },
+    [],
+  );
 
   useEffect(() => {
     if (cache.current.has(key)) return;

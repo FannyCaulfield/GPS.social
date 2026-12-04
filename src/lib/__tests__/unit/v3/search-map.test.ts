@@ -183,7 +183,7 @@ describe('DK7 : la carte de profil de la Recherche dans le panneau', () => {
     const map = read('src/components/v3/map/CommunityMap.tsx')
     expect(map).toContain("const markToFocus = isDesktop && !onSearch && home.profile !== null && profileSource !== 'map' ? profileMark : null;")
     expect(map).toContain("ask({ kind: 'point', target: graphToMap(markToFocus.x, markToFocus.y), aboveFit: LOCALIZE_ABOVE_FIT });")
-    expect(read('src/components/v3/relations/ProfileSheet.tsx')).toContain("claimProfile(instanceId, () => closeRef.current(false), source === 'community' ? 'fiche' : undefined, source);")
+    expect(read('src/components/v3/relations/ProfileSheet.tsx')).toContain("claimProfile(instanceId, () => closeRef.current(false), source === 'community' ? 'fiche' : undefined, source, () => nameRef.current);")
     // Une de mes relations non visible sur le graphe (Relations surtout) : sa place pour moi, dans le panneau seulement.
     const profile = read('src/components/v3/relations/ProfileSheet.tsx')
     expect(profile).toContain('mapAccountUrl(version, key, { mine: inPanel })')

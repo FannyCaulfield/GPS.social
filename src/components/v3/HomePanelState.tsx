@@ -6,8 +6,8 @@ import { useRouter } from '@/i18n/navigation';
 import type { GraphMapName } from '@/lib/types/graphMap';
 import { sameFeedMapLink, type FeedMapLink } from '@/lib/v3/feedAuthorPositions';
 import { HoveredSubProvider } from '@/components/v3/HoveredSub';
-import { homeProfileBack, homeSelectionHref, homeSelectionKey, isDesktopHomePath, panelOpensOn, panelStartsCollapsed, type HomeFeedView, type HomeProfileBack, type HomeSelection } from '@/lib/v3/desktop';
-import { armProfileReturn, FICHE_NOTE_FRESH_MS, pushFiche, takeProfileNote, type FicheBack, type FicheTrailEntry } from '@/lib/v3/ficheBack';
+import { homeProfileBack, homeSelectionHref, homeSelectionKey, homeSelectionPushes, isDesktopHomePath, panelOpensOn, panelStartsCollapsed, type HomeFeedView, type HomeProfileBack, type HomeSelection } from '@/lib/v3/desktop';
+import { armProfileReturn, FICHE_NOTE_FRESH_MS, profileFicheBack, pushFiche, takeProfileNote, type FicheBack, type FicheTrailEntry } from '@/lib/v3/ficheBack';
 import { saveSelection } from '@/lib/v3/relations';
 import { V3_APP_NETWORK_PATH, V3_APP_SEARCH_PATH } from '@/lib/v3/routes';
 import { trackUmami, type ProfileSource } from '@/lib/v3/umami';
@@ -29,7 +29,8 @@ export type { HomeFeedView, HomeProfileBack };
  *
  * **La communauté choisie** (DK2, `?community=` et `&sub=`, l'état de l'adresse) : la bulle allumée
  * sur la carte, la fiche teintée et le feed de la communauté dans le panneau. `select` change l'état
- * tout de suite (la carte et le panneau répondent au clic) puis l'adresse (`router.replace`) ; une
+ * tout de suite (la carte et le panneau répondent au clic) puis l'adresse (`router.replace` sur l'accueil,
+ * `router.push` depuis une autre page du panneau : `homeSelectionPushes`, 04/12) ; une
  * adresse qui change d'ailleurs (un lien, le bouton Retour, l'étiquette d'une carte de profil) est
  * reprise ici. Une réponse du serveur en retard sur un clic plus récent est ignorée. Sur mobile,
  * personne n'appelle `select` : l'état suit l'adresse, la fiche reste celle de la page.
@@ -47,8 +48,16 @@ export type { HomeFeedView, HomeProfileBack };
  */
 let rememberedCollapsed: boolean | null = null;
 
-/** `source` : d'où la carte s'ouvre (la carte glisse sur le compte, sauf depuis la carte elle-même). */
-type HomeProfile = { id: string; close: () => void; back: HomeProfileBack; source: ProfileSource | null };
+/** L'état de l'adresse (la communauté, son feed ouvert) : ce que le dernier clic attend du serveur. */
+function addressKeyOf(selection: HomeSelection, feed: boolean): string {
+  return `${homeSelectionKey(selection)}${feed && selection !== null ? '|feed' : ''}`;
+}
+
+/**
+ * `source` : d'où la carte s'ouvre (la carte glisse sur le compte, sauf depuis la carte elle-même) ;
+ * `name` : le nom affiché, lu au moment voulu (la flèche « ← <nom> » d'une fiche ouverte par une bulle, 04/12).
+ */
+type HomeProfile = { id: string; close: () => void; back: HomeProfileBack; source: ProfileSource | null; name: () => string };
 
 type HomePanelState = {
   collapsed: boolean;
@@ -75,7 +84,11 @@ type HomePanelState = {
    * (« ← » vers la fiche, ✕). Toute communauté choisie s'ouvre sur sa fiche, sauf par `&feed=1`.
    */
   feedOpen: boolean;
-  setFeedOpen: (open: boolean) => void;
+  /**
+   * Ouvrir ou fermer le feed de la communauté choisie (« Voir le feed de <nom> → », « ← <fiche> ») :
+   * l'adresse suit, `&feed=1` posé ou retiré par `replace` (04/12, P3 de la navigation).
+   */
+  showCommunityFeed: (open: boolean) => void;
   slot: HTMLElement | null;
   setSlot: (element: HTMLElement | null) => void;
   covered: boolean;
@@ -86,7 +99,7 @@ type HomePanelState = {
   /** La carte de profil ouverte dans le panneau : son propriétaire et son retour. */
   profile: HomeProfile | null;
   /** Prendre le panneau (ferme la carte précédente) ; `back` : d'où elle s'ouvre (« La fiche »), sinon ce que lit le panneau. */
-  claimProfile: (id: string, close: () => void, from?: 'fiche', source?: ProfileSource) => void;
+  claimProfile: (id: string, close: () => void, from?: 'fiche', source?: ProfileSource, name?: () => string) => void;
   releaseProfile: (id: string) => void;
   /** La balise de la carte de profil ouverte (coordonnées du graphe) ; null : aucune. */
   profileMark: GraphMapName | null;
@@ -118,7 +131,7 @@ const HomePanelContext = createContext<HomePanelState>({
   showSelection: () => undefined,
   showToken: 0,
   feedOpen: false,
-  setFeedOpen: () => undefined,
+  showCommunityFeed: () => undefined,
   slot: null,
   setSlot: () => undefined,
   covered: false,
@@ -237,7 +250,9 @@ export function HomePanelProvider({
 
   // L'adresse demandée par le dernier clic, tant que le serveur ne l'a pas rendue.
   const pendingRef = useRef<string | null>(null);
-  const addressKey = `${homeSelectionKey(fromAddress)}${feedFromAddress ? '|feed' : ''}`;
+  const addressKey = addressKeyOf(fromAddress, feedFromAddress);
+  const addressKeyRef = useRef(addressKey);
+  addressKeyRef.current = addressKey;
   const addressRef = useRef(fromAddress);
   addressRef.current = fromAddress;
   useEffect(() => {
@@ -253,6 +268,8 @@ export function HomePanelProvider({
     // Une fiche arrivée par l'adresse : depuis l'étiquette d'une carte de profil (notée juste avant), ou
     // depuis une page du panneau ; sinon (un lien, l'arrivée) sans flèche.
     if (next === null) setTrail([]);
+    // La même communauté, son feed ouvert ou fermé par le Retour (`&feed=1`, 04/12) : la piste reste.
+    else if (homeSelectionKey(next) === homeSelectionKey(selectionRef.current) && trailRef.current.length > 0) return;
     else setTrail(pushFiche(trailRef.current, homeSelectionKey(next), takeProfileNote() ?? takePageNote(), pathnameRef.current));
   }, [addressKey, followSelection, setTrail, takePageNote]);
 
@@ -280,10 +297,11 @@ export function HomePanelProvider({
     setProfileMark(null);
     current.close();
   }, []);
-  const claimProfile = useCallback((id: string, close: () => void, from?: 'fiche', source?: ProfileSource) => {
+  const claimProfile = useCallback((id: string, close: () => void, from?: 'fiche', source?: ProfileSource, name?: () => string) => {
     const current = profileRef.current;
     if (current?.id === id) {
       current.close = close;
+      if (name) current.name = name;
       return;
     }
     const back = homeProfileBack({
@@ -294,7 +312,7 @@ export function HomePanelProvider({
       onRelations: onRelationsRef.current,
       onSearch: onSearchRef.current,
     });
-    const next = { id, close, back, source: source ?? null };
+    const next = { id, close, back, source: source ?? null, name: name ?? (() => '') };
     profileRef.current = next;
     // Le panneau replié se déplie (comme pour le « @ »).
     applyCollapsed(false);
@@ -312,12 +330,14 @@ export function HomePanelProvider({
 
   /** Choisir et poser la piste qui va avec (`select`, la flèche). */
   const applySelect = useCallback(
-    (next: HomeSelection, origin: CommunitySheetOrigin | undefined, nextTrail: FicheTrailEntry[]) => {
+    (next: HomeSelection, origin: CommunitySheetOrigin | undefined, nextTrail: FicheTrailEntry[], feed = false) => {
       // La même communauté : la fiche ne se rouvre pas (pas d'origine laissée pour la suivante).
       if (homeSelectionKey(next) === homeSelectionKey(selectionRef.current)) return;
       setTrail(nextTrail);
-      // Une communauté choisie s'ouvre sur sa fiche (le feed détaché, 09/11).
-      setFeedOpen(false);
+      // Une communauté choisie s'ouvre sur sa fiche (le feed détaché, 09/11) ; sur son feed seulement
+      // quand la flèche ramène à une carte de profil ouverte depuis ce feed (04/12).
+      const feedShown = feed && next !== null;
+      setFeedOpen(feedShown);
       if (next !== null && origin) noteCommunitySheetOrigin(origin);
       // Une communauté choisie (ou retirée) ferme la carte de profil : sa fiche, ou le feed, prend le
       // panneau (le retour de la carte nommait ce qui n'y est plus).
@@ -325,18 +345,42 @@ export function HomePanelProvider({
       setSelection(next);
       followSelection(next);
       if (basePath === null) return;
-      const key = homeSelectionKey(next);
+      const key = addressKeyOf(next, feedShown);
       // Déjà l'adresse de la page : rien à attendre du serveur.
-      pendingRef.current = key === homeSelectionKey(addressRef.current) ? null : key;
-      router.replace(homeSelectionHref(basePath, next), { scroll: false });
+      pendingRef.current = key === addressKeyRef.current ? null : key;
+      // Depuis la Recherche (ou une autre page du panneau), l'adresse est poussée : la flèche « ← La
+      // recherche » et le Retour y reviennent (04/12, P1). Sur l'accueil, elle est remplacée.
+      const href = homeSelectionHref(basePath, next, feedShown);
+      if (homeSelectionPushes(pathnameRef.current)) router.push(href, { scroll: false });
+      else router.replace(href, { scroll: false });
     },
     [basePath, router, closeProfile, followSelection, setTrail],
   );
+  const feedOpenRef = useRef(feedOpen);
+  feedOpenRef.current = feedOpen;
   const select = useCallback(
     (next: HomeSelection, origin?: CommunitySheetOrigin, back?: FicheBack) => {
-      applySelect(next, origin, next === null ? [] : pushFiche(trailRef.current, homeSelectionKey(next), back ?? null, pathnameRef.current));
+      // Une bulle cliquée pendant qu'une carte de profil est ouverte dans le panneau (Fanny, 04/12, « B ») :
+      // la fiche revient à cette carte (« ← <nom> »), comme par son étiquette de communauté.
+      const open = origin === 'map' && next !== null ? profileRef.current : null;
+      const name = open?.name() ?? '';
+      const fromProfile = open?.source && name ? profileFicheBack(open.source, name, pathnameRef.current ?? '', selectionRef.current, feedOpenRef.current) : null;
+      applySelect(next, origin, next === null ? [] : pushFiche(trailRef.current, homeSelectionKey(next), fromProfile ?? back ?? null, pathnameRef.current));
     },
     [applySelect],
+  );
+  // « Voir le feed de <nom> → » et « ← <fiche> » (04/12, P3) : le feed de la communauté a son adresse.
+  const showCommunityFeed = useCallback(
+    (open: boolean) => {
+      const current = selectionRef.current;
+      setFeedOpen(open && current !== null);
+      if (basePath === null || current === null || !pathnameRef.current || !isDesktopHomePath(pathnameRef.current)) return;
+      const key = addressKeyOf(current, open);
+      if (key === addressKeyRef.current) return;
+      pendingRef.current = key;
+      router.replace(homeSelectionHref(basePath, current, open), { scroll: false });
+    },
+    [basePath, router],
   );
   const ficheBack = trail.length > 0 ? trail[trail.length - 1].back : null;
   const [showToken, setShowToken] = useState(0);
@@ -362,7 +406,7 @@ export function HomePanelProvider({
     }
     // La carte de profil de cette page (le feed, la carte, une autre fiche) : la vue d'avant, puis la carte
     // — une fois le panneau rendu (sinon la fiche qui part la rouvrirait chez elle, et l'emporterait).
-    applySelect(back.selection, 'sheet', rest);
+    applySelect(back.selection, 'sheet', rest, back.feed === true);
     window.setTimeout(() => armProfileReturn(back), 0);
   }, [applySelect, router, setTrail]);
 
@@ -403,7 +447,7 @@ export function HomePanelProvider({
       showSelection,
       showToken,
       feedOpen,
-      setFeedOpen,
+      showCommunityFeed,
       slot,
       setSlot,
       covered,
@@ -421,7 +465,7 @@ export function HomePanelProvider({
       resetView,
       resetToken,
     }),
-    [collapsed, setCollapsed, selection, select, ficheBack, goBackFromFiche, showSelection, showToken, feedOpen, slot, covered, setCovered, profileSlot, profile, claimProfile, releaseProfile, profileMark, setFeedView, listShown, resetView, resetToken],
+    [collapsed, setCollapsed, selection, select, ficheBack, goBackFromFiche, showSelection, showToken, feedOpen, showCommunityFeed, slot, covered, setCovered, profileSlot, profile, claimProfile, releaseProfile, profileMark, setFeedView, listShown, resetView, resetToken],
   );
   return (
     <HomePanelContext.Provider value={value}>

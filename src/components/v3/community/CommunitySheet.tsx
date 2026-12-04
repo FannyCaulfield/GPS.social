@@ -16,6 +16,7 @@ import { useRouter } from '@/i18n/navigation';
 import type { CommunityCardResponse, CommunityInfluencer } from '@/lib/types/community';
 import type { FeedPost } from '@/lib/types/feed';
 import { MAP_CLUSTERS_REVISION, type GraphMapClustersResponse } from '@/lib/types/graphMap';
+import { useReadyTime } from '@/hooks/useReadyTime';
 import { apiRequest } from '@/lib/v3/apiRequest';
 import { hueColorCss } from '@/lib/v3/map/colors';
 import { safeHttpUrl } from '@/lib/v3/feedScreen';
@@ -1018,6 +1019,10 @@ function CommunitySheetFrame({
     };
   }, [community, sub, reads]);
 
+  // Umami (02/12) : le temps d'attente de la fiche, de son ouverture à sa lecture (`perf_community_ready_*`,
+  // `perf_sub_community_ready_*`) ; une fois par fiche montée, pas après un suivi qui la fait relire.
+  useReadyTime(sub ? 'sub_community' : 'community', { ready: card !== null, data: sub ? { community, sub } : { community } });
+
   // Une ouverture par fiche montée (la page la remonte à chaque communauté ou sous-communauté).
   useEffect(() => {
     const origin = nextSheetOrigin;
@@ -1174,6 +1179,9 @@ export function CommunityPanelFiche({
   const hoveredSub = useHoveredSub();
   const setHoveredSub = useSetHoveredSub();
   useEffect(() => () => setHoveredSub(null), [setHoveredSub]);
+  // Umami (02/12) : le temps d'attente de la fiche du panneau, de son ouverture à sa lecture par
+  // `useCommunityCard` ; rien si elle était déjà lue.
+  useReadyTime(sub ? 'sub_community' : 'community', { ready: card !== null, enabled: card === null, data: sub ? { community, sub } : { community } });
 
   useEffect(() => {
     const origin = nextSheetOrigin;

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { SearchAccount, SearchProfile, SearchResponse } from '@/lib/types/search'
 import {
   appendSearchPage,
   effectiveSearchQuery,
   isSearchInputTooShort,
   isSearchMemoryFresh,
+  searchMemoryLeftAt,
   pruneSearchCache,
   searchAccountLabel,
   searchCacheKey,
@@ -150,6 +153,24 @@ describe('écran de recherche : la mémoire de la visite', () => {
     expect(isSearchMemoryFresh(at, at + 10 * 60 * 1000)).toBe(true)
     expect(isSearchMemoryFresh(at, at + 10 * 60 * 1000 + 1)).toBe(false)
     expect(isSearchMemoryFresh(at, at - 1)).toBe(false)
+  })
+
+  it('les dix minutes comptent depuis la sortie de l’écran, pas depuis la dernière frappe (P8, 04/12)', () => {
+    const typedAt = Date.parse('2026-12-04T12:00:00Z')
+    const leftAt = typedAt + 9 * 60 * 1000
+    const left = searchMemoryLeftAt({ savedAt: typedAt, input: 'martin' }, leftAt)
+    expect(left).toEqual({ savedAt: leftAt, input: 'martin' })
+    // Revenu 12 min après la frappe, 3 min après la sortie : retrouvée.
+    expect(isSearchMemoryFresh(typedAt, typedAt + 12 * 60 * 1000)).toBe(false)
+    expect(isSearchMemoryFresh(left!.savedAt, typedAt + 12 * 60 * 1000)).toBe(true)
+    // Plus de dix minutes après la sortie : oubliée.
+    expect(isSearchMemoryFresh(left!.savedAt, leftAt + 10 * 60 * 1000 + 1)).toBe(false)
+    expect(searchMemoryLeftAt(null, leftAt)).toBeNull()
+  })
+
+  it('useSearch date sa mémoire au démontage', () => {
+    const hook = readFileSync(join(process.cwd(), 'src/hooks/useSearch.ts'), 'utf8')
+    expect(hook).toMatch(/useEffect\(\s*\(\) => \(\) => \{\s*memory = searchMemoryLeftAt\(memory, Date\.now\(\)\);\s*\},\s*\[\],?\s*\)/)
   })
 
   it('une clé par chip et par saisie', () => {

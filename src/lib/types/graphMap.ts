@@ -174,6 +174,11 @@ export type GraphMapMeResponse = {
   relations: number[]
   /** Vrai si la liste a été coupée au plafond (les plus gros degrés sont gardés). */
   truncated: boolean
+  /**
+   * La sous-communauté de mon nœud X (`C.k`), seulement avec `source: node` (04/12, la carte
+   * « Vous êtes ici ») ; null ou absente sinon. Jamais dans Redis.
+   */
+  sub?: string | null
 }
 
 /*

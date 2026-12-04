@@ -16,6 +16,8 @@ import type { GraphMapMeResponse } from '@/lib/types/graphMap'
  * - relations : mes abonnements placés (archive X + synchros Bluesky / Mastodon rapprochées par
  *   identité), à plat (x, y, community, found) ; found = retrouvé sur Bluesky / Mastodon
  *   (15/10) ; ni id ni nom. network.map_me (074, SECURITY DEFINER), l'id de la session seulement.
+ * - sub (04/12) : la sous-communauté de mon nœud X, seulement avec `source: node` (la carte
+ *   « Vous êtes ici ») ; relue à chaque appel, hors de Redis.
  *
  * Données personnelles : authentifiée, `no-store` (jamais dans un cache HTTP), 30 minutes dans
  * Redis par personne et par règle (`graph:map:me:<version>:r2:<user>`).

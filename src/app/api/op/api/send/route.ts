@@ -48,6 +48,11 @@ import { umamiWebsiteId } from '@/lib/v3/umamiSite';
  * donc « France » pour tous. L'événement `visit_country` (une fois par visite, VisitCountryPing)
  * reçoit ici le pays du visiteur, calculé par l'app (`visitorCountry`) : `{ country: 'LT' }`. Ce
  * que le navigateur y aurait mis est remplacé.
+ *
+ * La performance (02/12, `data-performance` du script ; `docs/etat/ETAT_shell_app.md` §5) : un envoi
+ * `performance` par page vue — la charge d'une vue de page, sans nom ni données, plus les mesures du
+ * navigateur (`ttfb`, `fcp`, `lcp`, `inp` en ms, `cls` en score ; `duration`, le temps sur la page, que
+ * les versions récentes du script ajoutent), bornées comme Umami les borne. Rien d'autre ne passe.
  */
 export const dynamic = 'force-dynamic';
 
@@ -92,27 +97,46 @@ function dataFitsEvent(name: string | undefined, data: Record<string, unknown> |
   });
 }
 
-/** La charge d'un envoi du script d'Umami (v3 : `getPayload`, plus `name` et `data` pour un événement). */
-const Payload = z
-  .object({
-    website: z.string().max(64),
-    hostname: z.string().max(253).optional(),
-    screen: z.string().max(32).optional(),
-    language: z.string().max(35).optional(),
-    title: z.string().max(500).optional(),
-    url: z.string().max(2048).optional(),
-    referrer: z.string().max(2048).optional(),
-    tag: z.string().max(64).optional(),
-    id: z.string().max(64).optional(),
-    salt: z.string().max(32).optional(),
-    name: z.string().max(50).refine(isUmamiEventName).optional(),
-    data: EventData.optional(),
-  })
+/** La charge commune aux envois du script d'Umami (v3 : `getPayload`). */
+const BasePayload = z.object({
+  website: z.string().max(64),
+  hostname: z.string().max(253).optional(),
+  screen: z.string().max(32).optional(),
+  language: z.string().max(35).optional(),
+  title: z.string().max(500).optional(),
+  url: z.string().max(2048).optional(),
+  referrer: z.string().max(2048).optional(),
+  tag: z.string().max(64).optional(),
+  id: z.string().max(64).optional(),
+  salt: z.string().max(32).optional(),
+});
+
+/** Un événement ou une vue de page : la charge commune, plus `name` et `data` pour un événement. */
+const Payload = BasePayload.extend({
+  name: z.string().max(50).refine(isUmamiEventName).optional(),
+  data: EventData.optional(),
+})
   .strict()
   .refine((payload) => payload.data === undefined || payload.name !== undefined)
   .refine((payload) => dataFitsEvent(payload.name, payload.data));
 
-const SendBody = z.object({ type: z.literal('event'), payload: Payload }).strict();
+/** Un temps du navigateur, en ms, borné comme Umami le borne (`/api/send` d'Umami v3). */
+const VitalMs = z.number().finite().nonnegative().max(60_000).optional();
+
+/** Les mesures d'une page vue (`data-performance`) : ni nom ni données. */
+const PerformancePayload = BasePayload.extend({
+  ttfb: VitalMs,
+  fcp: VitalMs,
+  lcp: VitalMs,
+  inp: VitalMs,
+  cls: z.number().finite().nonnegative().max(100).optional(),
+  duration: z.number().finite().nonnegative().optional(),
+}).strict();
+
+const SendBody = z.union([
+  z.object({ type: z.literal('event'), payload: Payload }).strict(),
+  z.object({ type: z.literal('performance'), payload: PerformancePayload }).strict(),
+]);
 type SendBody = z.infer<typeof SendBody>;
 
 /** Le corps lu et validé, ou null (refusé). */
@@ -154,7 +178,7 @@ export async function POST(request: NextRequest) {
 
   const visitor = address === UNKNOWN_CLIENT_IP ? null : address;
   // `visit_country` : les données remplacées par le pays du visiteur ; tout autre envoi passe tel quel.
-  if (body.payload.name === 'visit_country') {
+  if (body.type === 'event' && body.payload.name === 'visit_country') {
     body.payload.data = { country: await visitorCountry(visitor) };
   }
 

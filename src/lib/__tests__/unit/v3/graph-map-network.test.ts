@@ -215,6 +215,30 @@ describe('ma position et mes relations : authentifiée, no-store, Redis par pers
     expect(redisStore.has('graph:map:me:3:r2:autre')).toBe(true)
   })
 
+  it('la sous-communauté de mon nœud X (04/12) : avec source node seulement, jamais dans Redis', async () => {
+    mockQueryGraph.mockImplementation(async (text: string) =>
+      String(text).includes('identity.identities') ? { rows: [{ community: 4, sub: '4.2' }] } : { rows: [VERSION_ROW] },
+    )
+    const reply = await callAuth(me, 'v=3')
+    expect(reply.data.sub).toBe('4.2')
+    expect(redisStore.get(`graph:map:me:3:r2:${SESSION.user.id}`)).not.toContain('4.2')
+    // Relue depuis Redis : toujours là.
+    expect((await callAuth(me, 'v=3')).data.sub).toBe('4.2')
+    // Une autre communauté que celle de « Vous » : rien.
+    mockQueryGraph.mockImplementation(async (text: string) =>
+      String(text).includes('identity.identities') ? { rows: [{ community: 1, sub: '1.0' }] } : { rows: [VERSION_ROW] },
+    )
+    expect((await callAuth(me, 'v=3')).data.sub).toBeNull()
+  })
+
+  it('posé d’après mes abonnements (median) : pas de sous-communauté', async () => {
+    rows = [{ ...VERSION_ROW, kind: 'median', x: '0.3', y: '0.4', community: 4, found: null }]
+    mockQueryGraph.mockImplementation(async (text: string) =>
+      String(text).includes('identity.identities') ? { rows: [{ community: 4, sub: '4.2' }] } : { rows: [VERSION_ROW] },
+    )
+    expect((await callAuth(me, 'v=3')).data.sub).toBeUndefined()
+  })
+
   it('401 sans session, 400 sans version', async () => {
     expect((await callAuth(me, 'v=3', {})).status).toBe(401)
     expect((await callAuth(me, '')).status).toBe(400)

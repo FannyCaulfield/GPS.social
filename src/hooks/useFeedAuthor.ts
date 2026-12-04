@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FeedNetworkPost, FeedPost } from '@/lib/types/feed';
 import type { FeedAuthorPostResponse, FeedAuthorProfile, FeedAuthorProfileResponse } from '@/lib/types/feedAuthor';
+import { startReadyTime } from '@/hooks/useReadyTime';
 import { apiRequest } from '@/lib/v3/apiRequest';
 
 /**
@@ -33,15 +34,19 @@ export function useFeedAuthor() {
       method: 'POST',
       body: JSON.stringify({ platform: post.platform, uri: post.uri, handle: post.handle, proof: post.authorProof }),
     });
-    if (current.current !== post.uri) return;
+    if (current.current !== post.uri) return false;
     setState({ post, profile: result.ok ? result.data.profile : null, status: 'ready' });
+    return result.ok;
   }, []);
 
   const open = useCallback(
     (post: FeedNetworkPost) => {
       current.current = post.uri;
       setState({ post, profile: null, status: 'loading' });
-      void read(post);
+      // Umami (02/12) : le temps d'attente de la carte de l'auteur, du tap à sa lecture
+      // (`perf_profile_ready_*` `{source: feed}`) ; rien en échec, ni si la carte est fermée ou remplacée avant.
+      const timer = startReadyTime('profile');
+      void read(post).then((shown) => (shown ? timer.done({ source: 'feed' }) : timer.cancel()));
     },
     [read],
   );

@@ -439,6 +439,15 @@ function umamiEventList() {
     'map_account_missing',
     'map_account_marker_open',
     'map_profile_arrow_click',
+    // « Vous » touché (03/12) : la carte « Vous êtes ici », puis sa communauté (sa fiche) ou « Voir mes relations ».
+    'map_me_open',
+    'map_me_community_click',
+    // La carte détaillée (04/12) : ma sous-communauté, une communauté de « Où sont les comptes que vous
+    // suivez », une de « Où sont vos followers » — chacune ouvre sa fiche.
+    'map_me_sub_click',
+    'map_me_following_community_click',
+    'map_me_followers_community_click',
+    'map_me_relations_click',
     // Desktop DK4 : la flèche au bord vers l’auteur du post lu, hors de l’écran (la carte glisse vers lui).
     'map_author_arrow_click',
     // Desktop DK4 : « Suivre la lecture » allumé / éteint (la carte glisse vers l’auteur du post lu).
@@ -576,7 +585,26 @@ function umamiEventList() {
     'community_subcommunities_less_click',
     'settings_consent_cnrs_lab_click',
     'settings_consent_why_click',
+    // Le temps d'attente de la carte et des feeds (02/12), une tranche par nom : `perf_<écran>_ready_<tranche>`.
+    ...PERF_SCREENS.flatMap((a) => PERF_READY_RANGES.map((b) => `perf_${a}_ready_${b}` as const)),
   ] as const;
+}
+
+/**
+ * Le temps d'attente d'un écran (02/12, useReadyTime) : de son ouverture dans l'app à son premier
+ * affichage utile — la carte dessinée, les premiers posts, la fiche d'une communauté ou d'une
+ * sous-communauté lue, la carte de profil lue. Une tranche par nom (lisible dans la liste d'Umami), le
+ * temps exact dans `ms`.
+ */
+const PERF_SCREENS = ['map', 'feed', 'community', 'sub_community', 'profile'] as const;
+export type PerfScreen = (typeof PERF_SCREENS)[number];
+const PERF_READY_RANGES = ['under_2s', '2_5s', 'over_5s'] as const;
+type PerfReadyRange = (typeof PERF_READY_RANGES)[number];
+
+export function perfReadyRange(ms: number): PerfReadyRange {
+  if (ms < 2000) return 'under_2s';
+  if (ms < 5000) return '2_5s';
+  return 'over_5s';
 }
 
 /** Réglages : le toggle concerné — un consentement (`feed` : « Mes posts dans les feeds »), le nom sur le graphe, la reconnexion automatique. */
@@ -696,6 +724,8 @@ export type UmamiEventData = {
   field?: 'name' | 'photo' | 'separate';
   /** Temps passé sur une page (`*_page_time`) : secondes visibles, et la tranche, lisible dans Umami. */
   seconds?: number;
+  /** Le temps d'attente d'un écran (`perf_<écran>_ready_<tranche>`), en millisecondes. */
+  ms?: number;
   range?: PageTimeRange | ListDepthRange;
   /** Feeds : le feed dont on quitte le bout (`feed_end_exit` ; `community` porte alors son numéro). */
   feed?: FeedTab;

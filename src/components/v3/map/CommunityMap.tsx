@@ -15,6 +15,7 @@ import { DESKTOP_RAIL_WIDTH, homePanelCompact } from '@/lib/v3/desktop';
 import { AccountCardSheets, useAccountCard, type AccountCardLinked, type AccountCardReconnectTargets } from '@/components/v3/relations/AccountCard';
 import { useProvideMapLocalize } from '@/hooks/useMapActions';
 import { useReportMapReady } from '@/hooks/useMapReady';
+import { useReadyTime } from '@/hooks/useReadyTime';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { usePathname, useRouter } from '@/i18n/navigation';
 import type { ErrorCode } from '@/lib/client-errors';
@@ -44,7 +45,7 @@ import { MAP_TO_NETWORK_END, type MapLevel } from '@/lib/v3/map/lod';
 import { MAP_TEXT_SCALE_DESKTOP, parseRelations, type GraphWindow, type MapRelation } from '@/lib/v3/map/network';
 import { autoMapStretch, communitiesInMapSpace, mapStretchFrom, rememberedMapViewMode, rememberMapViewMode, toMapSpace } from '@/lib/v3/map/view';
 import { relationsModalKey, relationsPointsUrl, relationsSharesUrl, relationsTabPointsUrl, splitRelationPoints, type RelationsMapTab } from '@/lib/v3/relationsMap';
-import { V3_APP_FEED_PATH, V3_COMMUNITY_PARAM, V3_NETWORK_PATH, V3_PUBLIC_MAP_PATH, V3_SUB_COMMUNITY_PARAM } from '@/lib/v3/routes';
+import { V3_APP_FEED_PATH, V3_APP_NETWORK_PATH, V3_COMMUNITY_PARAM, V3_NETWORK_PATH, V3_PUBLIC_MAP_PATH, V3_SUB_COMMUNITY_PARAM } from '@/lib/v3/routes';
 import { setUmamiScreenData, trackUmami as trackUmamiEvent, type UmamiEvent, type UmamiEventData } from '@/lib/v3/umami';
 import { DISCOVER_API, discoverListCard, discoverMapEvent, sortBySize } from '@/lib/v3/discover';
 import type { DiscoverCardsResponse } from '@/lib/types/discover';
@@ -57,6 +58,8 @@ import { ActionDegreeSelector, ActionSwitchView, CommunityPill, MapNotice, MapOp
 import { MapErrorPanel } from './MapErrorPanel';
 import { RelationsMapModal, type RelationsModalCounts } from './RelationsMapModal';
 import { MapSelectionBar, MapSelectionPanel, MapSelectionSheet, type MapSelectionState } from './MapSelectionSheet';
+import { MeCardSheet, type MeCardCommunityFrom, type MeCardData } from './MeCardSheet';
+import { meCardFollowers, meCardFollowing } from '@/lib/v3/map/meCard';
 import { useClusterShapes } from './useClusterShapes';
 
 /** deck.gl ne tourne que dans le navigateur : import dynamique, sans SSR. */
@@ -79,7 +82,11 @@ type CameraAsk =
 type ClustersState = { clusters: MapCluster[] } | null;
 
 /** Ma position : en cours de lecture, lue (position ou null), ou illisible. */
-type MeState = { status: 'loading' } | { status: 'ready'; me: MapMe } | { status: 'error' };
+/** `source` et `truncated` : ce que dit la carte « Vous êtes ici » (03/12), à côté de ce que dessine la carte. */
+type MeState =
+  | { status: 'loading' }
+  | { status: 'ready'; me: MapMe; source: 'node' | 'median' | null; truncated: boolean; sub: string | null }
+  | { status: 'error' };
 
 /**
  * ⌖ et « Découvrir ma position » : l'échelle Réseau, un peu après la fin du fondu (3,2 en C2 ;
@@ -417,6 +424,9 @@ export function CommunityMap({
           community: position?.community ?? null,
           relations: parseRelations(result.data.relations ?? [], graphToMap),
         },
+        source: position?.source ?? null,
+        truncated: Boolean(result.data.truncated),
+        sub: result.data.sub ?? null,
       });
     });
     return () => {
@@ -538,6 +548,66 @@ export function CommunityMap({
     },
     [focus, router, basePath, isDesktop, select, onRelations, onSearch, openRelationsModal],
   );
+  // ── « Vous » touché (03/12) : la carte « Vous êtes ici » — ma communauté, comment je suis placé·e,
+  // mes abonnements sur la carte et ceux retrouvés ; tout vient de `map/me`, déjà lu. ──
+  const [meCardOpen, setMeCardOpen] = useState(false);
+  // Les données de la carte, sans les followers (lus plus bas, avec ceux de Relations).
+  const meCardBase = useMemo<Omit<MeCardData, 'followers'> | null>(() => {
+    if (meState.status !== 'ready' || !meState.me.position || meState.source === null) return null;
+    const { relations } = meState.me;
+    return {
+      community: meState.me.community,
+      // Sur mon nœud X seulement (Fanny, 04/12) ; la route n'en rend pas autrement.
+      sub: meState.source === 'node' ? meState.sub : null,
+      source: meState.source,
+      relations: relations.length,
+      found: relations.filter((r) => r.found).length,
+      truncated: meState.truncated,
+      following: meCardFollowing(relations, (c) => catalog.name(c) !== null),
+    };
+  }, [meState, catalog]);
+  const onMePress = useCallback(() => {
+    trackUmami('map_me_open');
+    setMeCardOpen(true);
+  }, []);
+  // Une communauté de la carte : sa fiche, comme une bulle touchée (desktop : dans le panneau ;
+  // mobile : la sheet) ; un nom Umami par endroit.
+  const openMyCommunity = useCallback(
+    (community: number, from: MeCardCommunityFrom) => {
+      trackUmami(from === 'mine' ? 'map_me_community_click' : from === 'following' ? 'map_me_following_community_click' : 'map_me_followers_community_click', { community });
+      setMeCardOpen(false);
+      focus(community);
+      if (isDesktop) {
+        select({ community, sub: null }, 'map', onSearch ? { kind: 'page', page: 'search' } : undefined);
+        return;
+      }
+      noteCommunitySheetOrigin('map');
+      router.replace(`${basePath}?${V3_COMMUNITY_PARAM}=${community}`, { scroll: false });
+    },
+    [focus, isDesktop, select, onSearch, router, basePath],
+  );
+  // Ma sous-communauté : sa fiche, comme une bulle de sous-communauté touchée.
+  const openMySub = useCallback(
+    (community: number, key: string) => {
+      trackUmami('map_me_sub_click', { community, sub: key });
+      setMeCardOpen(false);
+      requestedSubRef.current = key;
+      ask({ kind: 'cluster', key });
+      if (isDesktop) {
+        select({ community, sub: key }, 'map', onSearch ? { kind: 'page', page: 'search' } : undefined);
+        return;
+      }
+      noteCommunitySheetOrigin('map');
+      router.replace(`${basePath}?${V3_COMMUNITY_PARAM}=${community}&${V3_SUB_COMMUNITY_PARAM}=${key}`, { scroll: false });
+    },
+    [ask, isDesktop, select, onSearch, router, basePath],
+  );
+  const seeMyRelations = useCallback(() => {
+    trackUmami('map_me_relations_click');
+    setMeCardOpen(false);
+    router.push(V3_APP_NETWORK_PATH);
+  }, [router]);
+
   const onClusterPress = useCallback(
     (key: string, community: number, screen?: [number, number]) => {
       if (onRelations) {
@@ -854,6 +924,9 @@ export function CommunityMap({
     markReady();
     setDrawn(true);
   }, [markReady]);
+  // Umami (02/12) : le temps d'attente de la carte, de son ouverture au premier dessin (`perf_map_ready_*`) ;
+  // pas sur `/discover`. Arrivée sur la liste : pas de dessin, rien ne part.
+  useReadyTime('map', { ready: drawn, enabled: !isPublic });
   const showList = (view === 'list' && onHome) || unsupported;
   // Arrivée sur la liste (le choix gardé) : pas de canevas, rien à attendre pour l'overlay.
   useEffect(() => {
@@ -1139,7 +1212,8 @@ export function CommunityMap({
   useEffect(() => {
     // DK6 : aussi l'infobulle d'une sous-communauté (« n % de votre réseau », le chiffre de la fiche,
     // 084) — lue une fois, à la première arrivée à l'échelle Clusters ; pas une lecture par bulle.
-    const wanted = onRelations || (isDesktop && level === 'cluster');
+    // La carte « Vous êtes ici » (04/12) : « Où sont vos followers », lue à sa première ouverture.
+    const wanted = onRelations || (isDesktop && level === 'cluster') || meCardOpen;
     if (!wanted || !ready || versionId === null || sharesReadRef.current === versionId) return;
     sharesReadRef.current = versionId;
     void apiRequest<GraphMapRelationsResponse>(relationsSharesUrl(versionId, 'followers'), { cache: 'no-store' }).then((result) => {
@@ -1149,7 +1223,13 @@ export function CommunityMap({
         console.warn('[CommunityMap] part de mes relations illisible :', result.code);
       }
     });
-  }, [onRelations, isDesktop, level, ready, versionId]);
+  }, [onRelations, isDesktop, level, ready, versionId, meCardOpen]);
+  // La carte « Vous êtes ici » complète : les followers en plus, dès qu'ils sont lus.
+  const meCard = useMemo<MeCardData | null>(() => {
+    if (!meCardBase) return null;
+    const followers = followerShares ? meCardFollowers(followerShares.communities, (c) => catalog.name(c) !== null) : null;
+    return { ...meCardBase, followers };
+  }, [meCardBase, followerShares, catalog]);
   // La part de l'onglet ouvert de Relations (10/11 : la modale et l'infobulle suivent l'onglet,
   // plus seulement Vous suit) — Suivi, Lien mutuel : 123 ; À suivre : 125 ; lue une fois par onglet et
   // par version (le serveur la garde 10 min). Vous suit : `followerShares` ci-dessus.
@@ -1398,6 +1478,8 @@ export function CommunityMap({
           onNamePress={onNamePress}
           account={shownMark}
           onAccountPress={onAccountPress}
+          // Pas sur la carte de Relations (desktop, DK5) : ses taps parlent de l'onglet ouvert.
+          onMePress={meCard && !onRelations ? onMePress : undefined}
           accountArrow={isDesktop}
           onAccountArrowPress={() => trackUmami('map_profile_arrow_click')}
           feedLink={feedLink}
@@ -1570,6 +1652,7 @@ export function CommunityMap({
           )
         : null}
       <AccountCardSheets sheets={account.sheets} />
+      <MeCardSheet data={meCard} open={meCardOpen} onOpenChange={setMeCardOpen} onOpenCommunity={openMyCommunity} onOpenSub={openMySub} onSeeRelations={seeMyRelations} />
     </div>
   );
 }

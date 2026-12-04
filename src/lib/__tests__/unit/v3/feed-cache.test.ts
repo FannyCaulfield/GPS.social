@@ -102,6 +102,21 @@ describe('l’arrivée sur l’écran', () => {
     expect(arrival?.depth).toBeNull()
   })
 
+  it('`?community=<n>` de la pastille quittée (P3, 04/12) : elle revient au même endroit, ce qu’Umami a compté avec', () => {
+    const arrival = feedArrival(cacheWith({ pill: { kind: 'community', id: 4 } }), NOW, 4)
+    expect(arrival?.pill).toEqual({ kind: 'community', id: 4 })
+    expect(arrival?.response?.posts[0]?.uri).toBe('at://c4')
+    expect(arrival?.scrollTop).toBe(1840)
+    expect(arrival?.endReached).toBe('global:list:1:at://x')
+  })
+
+  it('`?community=<n>` d’une autre communauté que celle quittée : en haut', () => {
+    const arrival = feedArrival(cacheWith({ pill: { kind: 'community', id: 4 } }), NOW, 9)
+    expect(arrival?.pill).toEqual({ kind: 'community', id: 9 })
+    expect(arrival?.scrollTop).toBe(0)
+    expect(arrival?.endReached).toBeNull()
+  })
+
   it('`?community=<n>` sans liste gardée pour elle : la pastille, chargée comme d’habitude', () => {
     const arrival = feedArrival(cacheWith(), NOW, 9)
     expect(arrival?.pill).toEqual({ kind: 'community', id: 9 })

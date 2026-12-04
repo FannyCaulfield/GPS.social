@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isUmamiEventName, umamiEventNames } from '@/lib/v3/umami'
+import { isUmamiEventName, perfReadyRange, umamiEventNames } from '@/lib/v3/umami'
 
 /**
  * Tous les noms de `UmamiEvent`, gabarits dépliés (`umamiEventNames`, la liste que lit aussi le relais) :
@@ -23,6 +23,14 @@ describe('noms des événements Umami', () => {
 
   it('ne se répètent pas', () => {
     expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([])
+  })
+
+  it('le temps d’attente des écrans : trois tranches par écran', () => {
+    const screens = ['map', 'feed', 'community', 'sub_community', 'profile']
+    expect(names.filter((name) => name.startsWith('perf_'))).toEqual(
+      screens.flatMap((screen) => ['under_2s', '2_5s', 'over_5s'].map((range) => `perf_${screen}_ready_${range}`)),
+    )
+    expect([0, 1999, 2000, 4999, 5000, 60_000].map(perfReadyRange)).toEqual(['under_2s', 'under_2s', '2_5s', '2_5s', 'over_5s', 'over_5s'])
   })
 
   it('le relais reconnaît un nom de la liste et refuse les autres', () => {

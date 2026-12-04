@@ -34,6 +34,7 @@ import {
   type SurveySendResult,
   type SurveyStep,
 } from '@/lib/v3/betaSurvey';
+import { appBackStaysInApp, currentAppLocation } from '@/lib/v3/appBack';
 import { V3_APP_COMMUNITY_PATH, V3_APP_SETTINGS_PATH } from '@/lib/v3/routes';
 import { rememberFailedRoute, trackUmami } from '@/lib/v3/umami';
 
@@ -353,10 +354,10 @@ export function SurveyScreen({
     return () => window.removeEventListener('keydown', onKey);
   }, [isDesktop, close]);
 
-  /** « Terminer » : desktop, la carte seule (comme la ✕) ; mobile, la page d'avant, sinon les Réglages. */
+  /** « Terminer » : desktop, la carte seule (comme la ✕) ; mobile, la page d'avant si elle est de l'app (04/12), sinon les Réglages. */
   const finish = () => {
     if (isDesktop) close();
-    else if (window.history.length > 1) router.back();
+    else if (appBackStaysInApp(currentAppLocation())) router.back();
     else router.push(V3_APP_SETTINGS_PATH);
   };
 

@@ -29,6 +29,7 @@ import { ApiError } from '@/lib/api-errors'
 import logger from '@/lib/log_utils'
 import { redis } from '@/lib/redis'
 import { pgGraphMapRepository } from '@/lib/repositories/graph/pg-graph-map-repository'
+import { pgViewerCommunityRepository } from '@/lib/repositories/graph/pg-viewer-community-repository'
 import { memberIdentitiesByIdentityOf } from '@/lib/services/memberIdentityService'
 import { shownIdentity } from '@/lib/v3/memberIdentity'
 import { feedPositionRequests, searchPositionRequests, toFeedAuthorPositions, type FeedPositionRequest } from '@/lib/v3/feedAuthorPositions'
@@ -159,6 +160,25 @@ export async function withMemberNames<T extends { key: string; name: string | nu
     const identity = shownIdentity(id ? identities.get(id) : null)
     return identity ? { ...name, name: identity.name, avatarUrl: identity.avatarUrl } : name
   })
+}
+
+/**
+ * La carte « Vous êtes ici » (04/12) : la sous-communauté de mon nœud X, seulement quand « Vous » EST
+ * ce nœud (`source: node`) — celle que ma carte de profil montre (`ownProfileCommunity`), gardée si
+ * elle est de la communauté de « Vous ». Un membre posé d'après ses abonnements (`median`) n'en a pas
+ * (Fanny, 04/12). Une lecture en échec : sans sous-communauté, la réponse part quand même.
+ */
+async function withOwnSub(userId: string, response: GraphMapMeResponse): Promise<GraphMapMeResponse> {
+  const position = response.position
+  if (position?.source !== 'node' || position.community === null) return response
+  try {
+    const own = await pgViewerCommunityRepository.ownProfileCommunity(userId)
+    const sub = own && own.community === position.community && own.sub?.split('.')[0] === String(own.community) ? own.sub : null
+    return { ...response, sub }
+  } catch {
+    // Déjà au journal par le dépôt.
+    return response
+  }
 }
 
 export const graphMapService = {
@@ -300,16 +320,19 @@ export const graphMapService = {
     return { version, account }
   },
 
-  /** Ma position et mes relations (30 minutes dans Redis, par personne). null : aucune version. */
+  /**
+   * Ma position et mes relations (30 minutes dans Redis, par personne). null : aucune version.
+   * `sub` (04/12, la carte « Vous êtes ici ») : relu à chaque appel, jamais dans Redis.
+   */
   async me(userId: string): Promise<GraphMapMeResponse | null> {
     const version = await this.currentVersion()
     if (version) {
       const cached = parseCached<GraphMapMeResponse>(await readCache(meKey(version.id, userId)), 'relations')
-      if (cached) return cached
+      if (cached) return withOwnSub(userId, cached)
     }
     const response = await capped('Graph map me', () => pgGraphMapRepository.me(userId))
     if (response) await writeCache(meKey(response.version.id, userId), response, ME_TTL_SECONDS)
-    return response
+    return response ? withOwnSub(userId, response) : null
   },
 
   /**

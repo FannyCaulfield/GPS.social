@@ -47,6 +47,15 @@ export const SEARCH_MEMORY_TTL_MS = 10 * 60 * 1000
 export function isSearchMemoryFresh(savedAt: number, now: number): boolean {
   return now >= savedAt && now - savedAt <= SEARCH_MEMORY_TTL_MS
 }
+
+/**
+ * La sortie de l'écran date aussi la mémoire (04/12, P8 de la navigation) : « pendant la visite, et dix
+ * minutes au-delà » — les dix minutes comptent depuis qu'on a quitté la Recherche, pas depuis la dernière
+ * frappe, le dernier filtre ou le dernier défilement (une longue visite d'une fiche la perdait).
+ */
+export function searchMemoryLeftAt<T extends { savedAt: number }>(memory: T | null, now: number): T | null {
+  return memory ? { ...memory, savedAt: now } : null
+}
 /** Délai entre la dernière frappe et l'appel. */
 export const SEARCH_DEBOUNCE_MS = 300
 /** Un `@` initial ne compte pas dans les 64 caractères de la saisie. */

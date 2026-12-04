@@ -22,6 +22,7 @@ import {
   desktopHomeFicheHref,
   homeProfileBack,
   homeSelectionHref,
+  homeSelectionPushes,
   homeSelectionKey,
   panelOpensOn,
   panelStartsCollapsed,
@@ -326,6 +327,10 @@ describe('DK2 : la communauté choisie sur l’accueil', () => {
     expect(homeSelectionHref('/app/communaute', null)).toBe('/app/communaute')
     expect(homeSelectionHref('/app/communaute', { community: 4, sub: null })).toBe('/app/communaute?community=4')
     expect(homeSelectionHref('/app', { community: 4, sub: '4.2' })).toBe('/app?community=4&sub=4.2')
+    // P3 (04/12) : le feed de la communauté ouvert a son adresse.
+    expect(homeSelectionHref('/app/communaute', { community: 4, sub: null }, true)).toBe('/app/communaute?community=4&feed=1')
+    expect(homeSelectionHref('/app', { community: 4, sub: '4.2' }, true)).toBe('/app?community=4&sub=4.2&feed=1')
+    expect(homeSelectionHref('/app/communaute', null, true)).toBe('/app/communaute')
     expect(homeSelectionKey(null)).toBe('')
     expect(homeSelectionKey({ community: 4, sub: '4.2' })).not.toBe(homeSelectionKey({ community: 4, sub: null }))
   })
@@ -739,5 +744,34 @@ describe('la même vue redemandée passe (13/11 : « la carte garde son zoom »,
   it('MapCanvas passe toute demande de caméra et tout glissement par freshInitialView', () => {
     const canvas = read('src/components/v3/map/MapCanvas.tsx')
     expect(canvas.match(/setInitialView\(\(previous\) => freshInitialView\(previous, nextView\)\);/g)).toHaveLength(2)
+  })
+})
+
+describe('navigation, les retours (04/12, N1)', () => {
+  it('P1 : une communauté choisie hors de l’accueil pousse l’adresse, sur l’accueil la remplace', () => {
+    expect(homeSelectionPushes('/app/search')).toBe(true)
+    expect(homeSelectionPushes('/app/post/abc')).toBe(true)
+    expect(homeSelectionPushes('/app/soutenir')).toBe(true)
+    expect(homeSelectionPushes('/app/avis')).toBe(true)
+    expect(homeSelectionPushes('/app/communaute')).toBe(false)
+    expect(homeSelectionPushes('/app')).toBe(false)
+    expect(homeSelectionPushes(null)).toBe(false)
+    const state = readFileSync(join(process.cwd(), 'src/components/v3/HomePanelState.tsx'), 'utf8')
+    expect(state).toMatch(/if \(homeSelectionPushes\(pathnameRef\.current\)\) router\.push\(href, \{ scroll: false \}\);\s*else router\.replace\(href, \{ scroll: false \}\);/)
+  })
+
+  it('P3 : « Voir le feed de <nom> → » et « ← <fiche> » passent par l’adresse', () => {
+    const panel = readFileSync(join(process.cwd(), 'src/components/v3/HomePanel.tsx'), 'utf8')
+    expect(panel).toMatch(/const openFeed = useCallback\(\(\) => \{[\s\S]*?showCommunityFeed\(true\);/)
+    expect(panel).toMatch(/const backToFiche = useCallback\(\(\) => \{[\s\S]*?showCommunityFeed\(false\);/)
+    expect(panel).not.toContain('setFeedOpen')
+    const state = readFileSync(join(process.cwd(), 'src/components/v3/HomePanelState.tsx'), 'utf8')
+    expect(state).toMatch(/const showCommunityFeed = useCallback\([\s\S]*?router\.replace\(homeSelectionHref\(basePath, current, open\), \{ scroll: false \}\);/)
+    // Rechargé sur `&feed=1` (mémoire vide) : le feed du panneau part de la communauté choisie, sa pastille allumée.
+    const feed = readFileSync(join(process.cwd(), 'src/app/[locale]/(app)/app/feed/FeedScreen.tsx'), 'utf8')
+    expect(feed).toContain('const startCommunity = controlled ? selectedCommunity : initialCommunity;')
+    expect(feed).toContain("arrival?.pill ?? (startCommunity === null ? PERSONAL_PILL : { kind: 'community', id: startCommunity })")
+    // La flèche d'une carte de profil quittée pour une autre fiche rouvre le feed d'où elle venait.
+    expect(state).toContain("applySelect(back.selection, 'sheet', rest, back.feed === true);")
   })
 })

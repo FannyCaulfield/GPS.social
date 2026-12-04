@@ -18,7 +18,16 @@ export type FicheBack =
   /** Une sous-communauté ouverte depuis la fiche de sa communauté (ou l'inverse) : « ← <nom> ». */
   | { kind: 'fiche'; selection: { community: number; sub: string | null } }
   /** Ouverte depuis l'étiquette d'une carte de profil : « ← <nom du compte> », la carte rouverte. */
-  | { kind: 'profile'; name: string; source: ProfileSource; key: string; path: string; selection: HomeSelection }
+  | {
+      kind: 'profile';
+      name: string;
+      source: ProfileSource;
+      key: string;
+      path: string;
+      selection: HomeSelection;
+      /** La carte avait été ouverte depuis le feed de `selection` (04/12) : la flèche rouvre ce feed, pas sa fiche. */
+      feed?: boolean;
+    }
   /** Ouverte depuis une page du panneau (la carte d'une communauté de la recherche…) : « ← La recherche ». */
   | { kind: 'page'; page: 'search' | 'relations' };
 
@@ -50,9 +59,21 @@ let profileNote: { back: Extract<FicheBack, { kind: 'profile' }>; at: number } |
  * L'étiquette de communauté d'une carte de profil, sur desktop, juste avant d'ouvrir la fiche : la carte
  * qu'on quitte (celle que l'écran `source` a ouverte en dernier). Rien si l'écran ne l'a pas notée.
  */
-export function noteProfileBeforeFiche(source: ProfileSource, name: string, path: string, selection: HomeSelection): void {
+export function noteProfileBeforeFiche(source: ProfileSource, name: string, path: string, selection: HomeSelection, feed = false): void {
+  const back = profileFicheBack(source, name, path, selection, feed);
+  profileNote = back ? { back, at: Date.now() } : null;
+}
+
+/**
+ * Le retour vers la carte de profil quittée pour une fiche (son étiquette de communauté, ou une bulle de la
+ * carte cliquée pendant qu'elle est ouverte dans le panneau, 04/12) ; null si son écran ne l'a pas notée.
+ */
+export function profileFicheBack(source: ProfileSource, name: string, path: string, selection: HomeSelection, feed = false): Extract<FicheBack, { kind: 'profile' }> | null {
   const opened = lastOpened.get(source);
-  profileNote = opened ? { back: { kind: 'profile', name, source, key: opened.key, path, selection }, at: Date.now() } : null;
+  if (!opened) return null;
+  const back: Extract<FicheBack, { kind: 'profile' }> = { kind: 'profile', name, source, key: opened.key, path, selection };
+  if (feed && selection !== null) back.feed = true;
+  return back;
 }
 
 /** La note de la carte de profil quittée, une fois, si elle est fraîche. */
