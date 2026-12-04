@@ -775,3 +775,13 @@ describe('navigation, les retours (04/12, N1)', () => {
     expect(state).toContain("applySelect(back.selection, 'sheet', rest, back.feed === true);")
   })
 })
+
+describe('le feed d’une communauté quitté par une pastille (04/12)', () => {
+  it('Mes abonnements ou Global depuis le feed d’une communauté : le panneau reste déplié sur ce feed', () => {
+    const state = readFileSync(join(process.cwd(), 'src/components/v3/HomePanelState.tsx'), 'utf8')
+    expect(state).toMatch(/if \(next === null && origin === 'feed'\) collapseOnCloseRef\.current = false;\s*followSelection\(next\);/)
+    const panel = readFileSync(join(process.cwd(), 'src/components/v3/HomePanel.tsx'), 'utf8')
+    expect(panel).toContain("onSelectCommunity={(community) => select(community === null ? null : { community, sub: null }, 'feed')}")
+  })
+})
+

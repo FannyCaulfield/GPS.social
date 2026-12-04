@@ -343,6 +343,9 @@ export function HomePanelProvider({
       // panneau (le retour de la carte nommait ce qui n'y est plus).
       closeProfile();
       setSelection(next);
+      // Quittée depuis son feed, par une pastille (Mes abonnements, Global, « Continuer avec… ») : on veut lire
+      // ce feed-là — le panneau reste déplié (04/12 : il se repliait, la carte seule, si la fiche l'avait déplié).
+      if (next === null && origin === 'feed') collapseOnCloseRef.current = false;
       followSelection(next);
       if (basePath === null) return;
       const key = addressKeyOf(next, feedShown);

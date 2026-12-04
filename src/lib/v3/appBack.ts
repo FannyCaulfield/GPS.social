@@ -23,8 +23,37 @@ export function noteAppEntry(location: string): void {
   if (entry === null) entry = location
 }
 
-/** Vrai si « ← » peut revenir en arrière sans quitter l'app : on n'est pas sur la page d'entrée. */
-export function appBackStaysInApp(location: string): boolean {
+/** Une adresse de l'app (`/fr/app…`, `/en/app…`, sur ce site). */
+function isAppHref(href: string, origin: string): boolean {
+  try {
+    const url = new URL(href)
+    return url.origin === origin && /^\/(?:fr|en)\/app(?:\/|$)/.test(url.pathname)
+  } catch {
+    return false
+  }
+}
+
+/** Ce que l'API Navigation du navigateur dit de l'entrée d'avant (Chrome, Safari récent) ; undefined : elle ne le dit pas. */
+type NavigationLike = { currentEntry?: { index: number } | null; entries?: () => Array<{ url: string | null }> }
+
+/**
+ * Vrai si « ← » peut revenir en arrière sans quitter l'app. Dans l'ordre (04/12 : un onglet rechargé sur la page d'un
+ * post devenait « la page d'entrée », et « ← » envoyait au feed alors que l'entrée d'avant était dans l'app) :
+ * l'entrée d'avant que donne l'API Navigation du navigateur (une page de l'app sur ce site, rechargement compris) ;
+ * sinon l'étape d'en dessous que le module d'historique a vue passer (`below`) ; sinon, on n'est pas sur la page
+ * d'entrée du document.
+ */
+export function appBackStaysInApp(location: string, below: string | null = null): boolean {
+  if (typeof window !== 'undefined') {
+    const navigation = (window as unknown as { navigation?: NavigationLike }).navigation
+    const index = navigation?.currentEntry?.index
+    if (typeof index === 'number' && typeof navigation?.entries === 'function') {
+      if (index <= 0) return false
+      const previous = navigation.entries()[index - 1]
+      if (previous?.url) return isAppHref(previous.url, window.location.origin)
+    }
+  }
+  if (below !== null) return /^\/app(?:[/?#]|$)/.test(below)
   return entry !== null && entry !== location
 }
 
