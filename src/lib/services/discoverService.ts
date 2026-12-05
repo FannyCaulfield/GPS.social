@@ -18,6 +18,7 @@ import { ApiError } from '@/lib/api-errors'
 import logger from '@/lib/log_utils'
 import { redis } from '@/lib/redis'
 import { pgDiscoverRepository, PG_INVALID_PARAMETER_VALUE, PG_UNDEFINED_FUNCTION } from '@/lib/repositories/graph/pg-discover-repository'
+import { communityCatalogService } from '@/lib/services/communityCatalogService'
 import { graphMapService, withMemberNames } from '@/lib/services/graphMapService'
 import { searchService } from '@/lib/services/searchService'
 import type { DiscoverCardResponse, DiscoverCardsResponse, DiscoverInfluencer, DiscoverProfile, DiscoverSearchAccount } from '@/lib/types/discover'
@@ -100,11 +101,14 @@ export const discoverService = {
   /**
    * Les comptes trouvés par une saisie déjà validée (3 à 64 caractères) : personnes morales et, depuis
    * 166, membres visibles sur le graphe ; 20 candidats triés par le nom affiché, 4 gardés. 400 si la base
-   * la refuse après normalisation ; 503 si le délai est dépassé ou si 142 manque.
+   * la refuse après normalisation ; 503 si le délai est dépassé ou si 142 manque. Jamais un compte d'une
+   * communauté masquée (159 ; Fanny, 05/12), retiré des candidats avant le tri.
    */
   async search(query: string): Promise<DiscoverSearchAccount[]> {
     try {
-      return rankDiscoverAccounts(await withMemberNames(await pgDiscoverRepository.search(query, DISCOVER_SEARCH_CANDIDATES)))
+      const [found, hidden] = await Promise.all([pgDiscoverRepository.search(query, DISCOVER_SEARCH_CANDIDATES), hiddenCommunities()])
+      const shown = found.filter((account) => !hidden.has(account.community))
+      return rankDiscoverAccounts(await withMemberNames(shown))
     } catch (error) {
       const code = codeOf(error)
       if (code === PG_INVALID_PARAMETER_VALUE) throw new ApiError(400, 'ERR_SRV_VALIDATION', 'Search query refused')
@@ -120,7 +124,8 @@ export const discoverService = {
   /**
    * La carte de profil sans compte (144) : PAS dans Redis, le consentement relu à chaque appel. Le nom et
    * la photo d'un membre sont ceux de son identité, comme sur la carte. null : tout ce que la carte ne
-   * nomme pas (la même réponse). 503 au-delà du délai.
+   * nomme pas, ou une personne d'une communauté masquée (159 ; Fanny, 05/12) — la même réponse. 503
+   * au-delà du délai.
    */
   async profile(key: string): Promise<DiscoverProfile | null> {
     let read
@@ -130,7 +135,7 @@ export const discoverService = {
       if (codeOf(error) === PG_QUERY_CANCELED) throw new ApiError(503, 'ERR_SRV_UNAVAILABLE', 'Public profile took too long')
       throw error
     }
-    if (!read) return null
+    if (!read || (await hiddenCommunities()).has(read.community)) return null
     const [profile] = await withMemberNames([read])
     return profile
   },
@@ -146,4 +151,9 @@ export const discoverService = {
   async account(key: string): Promise<GraphMapAccountResponse | null> {
     return graphMapService.account(key)
   },
+}
+
+/** Les communautés masquées (159) ; catalogue illisible : aucune. */
+function hiddenCommunities(): Promise<ReadonlySet<number>> {
+  return communityCatalogService.hidden().catch(() => new Set<number>())
 }

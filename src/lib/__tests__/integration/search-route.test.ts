@@ -11,6 +11,7 @@ import { RATE_LIMIT_CONFIGS } from '@/lib/validation/rate-limit'
 const mockSearchAccounts = vi.fn()
 const mockSearchRanking = vi.fn()
 const mockCommunitySizes = vi.fn()
+const mockHidden = vi.fn()
 const mockRedisGet = vi.fn()
 const mockRedisSet = vi.fn()
 const mockRedisIncr = vi.fn()
@@ -51,7 +52,7 @@ vi.mock('@/lib/services/communityCatalogService', () => ({
         { id: 7, name: { fr: 'Recherche', en: 'Research' }, hue: 7 },
       ],
     }),
-    hidden: async () => new Set<number>(),
+    hidden: () => mockHidden(),
   },
 }))
 vi.mock('@/lib/services/graphMapService', () => ({
@@ -101,6 +102,7 @@ beforeEach(() => {
   mockMemberYoutube.mockResolvedValue([])
   mockChannels.mockResolvedValue([])
   mockPlaces.mockResolvedValue({ version: 3, authors: {} })
+  mockHidden.mockResolvedValue(new Set<number>())
 })
 
 describe('GET /api/search', () => {
@@ -185,6 +187,27 @@ describe('GET /api/search', () => {
 
     await search({ list: 'linked', q: '', limit: '5' })
     expect(mockSearchAccounts).toHaveBeenLastCalledWith('user-1', 'linked', null, 5, null, null)
+  })
+
+  it('159 (05/12) : un compte d’une communauté masquée ne sort que si je le suis (pas s’il me suit seulement) ; le curseur ne bouge pas', async () => {
+    mockHidden.mockResolvedValue(new Set([3]))
+    mockSearchAccounts.mockResolvedValue(found([
+      row({ person_key: 'i:p1', sort_key: sortKey(1), community: 7 }),
+      row({ person_key: 'i:p2', sort_key: sortKey(2), community: 3 }),
+      row({ person_key: 'i:p3', sort_key: sortKey(3), community: 3, relation: 'following' }),
+      row({ person_key: 'i:p4', sort_key: sortKey(4), community: null }),
+      row({ person_key: 'i:p5', sort_key: sortKey(5), community: 3, relation: 'follows_you' }),
+      row({ person_key: 'i:p6', sort_key: sortKey(6), community: 3, relation: 'mutual' }),
+    ]))
+    const res = await search({ list: 'all', limit: '3' })
+    expect(res.data.accounts.map((a: { id: string }) => a.id)).toEqual(['i:p1', 'i:p3'])
+    expect(res.data.nextCursor).toBe(cursorFor(sortKey(3)))
+    // avec une saisie aussi
+    const typed = await search({ list: 'all', q: 'martin' })
+    expect(typed.data.accounts.map((a: { id: string }) => a.id)).toEqual(['i:p1', 'i:p3', 'i:p4', 'i:p6'])
+    // catalogue illisible : rien n'est retiré
+    mockHidden.mockRejectedValue(new Error('redis down'))
+    expect((await search({ list: 'all', q: 'martin' })).data.accounts).toHaveLength(6)
   })
 
   describe('« Tous » au défilement, borné (S6)', () => {

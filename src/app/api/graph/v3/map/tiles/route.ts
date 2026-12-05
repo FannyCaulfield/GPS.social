@@ -6,7 +6,7 @@ import { apiError, internalErrorResponse } from '@/lib/api-errors'
 import { graphMapService } from '@/lib/services/graphMapService'
 import { versionedCacheControl } from '@/lib/services/graphVersionCache'
 import { MAP_TILE_MAX_Z, MAP_TILE_MIN_Z } from '@/lib/repositories/graph/pg-graph-map-repository'
-import type { GraphMapTileResponse } from '@/lib/types/graphMap'
+import { MAP_NODES_REVISION, type GraphMapTileResponse } from '@/lib/types/graphMap'
 
 /**
  * GET /api/graph/v3/map/tiles?v=<version>&z=<niveau>&tx=<colonne>&ty=<ligne> — une tuile de
@@ -15,7 +15,8 @@ import type { GraphMapTileResponse } from '@/lib/types/graphMap'
  * ni id ni label de nœud. Index (x, y) : migration 073 (sans lui, la table entière est lue).
  *
  * z de 3 à 8 ; tx, ty de 0 à 2^z − 1. Version dans l'URL, gardée longtemps (navigateur 1 h, nginx
- * 7 jours), pas dans Redis ; demandée avec un autre `v` : la version en cours, en `no-store`.
+ * 7 jours), pas dans Redis ; demandée avec un autre `v` : la version en cours, en `no-store`. `r` =
+ * MAP_NODES_REVISION (facultatif ; une autre révision : 400), comme GET /api/graph/v3/map/base.
  *
  * 200 GraphMapTileResponse · 400 ERR_SRV_VALIDATION · 429 (1 200 / 5 min par IP : un zoom lit
  * des dizaines de tuiles) · 503 ERR_SRV_UNAVAILABLE · 500 ERR_SRV_INTERNAL
@@ -28,6 +29,7 @@ const QuerySchema = z.object({
   z: z.string().regex(int),
   tx: z.string().regex(int),
   ty: z.string().regex(int),
+  r: z.literal(String(MAP_NODES_REVISION)).optional(),
 }).strict()
 
 const CACHE_CONTROL = 'public, max-age=3600, s-maxage=604800'

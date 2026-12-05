@@ -102,6 +102,15 @@ export type GraphMapClustersResponse = {
 /** Nombre de valeurs par nœud dans `nodes` (x, y, community, degree). */
 export const MAP_NODE_STRIDE = 4
 
+/**
+ * Révision des points du fond et des tuiles (`&r=` dans l'URL de GET /api/graph/v3/map/base et
+ * /map/tiles, clé Redis du fond) : à monter quand ce qu'elles rendent change, sinon nginx (7 jours) et
+ * les navigateurs (1 h) servent l'ancienne réponse sous l'URL. 1 : sans les comptes des communautés
+ * masquées (159 ; Fanny, 05/12). Le filtre se fait en base : un masquage changé en base demande une
+ * révision de plus.
+ */
+export const MAP_NODES_REVISION = 1
+
 /** GET /api/graph/v3/map/base?v= — le fond : les plus gros degrés de toute la version. */
 export type GraphMapBaseResponse = {
   version: GraphVersion

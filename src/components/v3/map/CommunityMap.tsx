@@ -35,7 +35,7 @@ import type {
   GraphMapScreenResponse,
   GraphVersion,
 } from '@/lib/types/graphMap';
-import { MAP_CLUSTERS_REVISION, MAP_COMMUNITIES_REVISION } from '@/lib/types/graphMap';
+import { MAP_CLUSTERS_REVISION, MAP_COMMUNITIES_REVISION, MAP_NODES_REVISION } from '@/lib/types/graphMap';
 import type { CommunityCardsResponse } from '@/lib/types/community';
 import { apiRequest } from '@/lib/v3/apiRequest';
 import { markAppReturn } from '@/lib/v3/appReturn';
@@ -395,7 +395,7 @@ export function CommunityMap({
       }
       setClusterData({ clusters: clustersInMapSpace(result.data.clusters ?? [], undefined, stretch ?? 1) });
     });
-    void apiRequest<GraphMapBaseResponse>(`/api/graph/v3/map/base?v=${versionId}`).then((result) => {
+    void apiRequest<GraphMapBaseResponse>(`/api/graph/v3/map/base?v=${versionId}&r=${MAP_NODES_REVISION}`).then((result) => {
       // Fond illisible : les tuiles suffisent (une carte vide au loin, pleine de près).
       if (!cancelled) setBaseNodes(result.ok ? result.data.nodes ?? [] : []);
     });

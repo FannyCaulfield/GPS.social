@@ -46,7 +46,7 @@ import type {
   GraphMapTileResponse,
   GraphVersion,
 } from '@/lib/types/graphMap'
-import { MAP_CLUSTERS_REVISION, MAP_COMMUNITIES_REVISION } from '@/lib/types/graphMap'
+import { MAP_CLUSTERS_REVISION, MAP_COMMUNITIES_REVISION, MAP_NODES_REVISION } from '@/lib/types/graphMap'
 
 /**
  * Les communautés masquées de la version en cours (159), lues dans le catalogue. Import à la demande :
@@ -62,6 +62,19 @@ async function hiddenCommunities(): Promise<ReadonlySet<number>> {
   }
 }
 
+/**
+ * La place des comptes sans ceux d'une communauté masquée (159 ; Fanny, 05/12) : le feed et la
+ * recherche ne les allument plus sur la carte, où ils ne sont plus des points. Le post et la ligne
+ * de la recherche restent (« Mes abonnements », mes relations).
+ */
+async function withoutHiddenPlaces(positions: FeedAuthorPositions | null): Promise<FeedAuthorPositions | null> {
+  if (!positions) return positions
+  const hidden = await hiddenCommunities()
+  if (hidden.size === 0) return positions
+  const authors = Object.fromEntries(Object.entries(positions.authors).filter(([, place]) => !hidden.has(place.community)))
+  return { ...positions, authors }
+}
+
 const VERSION_KEY = 'graph:map:current_version'
 const VERSION_TTL_SECONDS = 300
 const COMMUNITIES_TTL_SECONDS = 24 * 3600
@@ -70,7 +83,7 @@ const CLUSTERS_TTL_SECONDS = 24 * 3600
 const CLUSTERS_ESTIMATED_TTL_SECONDS = 300
 const clustersKey = (version: number) => `graph:map:clusters:${version}:r${MAP_CLUSTERS_REVISION}`
 const BASE_TTL_SECONDS = 24 * 3600
-const baseKey = (version: number) => `graph:map:base:${version}`
+const baseKey = (version: number) => `graph:map:base:${version}:r${MAP_NODES_REVISION}`
 const NAMES_TTL_SECONDS = 300
 const namesKey = (version: number) => `graph:map:names:${version}`
 const ME_TTL_SECONDS = 1800
@@ -278,8 +291,8 @@ export const graphMapService = {
     return response ? { ...response, z, tx, ty } : null
   },
 
-  /** Les noms de la carte (5 minutes dans Redis). null : aucune version en cours. */
-  async names(): Promise<GraphMapNamesResponse | null> {
+  /** Tous les noms de la carte (5 minutes dans Redis). null : aucune version en cours. */
+  async allNames(): Promise<GraphMapNamesResponse | null> {
     const version = await this.currentVersion()
     if (version) {
       const cached = parseCached<GraphMapNamesResponse>(await readCache(namesKey(version.id)), 'names')
@@ -292,14 +305,26 @@ export const graphMapService = {
   },
 
   /**
+   * Les noms de la carte, sans ceux d'une communauté masquée (159 ; Fanny, 05/12 : ses comptes ne sont
+   * plus des points de la carte). Filtré après Redis : un masquage changé vaut tout de suite.
+   */
+  async names(): Promise<GraphMapNamesResponse | null> {
+    const [response, hidden] = await Promise.all([this.allNames(), hiddenCommunities()])
+    if (!response || hidden.size === 0) return response
+    return { ...response, names: response.names.filter((n) => !hidden.has(n.community)) }
+  },
+
+  /**
    * La position d'UN compte (« Voir sur la carte → » de la carte de profil, 04/11 ; 118). PAS dans
    * Redis : une lecture par l'index de la vue, le consentement relu à chaque appel. Le nom d'un
    * membre est celui de son identité, comme sur la carte. null : aucune version, compte non
-   * montrable sur la carte ou sans position, ou 118 absente — la même réponse.
+   * montrable sur la carte ou sans position, d'une communauté masquée (159 ; Fanny, 05/12), ou 118
+   * absente — la même réponse.
    */
   async account(key: string): Promise<GraphMapAccountResponse | null> {
     const read = await capped('Graph map account', () => pgGraphMapRepository.account(key))
     if (!read?.account) return null
+    if ((await hiddenCommunities()).has(read.account.community)) return null
     const [account] = await withMemberNames([read.account])
     return { version: read.version, account }
   },
@@ -342,7 +367,7 @@ export const graphMapService = {
    * sans positions).
    */
   async feedAuthors(userId: string, posts: readonly FeedPost[]): Promise<FeedAuthorPositions | null> {
-    return this.places(userId, feedPositionRequests(posts))
+    return withoutHiddenPlaces(await this.places(userId, feedPositionRequests(posts)))
   },
 
   /**
@@ -350,7 +375,7 @@ export const graphMapService = {
    * `x:`), pour la carte de la Recherche dans le panneau. Mêmes règles que `feedAuthors`.
    */
   async searchAccounts(userId: string, ids: readonly string[]): Promise<FeedAuthorPositions | null> {
-    return this.places(userId, searchPositionRequests(ids))
+    return withoutHiddenPlaces(await this.places(userId, searchPositionRequests(ids)))
   },
 
   /** La place d'une liste de comptes (121 / 126) ; null : aucune version ou 121 absente. */
@@ -363,11 +388,22 @@ export const graphMapService = {
     return read ? toFeedAuthorPositions(read.version.id, read.rows, requests) : null
   },
 
-  /** Le « @ » (C3) : les comptes suivables d'une fenêtre du graphe. null : aucune version. */
+  /**
+   * Le « @ » (C3) : les comptes suivables d'une fenêtre du graphe. null : aucune version. Sans ceux
+   * d'une communauté masquée (159 ; Fanny, 05/12), retirés après la base : `total` perd ceux qu'elle
+   * a rendus, pas ceux qu'elle a comptés sans les rendre (au-delà de MAP_SCREEN_MAX).
+   */
   async screen(
     userId: string,
     window: { minX: number; maxX: number; minY: number; maxY: number },
   ): Promise<GraphMapScreenResponse | null> {
-    return capped('Graph map screen', () => pgGraphMapRepository.screenAccounts(userId, window))
+    const [response, hidden] = await Promise.all([
+      capped('Graph map screen', () => pgGraphMapRepository.screenAccounts(userId, window)),
+      hiddenCommunities(),
+    ])
+    if (!response || hidden.size === 0) return response
+    const accounts = response.accounts.filter((a) => a.community === null || !hidden.has(a.community))
+    const dropped = response.accounts.length - accounts.length
+    return dropped === 0 ? response : { ...response, accounts, total: Math.max(accounts.length, response.total - dropped) }
   },
 }

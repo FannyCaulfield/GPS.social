@@ -22,6 +22,32 @@ import type {
   GraphMapRelationTabPointsResponse,
   GraphVersion,
 } from '@/lib/types/graphMap'
+import { MAP_RELATION_TAB_POINT_STRIDE } from '@/lib/types/graphMap'
+
+/** Les onglets où un compte d'une communauté masquée reste : ceux que je suis (Fanny, 05/12). */
+const HIDDEN_KEPT_TABS: ReadonlySet<GraphMapRelationTab> = new Set<GraphMapRelationTab>(['following', 'mutual'])
+
+/**
+ * Vous suit et À suivre sans les comptes d'une communauté masquée (159 ; Fanny, 05/12) : ni point ni
+ * nom sur la carte de Relations ; Suivi et Lien mutuel les gardent (je les suis). Catalogue illisible :
+ * rien n'est retiré.
+ */
+async function withoutHiddenUnfollowed(response: GraphMapRelationTabPointsResponse): Promise<GraphMapRelationTabPointsResponse> {
+  if (HIDDEN_KEPT_TABS.has(response.tab)) return response
+  const hidden = await communityCatalogService.hidden().catch(() => new Set<number>())
+  if (hidden.size === 0) return response
+  const points: number[] = []
+  for (let i = 0; i + MAP_RELATION_TAB_POINT_STRIDE <= response.points.length; i += MAP_RELATION_TAB_POINT_STRIDE) {
+    if (hidden.has(response.points[i + 2])) continue
+    points.push(...response.points.slice(i, i + MAP_RELATION_TAB_POINT_STRIDE))
+  }
+  return {
+    ...response,
+    points,
+    total: points.length / MAP_RELATION_TAB_POINT_STRIDE,
+    names: response.names.filter((name) => !hidden.has(name.community)),
+  }
+}
 
 /**
  * Desktop DK5 — Relations dans le panneau desktop (06/11) : la carte en pourcentages et les
@@ -170,7 +196,8 @@ export const mapRelationsService = {
    * délai dépassé, 123 absente → 503. Noms : JAMAIS bloquants — 124 absente, délai dépassé ou autre
    * panne → `names: []` (avertissement ou erreur au journal, écrits par le repository), les points
    * sortent quand même. À suivre sans 125 (22023) : l'onglet vide (`points: []`, `names: []`) dans
-   * la version en cours, pas une erreur.
+   * la version en cours, pas une erreur. Vous suit et À suivre : sans les comptes d'une communauté
+   * masquée (159 ; Fanny, 05/12), ni point ni nom — ils ne restent que dans Suivi et Lien mutuel.
    */
   async tabPoints(userId: string, tab: GraphMapRelationTab): Promise<GraphMapRelationTabPointsResponse | null> {
     const [pointsRead, names] = await Promise.all([
@@ -185,13 +212,13 @@ export const mapRelationsService = {
         // 125 absente : À suivre n'allume rien (l'avertissement est écrit par le repository).
         const version = await graphMapService.currentVersion()
         if (!version) return null
-        return { version, tab, total: 0, truncated: false, points: [], names }
+        return withoutHiddenUnfollowed({ version, tab, total: 0, truncated: false, points: [], names })
       }
       throw toUnavailable(pointsRead.error, 'Relation points unavailable')
     }
     const read = pointsRead.read
     if (!read) return null
-    return { version: read.version, tab, total: read.total, truncated: read.truncated, points: read.points, names }
+    return withoutHiddenUnfollowed({ version: read.version, tab, total: read.total, truncated: read.truncated, points: read.points, names })
   },
 }
 

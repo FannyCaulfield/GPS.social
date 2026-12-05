@@ -26,6 +26,9 @@ vi.mock('@/lib/log_utils', () => ({
   default: { logError: vi.fn(), logWarning: mockLogWarning, logInfo: vi.fn(), logDebug: vi.fn() },
 }))
 vi.mock('@/lib/services/memberIdentityService', () => ({ memberIdentitiesByIdentityOf: mockMemberIdentities }))
+// Les communautés masquées (159) viennent du catalogue, qui a ses propres tests (et son Redis).
+const mockHidden = vi.fn()
+vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { hidden: mockHidden } }))
 
 const route = await import('@/app/api/graph/v3/map/account/route')
 
@@ -43,6 +46,7 @@ let rows: any[] = []
 beforeEach(() => {
   vi.clearAllMocks()
   mockMemberIdentities.mockResolvedValue(new Map())
+  mockHidden.mockResolvedValue(new Set<number>())
   rows = []
   mockClientQuery.mockImplementation(async (text: string) => (text.startsWith('SET LOCAL') ? { rows: [] } : { rows }))
 })
@@ -158,6 +162,18 @@ describe('GET /api/graph/v3/map/account', () => {
   it('la réponse porte la version EN COURS, quelle que soit celle demandée (la page compare)', async () => {
     rows = [{ ...VERSION_ROW, person_key: `i:${IDENTITY}`, name: 'Martin', x: 0.4, y: 0.6, community: 3 }]
     expect((await call({ v: '6', key: `i:${IDENTITY}` })).body.version.id).toBe(7)
+  })
+
+  it('159 (05/12) : un compte d’une communauté masquée n’a plus de place — le même 404', async () => {
+    mockHidden.mockResolvedValue(new Set([3]))
+    rows = [{ ...VERSION_ROW, person_key: `i:${IDENTITY}`, name: 'Martin', x: 0.4, y: 0.6, community: 3 }]
+    const res = await call({ v: '7', key: `i:${IDENTITY}` })
+    expect(res.status).toBe(404)
+    expect(res.body.code).toBe('ERR_GRAPH_NODE_NOT_FOUND')
+    expect(JSON.stringify(res.body)).not.toContain('Martin')
+    // catalogue illisible : rien n'est masqué
+    mockHidden.mockRejectedValue(new Error('redis down'))
+    expect((await call({ v: '7', key: `i:${IDENTITY}` })).status).toBe(200)
   })
 
   it('jamais dans Redis (consentement relu à chaque appel)', async () => {

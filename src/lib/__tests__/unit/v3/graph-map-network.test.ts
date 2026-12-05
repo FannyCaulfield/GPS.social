@@ -113,6 +113,24 @@ describe('fond et tuiles : publics, quatre nombres par nœud', () => {
     expect([...redisStore.keys()].some((k) => k.includes('tile'))).toBe(false)
   })
 
+  it('159 (05/12) : les comptes d’une communauté masquée ne sont plus des points — filtre en base, avant la coupe', async () => {
+    for (const reply of [await callPublic(base, 'v=3&r=1'), await callPublic(tiles, 'v=3&z=4&tx=3&ty=7&r=1')]) {
+      expect(reply.status).toBeUndefined()
+      const sql = lastSql()
+      expect(sql).toContain("(to_jsonb(c) ->> 'hidden')::boolean IS TRUE")
+      expect(sql).toContain('JOIN v ON c.nodes_table = v.nodes_table')
+      // dans la sous-requête, avant ORDER BY … LIMIT : la place libérée va aux degrés suivants
+      expect(sql.indexOf('g.community <> ALL (h.ids)')).toBeGreaterThan(-1)
+      expect(sql.indexOf('g.community <> ALL (h.ids)')).toBeLessThan(sql.indexOf('LIMIT'))
+    }
+  })
+
+  it('`r` (MAP_NODES_REVISION) : facultatif ; une autre révision → 400', async () => {
+    expect((await callPublic(base, 'v=3')).status).toBeUndefined()
+    expect((await callPublic(base, 'v=3&r=2')).status).toBe(400)
+    expect((await callPublic(tiles, 'v=3&z=3&tx=0&ty=0&r=0')).status).toBe(400)
+  })
+
   it('400 : niveau ou tuile hors bornes, paramètre manquant ou inconnu', async () => {
     for (const query of ['v=3&z=2&tx=0&ty=0', 'v=3&z=9&tx=0&ty=0', 'v=3&z=3&tx=8&ty=0', 'v=3&z=3&tx=0',
       'v=3&z=3&tx=0&ty=0&limit=20000', 'v=3&z=3&tx=-1&ty=0', 'z=3&tx=0&ty=0']) {
@@ -135,7 +153,7 @@ describe('fond et tuiles : publics, quatre nombres par nœud', () => {
 
   it('le fond est gardé dans Redis sous la clé de sa version', async () => {
     await graphMapService.base()
-    expect(redisStore.has('graph:map:base:3')).toBe(true)
+    expect(redisStore.has('graph:map:base:3:r1')).toBe(true)
     mockClientQuery.mockClear()
     await graphMapService.base()
     expect(mockClientQuery).not.toHaveBeenCalled()

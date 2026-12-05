@@ -50,7 +50,8 @@ vi.mock('@/lib/repositories/network/pg-onboarding-results-repository', () => ({
 vi.mock('@/lib/repositories/jobs/pg-follow-jobs-repository', () => ({
   pgFollowJobsRepository: { getStatus: mockFollowJobStatus },
 }))
-vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { current: vi.fn() , hidden: async () => new Set<number>() } }))
+const mockHidden = vi.fn()
+vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogService: { current: vi.fn() , hidden: () => mockHidden() } }))
 vi.mock('@/lib/services/graphMapService', () => ({ graphMapService: { currentVersion: mockVersion, clusters: vi.fn() } }))
 
 const relationsRoute = await import('@/app/api/graph/v3/map/relations/route')
@@ -73,6 +74,7 @@ let rows: any[] = []
 let nameRows: any[] = []
 beforeEach(() => {
   vi.clearAllMocks()
+  mockHidden.mockResolvedValue(new Set<number>())
   rows = []
   nameRows = []
   mockClientQuery.mockImplementation(async (text: string) => {
@@ -327,6 +329,28 @@ describe('GET /api/graph/v3/map/relations/tab-points (l’onglet ouvert sur la c
       expect(res.body.tab).toBe(tab)
       expect(pointsCall()[1]).toEqual([SESSION.user.id, tab, MAP_RELATION_TAB_POINTS_MAX])
       expect(namesCall()[1]).toEqual([SESSION.user.id, tab, MAP_RELATION_NAMES_MAX])
+    }
+  })
+
+  it('159 (05/12) : Vous suit et À suivre sans les comptes d’une communauté masquée (ni point ni nom) ; Suivi et Lien mutuel les gardent', async () => {
+    mockHidden.mockResolvedValue(new Set([13]))
+    const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    for (const tab of ['followers', 'to_follow', 'following', 'mutual']) {
+      rows = [
+        { ...VERSION_ROW, x: 0.1, y: 0.2, community: 13, is_found: true },
+        { ...VERSION_ROW, x: 0.3, y: 0.4, community: 2, is_found: false },
+      ]
+      nameRows = [
+        { identity_id: A, name: 'Caché', avatar_url: null, x: 0.1, y: 0.2, community: 13 },
+        { identity_id: B, name: 'Bob', avatar_url: null, x: 0.3, y: 0.4, community: 2 },
+      ]
+      const res = await call(tabPointsRoute, { v: '7', tab })
+      expect(res.status, tab).toBe(200)
+      const kept = tab === 'following' || tab === 'mutual'
+      expect(res.body.points, tab).toEqual(kept ? [0.1, 0.2, 13, 1, 0.3, 0.4, 2, 0] : [0.3, 0.4, 2, 0])
+      expect(res.body.total, tab).toBe(kept ? 2 : 1)
+      expect(res.body.names.map((n: { name: string }) => n.name), tab).toEqual(kept ? ['Caché', 'Bob'] : ['Bob'])
     }
   })
 

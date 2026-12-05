@@ -148,7 +148,12 @@ function toFlatNodes(rows: NodeRow[]): number[] {
   return nodes
 }
 
-/** Les nœuds d'une fenêtre (ou de tout le graphe) et la version, dans la MÊME requête. */
+/**
+ * Les nœuds d'une fenêtre (ou de tout le graphe) et la version, dans la MÊME requête. Sans les comptes
+ * d'une communauté masquée (159, `hidden` lu par to_jsonb : sans 159, rien n'est retiré ; Fanny, 05/12) :
+ * ils ne sont plus des points de la carte, la place libérée va aux degrés suivants. Un masquage changé
+ * en base : monter MAP_NODES_REVISION (nginx garde ces réponses 7 jours, Redis le fond 24 h).
+ */
 async function readNodes(
   where: string,
   params: number[],
@@ -157,13 +162,21 @@ async function readNodes(
   return transactionGraph(async (client) => {
     await client.query(`SET LOCAL statement_timeout = ${MAP_READ_TIMEOUT_MS}`)
     const res = await client.query<NodeRow>(
-      `WITH v AS (SELECT id, calculated_at FROM graph.versions WHERE is_current)
+      `WITH v AS (SELECT id, calculated_at, nodes_table FROM graph.versions WHERE is_current),
+       h AS (
+         SELECT COALESCE(array_agg(c.community), '{}') AS ids
+         FROM graph.communities c
+         JOIN v ON c.nodes_table = v.nodes_table
+         WHERE (to_jsonb(c) ->> 'hidden')::boolean IS TRUE
+       )
        SELECT v.id, v.calculated_at, n.x, n.y, n.community, n.degree
        FROM v
+       CROSS JOIN h
        LEFT JOIN LATERAL (
          SELECT g.x, g.y, g.community, g.degree
          FROM ${GRAPH_CURRENT_RELATION} g
-         WHERE g.x IS NOT NULL AND g.y IS NOT NULL AND g.community IS NOT NULL ${where}
+         WHERE g.x IS NOT NULL AND g.y IS NOT NULL AND g.community IS NOT NULL
+           AND g.community <> ALL (h.ids) ${where}
          ORDER BY g.degree DESC NULLS LAST, g.x, g.y
          LIMIT ${limit}
        ) n ON true`,

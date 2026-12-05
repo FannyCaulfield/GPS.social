@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import type { GraphMapTileResponse } from '@/lib/types/graphMap';
+import { MAP_NODES_REVISION, type GraphMapTileResponse } from '@/lib/types/graphMap';
 import { apiRequest } from '@/lib/v3/apiRequest';
 import { graphWindow, positionKey, tileKey, tilesToKeep, wantedTiles, type TileId } from '@/lib/v3/map/network';
 import { toMapSpace } from '@/lib/v3/map/view';
@@ -99,7 +99,7 @@ export function useNetworkTiles({
         if (inFlight.current.size >= MAX_IN_FLIGHT) break;
         inFlight.current.add(key);
         void apiRequest<GraphMapTileResponse>(
-          `/api/graph/v3/map/tiles?v=${versionId}&z=${tile.z}&tx=${tile.tx}&ty=${tile.ty}`,
+          `/api/graph/v3/map/tiles?v=${versionId}&z=${tile.z}&tx=${tile.tx}&ty=${tile.ty}&r=${MAP_NODES_REVISION}`,
           { signal: controller.signal },
         ).then((result) => {
           inFlight.current.delete(key);

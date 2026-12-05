@@ -5,7 +5,7 @@ import { withPublicValidation } from '@/lib/validation/middleware'
 import { apiError, internalErrorResponse } from '@/lib/api-errors'
 import { graphMapService } from '@/lib/services/graphMapService'
 import { versionedCacheControl } from '@/lib/services/graphVersionCache'
-import type { GraphMapBaseResponse } from '@/lib/types/graphMap'
+import { MAP_NODES_REVISION, type GraphMapBaseResponse } from '@/lib/types/graphMap'
 
 /**
  * GET /api/graph/v3/map/base?v=<version> — le fond de l'échelle Réseau de la carte v3 (C2) : les
@@ -14,14 +14,17 @@ import type { GraphMapBaseResponse } from '@/lib/types/graphMap'
  *
  * `v` = `graph.versions.id` (comme GET /api/graph/v3/communities) : réponse gardée longtemps
  * (navigateur 1 h, nginx 7 jours) ; une page restée sur une ancienne version reçoit la version en
- * cours, qui dit son numéro, en `no-store`.
+ * cours, qui dit son numéro, en `no-store`. `r` = MAP_NODES_REVISION (facultatif ; une autre révision :
+ * 400) : une nouvelle URL quand les points changent (sans les communautés masquées, 05/12).
  *
  * 200 GraphMapBaseResponse · 400 ERR_SRV_VALIDATION · 429 (120 / 5 min par IP)
  * 503 ERR_SRV_UNAVAILABLE (au-delà de 10 s, aucune version en cours) · 500 ERR_SRV_INTERNAL
  */
 const ROUTE = 'GET /api/graph/v3/map/base'
 
-const QuerySchema = z.object({ v: z.string().regex(/^[1-9][0-9]{0,8}$/) }).strict()
+const QuerySchema = z
+  .object({ v: z.string().regex(/^[1-9][0-9]{0,8}$/), r: z.literal(String(MAP_NODES_REVISION)).optional() })
+  .strict()
 
 const CACHE_CONTROL = 'public, max-age=3600, s-maxage=604800'
 
