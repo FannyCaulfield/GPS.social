@@ -7,9 +7,9 @@ import { feedAuthorLookup } from '@/lib/v3/feedAuthor'
 /**
  * GET /api/contents/feed, /community et /communities — les routes qui servent le feed (F6).
  * Routes, service et client du service réels ; middleware, lecture du graphe, Redis, état des
- * actions (F10), logger et `fetch` mockés (`TEST_SKIP_DB=1`). Rien ne parle au service feed. Les
- * trois chemins de la communauté sont testés sur vraie base dans
- * pg-viewer-community-repository.test.ts. `NextResponse.json` est mocké par setup.ts : la réponse
+ * actions (F10), logger et `fetch` mockés (`TEST_SKIP_DB=1`). Rien ne parle au service feed. La
+ * règle de la communauté (185, `network.member_place`) est testée sur vraie base dans
+ * pg-member-place.test.ts. `NextResponse.json` est mocké par setup.ts : la réponse
  * est `{ data, status? }` (pas de `status` = 200).
  */
 
@@ -33,6 +33,11 @@ vi.mock('@/lib/validation/middleware', () => ({
   withValidation: (_schema: unknown, handler: (request: any, data: any, session: any) => Promise<any>) => {
     return async (request: any, data: any, session: any) => handler(request, data, session)
   },
+}))
+// L'empreinte des jobs (185 : dans la clé de ma communauté).
+const mockFingerprint = vi.fn(async () => 'fp')
+vi.mock('@/lib/repositories/network/pg-onboarding-results-repository', () => ({
+  pgOnboardingResultsRepository: { getJobsFingerprint: () => mockFingerprint() },
 }))
 vi.mock('@/lib/repositories/graph/pg-viewer-community-repository', () => ({
   pgViewerCommunityRepository: { resolveViewerCommunity: mockResolveCommunity },
@@ -523,6 +528,54 @@ describe('GET /api/contents/feed', () => {
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
+  describe('verified=1 : le feed « vérifiés » (08/12), filtré par le service', () => {
+    it('Global filtré : verified=1 relayé, meta.verified, le compteur des seuls auteurs vérifiés', async () => {
+      service(200, [BLUESKY_POST], { 'X-Feed-Verified': '1', 'X-Feed-Window-Posts': '42' })
+      const body = (await getFeed({ mode: 'global', verified: '1' })).data
+      expect(sent()).toEqual({ limit: '200', verified: '1' })
+      expect(body.meta).toMatchObject({ served: 'global', verified: true, windowPosts: 42 })
+      expect(body.posts).toHaveLength(1)
+    })
+
+    it('« Mes abonnements » filtré : jamais de repli sur le Global (pas de fallback), liste vide servie telle quelle', async () => {
+      service(200, [], { 'X-Feed-Verified': '1', 'X-Feed-Viewer': 'follows' })
+      const body = (await getFeed({ verified: '1' })).data
+      expect(sent()).toEqual({ limit: '200', verified: '1' })
+      expect(sentViewer()).toBe('user-1')
+      expect(body.posts).toEqual([])
+      expect(body.meta).toMatchObject({ served: 'personal', fallbackReason: null, verified: true })
+    })
+
+    it('Communauté filtrée : son id et verified=1', async () => {
+      service(200, [BLUESKY_POST], { 'X-Feed-Verified': '1', 'X-Feed-Community': 'ranked' })
+      const body = (await getFeed({ mode: 'community', community: '6', verified: '1' })).data
+      expect(sent()).toEqual({ limit: '200', community: '6', verified: '1' })
+      expect(body.meta).toMatchObject({ served: 'community', community: { id: 6, state: 'ranked' }, verified: true })
+    })
+
+    it('un service qui ne sait pas filtrer (pas de X-Feed-Verified) : 503 ERR_FEED_FILTER_UNAVAILABLE, jamais le feed entier', async () => {
+      service(200, [BLUESKY_POST, MASTODON_POST], { 'X-Feed-Window-Posts': '1803' })
+      const response = await getFeed({ mode: 'global', verified: '1' })
+      expect(response.status).toBe(503)
+      expect(response.data.code).toBe('ERR_FEED_FILTER_UNAVAILABLE')
+      expect(ERROR_RECOVERY.ERR_FEED_FILTER_UNAVAILABLE).toBe('retry')
+      expect(response.data).not.toHaveProperty('posts')
+    })
+
+    it('sans le paramètre : rien de changé, pas de meta.verified', async () => {
+      service(200, [BLUESKY_POST], {})
+      const body = (await getFeed({ mode: 'global' })).data
+      expect(sent()).toEqual({ limit: '200' })
+      expect(body.meta).not.toHaveProperty('verified')
+    })
+
+    it('une autre valeur que 1 : 400, aucun appel au service', async () => {
+      const response = await getFeed({ mode: 'global', verified: 'true' })
+      expect(response.status).toBe(400)
+      expect(mockFetch).not.toHaveBeenCalled()
+    })
+  })
+
   it('limite de débit : 120 / 5 min par personne', () => {
     expect(RATE_LIMIT_CONFIGS['/api/contents/feed']).toMatchObject({ windowMs: 300_000, maxRequests: 120, identifier: 'userId' })
   })
@@ -533,17 +586,25 @@ describe('GET /api/contents/community', () => {
     expect((await getCommunity(null)).status).toBe(401)
   })
 
-  it('ma communauté, lue en base puis mise en cache 10 min, par version du graphe (C6)', async () => {
+  it('ma communauté, lue en base puis mise en cache 10 min, par version du graphe (C6) et empreinte des jobs (185)', async () => {
     const response = await getCommunity()
     expect(response.status ?? 200).toBe(200)
     expect(response.data).toEqual({ community: 3 })
-    expect(mockRedisSet).toHaveBeenCalledWith('feed:community:3:user-1', JSON.stringify({ community: 3 }), 600)
+    expect(mockRedisSet).toHaveBeenCalledWith('feed:community:3:user-1:fp', JSON.stringify({ community: 3 }), 600)
+    expect(mockRedisGet).toHaveBeenCalledWith('feed:community:3:user-1:fp')
+  })
+
+  it('empreinte illisible (185) : lue en base, ni lecture ni écriture du cache', async () => {
+    mockFingerprint.mockRejectedValueOnce(new Error('jobs down'))
+    expect((await getCommunity()).data).toEqual({ community: 3 })
+    expect(mockRedisGet).not.toHaveBeenCalled()
+    expect(mockRedisSet).not.toHaveBeenCalled()
   })
 
   it('null sans pont vers le graphe — et le null est mis en cache aussi', async () => {
     mockResolveCommunity.mockResolvedValue(null)
     expect((await getCommunity()).data).toEqual({ community: null })
-    expect(mockRedisSet).toHaveBeenCalledWith('feed:community:3:user-1', JSON.stringify({ community: null }), 600)
+    expect(mockRedisSet).toHaveBeenCalledWith('feed:community:3:user-1:fp', JSON.stringify({ community: null }), 600)
   })
 
   it('servie depuis le cache : la base n’est pas lue (0 et null compris)', async () => {

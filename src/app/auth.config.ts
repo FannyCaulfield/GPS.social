@@ -19,6 +19,8 @@ import { verifyCredentialsSignature } from '@/lib/auth/credentials-signature'
 import { verifyMastodonIdentity } from '@/lib/auth/mastodon-identity'
 import { sameOriginRedirect } from '@/lib/auth/same-origin-redirect'
 import { connectionErrorPath } from '@/lib/auth/onboarding-error-redirect'
+import { offerTransferFromSignIn } from '@/lib/auth/accountTransferOffer'
+import type { TransferDisplay, TransferProvider, TransferTokens } from '@/lib/auth/accountTransferProof'
 
 import { auth } from "./auth"
 
@@ -39,6 +41,35 @@ async function signInErrorPath(authError: string): Promise<string> {
     // Hors d'une requête (tests) : l'aiguillage.
   }
   return connectionErrorPath(authError, callbackUrl)
+}
+
+/**
+ * Au refus « déjà lié à un autre profil » : la preuve du rattachement, côté serveur, et son cookie
+ * (docs/etat/ETAT_transfert_compte.md). Les jetons neufs de l'échange OAuth y sont gardés chiffrés.
+ */
+async function offerTransfer(
+  provider: string,
+  account: Account,
+  keptUserId: string,
+  otherUserId: string,
+  details: { providerAccountId: string; instance: string; display: TransferDisplay }
+): Promise<void> {
+  const tokens: TransferTokens = {
+    access_token: account.access_token ?? null,
+    refresh_token: account.refresh_token ?? null,
+    expires_at: account.expires_at ?? null,
+    token_type: account.token_type ?? null,
+    scope: account.scope ?? null,
+    id_token: account.id_token ?? null,
+    session_state: typeof account.session_state === 'string' ? account.session_state : null,
+  }
+  await offerTransferFromSignIn({
+    provider: provider as TransferProvider,
+    keptUserId,
+    otherUserId,
+    tokens: tokens.access_token ? tokens : null,
+    ...details,
+  })
 }
 
 type NetworkProvider = 'bluesky' | 'mastodon' | 'youtube'
@@ -193,6 +224,11 @@ export const authConfig = {
               mastodonId: mastodonProfile.id,
               instance
             });
+            await offerTransfer('mastodon', account, session.user.id, existingUser.id, {
+              providerAccountId: mastodonProfile.id,
+              instance,
+              display: { name: mastodonProfile.display_name || null, handle: mastodonProfile.username || null, avatar: mastodonProfile.avatar || null },
+            });
             return signInErrorPath('MastodonAccountAlreadyLinked');
           }
 
@@ -232,6 +268,16 @@ export const authConfig = {
               logger.logError('Auth', 'signIn', 'This Bluesky account is already linked to another user', session.user.id, {
                 existingUserId: existingUser.id,
                 blueskyId: account.providerAccountId
+              });
+              const blueskyProfile = profile && isBlueskyProfile(profile) ? profile : undefined;
+              await offerTransfer('bluesky', account, session.user.id, existingUser.id, {
+                providerAccountId: account.providerAccountId,
+                instance: '',
+                display: {
+                  name: blueskyProfile?.displayName ?? blueskyProfile?.name ?? null,
+                  handle: blueskyProfile?.handle ?? null,
+                  avatar: null,
+                },
               });
               return signInErrorPath('BlueskyAccountAlreadyLinked');
             }
@@ -273,6 +319,16 @@ export const authConfig = {
               existingUserId: existingUser.id,
               twitterId: account.providerAccountId
             });
+            const twitterProfile = profile && isTwitterProfile(profile) ? profile : undefined;
+            await offerTransfer('twitter', account, session.user.id, existingUser.id, {
+              providerAccountId: account.providerAccountId,
+              instance: '',
+              display: {
+                name: twitterProfile?.data.name ?? null,
+                handle: twitterProfile?.data.username ?? null,
+                avatar: twitterProfile?.data.profile_image_url ?? null,
+              },
+            });
             return signInErrorPath('TwitterAccountAlreadyLinked');
           }
         }
@@ -298,6 +354,12 @@ export const authConfig = {
               existingUserId: existingUser.id,
               provider: account.provider,
               providerAccountId: account.providerAccountId,
+            });
+            const linkProfile = profile as (YouTubeProfile | LinkedInProfile | undefined);
+            await offerTransfer(account.provider, account, session.user.id, existingUser.id, {
+              providerAccountId: account.providerAccountId,
+              instance: '',
+              display: { name: linkProfile?.name ?? null, handle: null, avatar: linkProfile?.picture ?? null },
             });
             return signInErrorPath(`${label}AccountAlreadyLinked`);
           }
@@ -370,6 +432,14 @@ export const authConfig = {
           })
 
           void enqueueNetworkSyncJobBestEffort(targetUserId, enqueuedNetworkProvider)
+        }
+
+        // « Ma communauté » (185) : un compte lié ou relié change ma place (un X lié = son nœud) ;
+        // la carte et les pastilles du feed la relisent. Jamais bloquant.
+        const placeUserIds = new Set([session?.user?.id, targetUserId].filter((id): id is string => typeof id === 'string' && id !== ''))
+        if (placeUserIds.size > 0) {
+          const { clearMemberPlaceCaches } = await import('@/lib/services/memberPlaceCache')
+          await Promise.all([...placeUserIds].map((id) => clearMemberPlaceCaches(id, `signIn:${account.provider}`)))
         }
         return true;
       } catch (error) {

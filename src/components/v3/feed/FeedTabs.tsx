@@ -1,6 +1,6 @@
 'use client';
 
-import { Globe, PushPin, X } from '@phosphor-icons/react';
+import { Globe, PushPin, SealCheck, X } from '@phosphor-icons/react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useRef, type CSSProperties, type KeyboardEvent } from 'react';
@@ -43,6 +43,7 @@ export function FeedTabs({
   panelId,
   className,
   onRemoveCommunity,
+  verified,
 }: {
   pills: readonly FeedPillItem[];
   active: FeedPill;
@@ -55,6 +56,12 @@ export function FeedTabs({
    * Absent (mobile) : les pastilles d'avant.
    */
   onRemoveCommunity?: () => void;
+  /**
+   * L'interrupteur « Vérifiés » (08/12) : au bout du bandeau, hors de la rangée qui défile (il reste
+   * à l'écran quand on fait défiler les pastilles) et hors du tablist (ce n'est pas un onglet : un
+   * bouton à deux états, `aria-pressed`). Absent : pas d'interrupteur (vitrine, barre de la fiche).
+   */
+  verified?: { on: boolean; onToggle: () => void };
 }) {
   const t = useTranslations('v3Feed.tabs');
   const label = useFeedPillLabel();
@@ -97,7 +104,8 @@ export function FeedTabs({
 
   return (
     <div className="group/feedtabs relative flex min-w-0 flex-col">
-    <div ref={rowRef} role="tablist" aria-label={t('label')} onKeyDown={onKeyDown} className={clsx('scrollbar-hidden flex items-center gap-2 overflow-x-auto px-6 py-1', className)}>
+    <div className="flex min-w-0 items-center">
+    <div ref={rowRef} role="tablist" aria-label={t('label')} onKeyDown={onKeyDown} className={clsx('scrollbar-hidden flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-6 py-1', verified && 'pr-3', className)}>
       {pills.map((item) => {
         const selected = item.key === activeKey;
         const global = item.pill.kind === 'global';
@@ -153,6 +161,8 @@ export function FeedTabs({
         );
       })}
     </div>
+    {verified ? <VerifiedToggle on={verified.on} onToggle={verified.onToggle} /> : null}
+    </div>
     {/* La bulle de 🌐 Global (20/11, retours du designer) : celle des boutons de la carte
         (`SubTooltip`), au survol ou au focus clavier de la pastille, desktop seulement. Hors de la rangée,
         qui défile et la couperait ; posée sous la pastille par une ancre CSS (`anchor()`), sans mesure.
@@ -171,3 +181,33 @@ export function FeedTabs({
     </div>
   );
 }
+/**
+ * L'interrupteur « Vérifiés » (08/12, texte et icône choisis par Fanny) : une pastille de la même
+ * famille, l'icône du badge (Phosphor `SealCheck`, en contour éteint, pleine allumé) et « Vérifiés » ;
+ * allumé, au fond de la marque comme une pastille cochée. Le lecteur d'écran lit « Comptes vérifiés ou
+ * certifiés uniquement » et son état (`aria-pressed`). Non dessiné : `A_VOIR_DESIGNER_feeds.md`.
+ */
+export function VerifiedToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  const t = useTranslations('v3Feed.tabs');
+  return (
+    <span className="flex shrink-0 items-center gap-2 py-1 pr-6">
+      <span aria-hidden="true" className="h-8 w-px shrink-0 bg-interactive/40" />
+      <button
+        type="button"
+        aria-pressed={on}
+        aria-label={t('verifiedLabel')}
+        onClick={onToggle}
+        data-feed-verified-toggle=""
+        className={clsx(
+          'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-pill border-[0.5px] border-tab px-3 py-2 font-body text-label leading-[16px] font-medium whitespace-nowrap',
+          'transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none',
+          on ? 'bg-brand text-on-brand' : 'bg-surface-soft text-on-bg hover:bg-interactive/20',
+        )}
+      >
+        <SealCheck aria-hidden="true" focusable="false" size={20} weight={on ? 'fill' : 'regular'} />
+        <span aria-hidden="true">{t('verified')}</span>
+      </button>
+    </span>
+  );
+}
+

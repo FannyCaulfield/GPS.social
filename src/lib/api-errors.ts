@@ -34,6 +34,8 @@ export const API_ERROR_CODES = [
   'ERR_AUTH_NOT_LINKED', // 400 — ce fournisseur n'est pas lié à ce compte
   'ERR_AUTH_ACCOUNT_ALREADY_LINKED', // redirection `/auth/error?error=…AccountAlreadyLinked`, jamais en JSON
   'ERR_AUTH_DENIED', // redirection `/auth/signin?error=OAuthCallbackError` (autorisation refusée chez le fournisseur), jamais en JSON
+  'ERR_AUTH_TRANSFER_EXPIRED', // 410 — rattacher ici : la preuve de la connexion a plus de 10 min, ou n'est plus là
+  'ERR_AUTH_TRANSFER_JOB_RUNNING', // 409 — rattacher ici : un import, une synchro, un suivi de l'autre profil tourne encore
 
   // BSKY — Bluesky / atproto
   'ERR_BSKY_HANDLE_NOT_FOUND', // 404 — le handle ne résout pas
@@ -62,6 +64,7 @@ export const API_ERROR_CODES = [
   'ERR_UPLOAD_INVALID_FORMAT', // 400 — pas un fichier, ou pas un .js / .json
   'ERR_UPLOAD_TOO_LARGE', // 400 — au-dessus du plafond
   'ERR_UPLOAD_CONTENT_REJECTED', // 400 — contenu refusé par l'analyse de sécurité
+  'ERR_UPLOAD_ARCHIVE_BUSY', // 409 — supprimer son archive : un import de cette archive, ou un suivi qui la lit, attend ou tourne
 
   // JOB — suivi d'import
   'ERR_JOB_NOT_FOUND', // 404 — inconnu, ou pas à cette personne (même réponse, volontairement)
@@ -81,6 +84,7 @@ export const API_ERROR_CODES = [
   'ERR_FEED_NETWORK_UNAVAILABLE', // 502 — le réseau n'a pas répondu (panne, délai) : à réessayer
   'ERR_FEED_NETWORK_RATE_LIMITED', // 429 — quota du réseau atteint, `retryAfter` en secondes ; jamais une reconnexion
   'ERR_FEED_SERVICE_UNAVAILABLE', // 503 — le service qui classe les feeds ne répond pas (délai, panne, secours vide) : à réessayer (F6)
+  'ERR_FEED_FILTER_UNAVAILABLE', // 503 — le feed « vérifiés » demandé, le service ne sait pas encore le filtrer (08/12) : à réessayer plus tard, ou voir tous les posts
   // FEED — publier un post depuis l'onglet Feeds (bouton +, 04/11). `network` : 'bluesky' | 'mastodon'
   'ERR_FEED_POST_TOO_LONG', // 400 — le texte dépasse la limite du réseau (300 graphèmes Bluesky, celle de l'instance Mastodon) ; `limit`
   'ERR_FEED_MEDIA_REJECTED', // 422 — le réseau a refusé une image (poids, format)

@@ -16,6 +16,14 @@ export function unlinkAccount(provider: UnlinkableProvider): Promise<ApiResult<u
   return apiRequest('/api/auth/unlink', { method: 'POST', body: JSON.stringify({ provider }) });
 }
 
+/**
+ * DELETE /api/archive — supprimer son archive X ou LinkedIn (Mes archives, 08/12/2026). Codes
+ * attendus : ERR_UPLOAD_ARCHIVE_BUSY (retry : un import ou un suivi la lit), ERR_SRV_UNAVAILABLE.
+ */
+export function deleteArchive(network: 'twitter' | 'linkedin'): Promise<ApiResult<{ deleted: boolean; cancelledFollowJob: boolean }>> {
+  return apiRequest(`/api/archive?network=${network}`, { method: 'DELETE' });
+}
+
 /** DELETE /api/delete — suppression du compte, sans corps. */
 export function deleteAccount(): Promise<ApiResult<unknown>> {
   return apiRequest('/api/delete', { method: 'DELETE' });

@@ -184,7 +184,7 @@ describe('DK4 : mobile inchangé, desktop seulement', () => {
 
   it('seul le feed du panneau demande les places et allume la carte', () => {
     const screen = read('src/app/[locale]/(app)/app/feed/FeedScreen.tsx')
-    expect(screen).toContain('useFeed(pill, arrival?.response ?? null, { positions: inPanel })')
+    expect(screen).toContain('useFeed(pill, arrival?.response ?? null, { positions: inPanel, verified })')
     expect(screen).toMatch(/useFeedMapLink\(\{ enabled: inPanel && /)
   })
 

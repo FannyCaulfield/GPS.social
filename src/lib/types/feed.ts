@@ -4,6 +4,7 @@
  * Contrat du service : NOTE_feeds_F4_2026-10-06.md.
  */
 import { FEED_PLATFORMS, type FeedActionState, type FeedPlatform } from './feedActions'
+import type { MemberBadge } from '../v3/memberBadge'
 
 export const FEED_MODES = ['personal', 'global', 'community'] as const
 export type FeedMode = (typeof FEED_MODES)[number]
@@ -62,6 +63,8 @@ interface FeedPostFields {
   handle: string
   displayName: string | null
   avatarUrl: string | null
+  /** Le badge « Certifié » / « Vérifié » de l'auteur membre (07/12) ; absent pour un non-membre. */
+  badge?: MemberBadge | null
   /** Toujours du texte brut : le HTML d'un post Mastodon est nettoyé par la route. */
   text: string
   createdAt: string
@@ -95,6 +98,11 @@ export interface FeedNetworkPost extends FeedPostFields {
    * /api/contents/author).
    */
   authorKey?: string | null
+  /**
+   * Le post d'une PERSONNE MORALE (le service le rend avec son `public_account_id`, 029) : l'étiquette
+   * « Organisation » de l'en-tête (08/12). Posé par `toFeedPost`, retrouvée ou non ; absent pour un membre.
+   */
+  organisation?: boolean
   /** Le post cité, quand ce post en cite un et que le service l'a lu ; absent sinon. */
   quote?: FeedQuote | null
   /**
@@ -203,6 +211,11 @@ export interface FeedMeta {
   windowPosts: number | null
   /** true : réponse de secours du service (son Redis ne répond pas). */
   snapshot: boolean
+  /**
+   * Le feed « vérifiés » (08/12) : true quand la liste ne garde que les auteurs Certifiés ou Vérifiés
+   * (`verified=1`, filtré par le service) ; `windowPosts` compte alors ces seuls auteurs. Absent : pas de filtre.
+   */
+  verified?: boolean
 }
 
 export interface FeedResponse {

@@ -34,10 +34,12 @@ export const SupportRequestSchema = z.object({
 // Schémas pour /api/newsletter/request
 /**
  * Origine d'un consentement écrit depuis le navigateur (F13, 060) : `sheet` = « Continuer » sur
- * la sheet de l'onglet Feeds (vaut « sheet vue »), `settings` = Réglages (défaut). `default`
- * (ligne semée à la création du compte) ne vient jamais du navigateur : refusé ici.
+ * la sheet de l'onglet Feeds (vaut « sheet vue »), `settings` = Réglages (défaut), `transfer` =
+ * l'écran « reprendre vos choix » après un rattachement de compte (178 ; la route ne l'accepte que
+ * si ces choix attendent côté serveur). `default` (ligne semée à la création du compte) ne vient
+ * jamais du navigateur : refusé ici.
  */
-export const ConsentOriginSchema = z.enum(['sheet', 'settings']);
+export const ConsentOriginSchema = z.enum(['sheet', 'settings', 'transfer']);
 
 /**
  * Les types qu'écrit POST /api/newsletter/request. Pas `automatic_reconnect` :

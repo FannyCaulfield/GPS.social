@@ -12,6 +12,7 @@ import { apiError, internalErrorResponse, type ApiErrorCode } from '@/lib/api-er
 import { notifyFeedConsentChange, toFeedConsentAccount } from '@/lib/consent/feed-consent-notifier'
 import { recordMemberHistory } from '@/lib/services/memberHistoryService'
 import { linkedAccountLabel } from '@/lib/v3/memberHistory'
+import { clearMemberPlaceCaches } from '@/lib/services/memberPlaceCache'
 
 // Classe d'erreur pour la déliaison de compte (interne au module)
 class UnlinkError extends Error {
@@ -130,6 +131,10 @@ async function unlinkHandler(_req: Request, data: UnlinkRequest, session: any) {
       logger.logError('API', 'POST /api/auth/unlink', 'Error deleting account', userId, { provider, error: deleteErr })
       throw new UnlinkError('Database error', 'ERR_SRV_INTERNAL', 500)
     }
+
+    // « Ma communauté » (185) : délier X (ou un réseau dont les abonnements comptaient) change ma
+    // place ; la carte et les pastilles du feed la relisent. Jamais bloquant.
+    await clearMemberPlaceCaches(userId, 'unlink')
 
     // Journal de « Votre historique » (136), après la suppression réussie ; jamais bloquant.
     // Pas d'équivalent dans DELETE /api/delete : la cascade du compte efface le journal.

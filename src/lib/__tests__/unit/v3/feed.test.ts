@@ -337,6 +337,13 @@ describe('feedApiParams', () => {
     expect(feedApiParams({ mode: 'personal' }, 'user-1')).toEqual({ limit: FEED_LIMIT, viewer: 'user-1', fallback: true })
   })
 
+  it('« Vérifiés » (08/12) : verified partout ; « Mes abonnements » filtré sans fallback (jamais le Global à la place)', () => {
+    expect(feedApiParams({ mode: 'personal' }, 'user-1', true)).toEqual({ limit: FEED_LIMIT, viewer: 'user-1', verified: true })
+    expect(feedApiParams({ mode: 'global' }, 'user-1', true)).toEqual({ limit: 200, verified: true })
+    expect(feedApiParams({ mode: 'community', community: 4 }, 'user-1', true)).toEqual({ limit: 200, community: 4, verified: true })
+    expect(feedApiParams({ mode: 'community', community: null }, 'user-1', true)).toEqual({ limit: 200, verified: true })
+  })
+
   it('Global et Communauté : jamais de viewer', () => {
     expect(feedApiParams({ mode: 'global' }, 'user-1')).toEqual({ limit: 200 })
     expect(feedApiParams({ mode: 'community', community: 0 }, 'user-1')).toEqual({ limit: 200, community: 0 })
@@ -345,6 +352,11 @@ describe('feedApiParams', () => {
 })
 
 describe('buildFeedMeta', () => {
+  it('« Vérifiés » : meta.verified seulement quand le service dit avoir filtré', () => {
+    expect(buildFeedMeta({ mode: 'global' }, headers({ verified: '1' }), 3).verified).toBe(true)
+    expect(buildFeedMeta({ mode: 'global' }, headers({}), 3)).not.toHaveProperty('verified')
+  })
+
   it('Personnel servi', () => {
     const meta = buildFeedMeta(
       { mode: 'personal' },

@@ -19,6 +19,8 @@ export const MEMBER_HISTORY_KINDS = [
   // Les signets (167, 26/11/2026) : gardé ou retiré chez gps.social, quoi qu'en dise le réseau.
   'bookmark',
   'unbookmark',
+  // Une archive X ou LinkedIn supprimée par la personne (184, 08/12/2026), platform = twitter | linkedin.
+  'archive_delete',
 ] as const
 export type MemberHistoryKind = (typeof MEMBER_HISTORY_KINDS)[number]
 

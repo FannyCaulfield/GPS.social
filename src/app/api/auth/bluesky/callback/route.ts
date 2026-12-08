@@ -16,6 +16,7 @@ import { connectionErrorPath, onboardingErrorResponse } from '@/lib/auth/onboard
 import { isOnboardingCallbackPath } from '@/lib/onboarding/callback';
 import { seedFeedConsentForNewMember } from '@/lib/consent/seedFeedConsent';
 import { recordAccountProfile } from '@/lib/services/memberIdentityService';
+import { withTransferOffer } from '@/lib/auth/accountTransferOffer';
 
 export const runtime = 'nodejs'
 
@@ -132,6 +133,8 @@ async function callbackHandler(request: NextRequest) {
               handle: profileData.handle,
               displayName: profileData.displayName,
               avatar: profileData.avatar,
+              // Badge (07/12) : null = profil lu, aucune certification.
+              verification: profileData.verification ?? null,
             };
             profileFetched = true;
             handle = profileData.handle; // Update handle for token storage
@@ -169,6 +172,7 @@ async function callbackHandler(request: NextRequest) {
             handle: profileData.handle,
             displayName: profileData.displayName,
             avatar: profileData.avatar,
+            verification: profileData.verification ?? null,
           };
           handle = profileData.handle;
         }
@@ -196,7 +200,19 @@ async function callbackHandler(request: NextRequest) {
       // Droit sur la page de retour de la connexion (réseau du state : Bluesky ou Eurosky), sinon
       // l'aiguillage /auth/error. NEXTAUTH_URL : derrière le proxy, l'origine peut être l'hôte interne.
       const baseUrl = process.env.NEXTAUTH_URL || request.nextUrl.origin;
-      return NextResponse.redirect(new URL(connectionErrorPath('BlueskyAccountAlreadyLinked', redirectPath), baseUrl));
+      // Rattacher ici (ETAT_transfert_compte.md) : la preuve côté serveur, son cookie sur la redirection.
+      return withTransferOffer(
+        NextResponse.redirect(new URL(connectionErrorPath('BlueskyAccountAlreadyLinked', redirectPath), baseUrl)),
+        {
+          provider: 'bluesky',
+          providerAccountId: did,
+          instance: '',
+          keptUserId: userId,
+          otherUserId: existingUser.id,
+          tokens: accessToken ? { access_token: accessToken, refresh_token: refreshToken ?? null, token_type: tokenType ?? null, scope: scope ?? null } : null,
+          display: { name: profile.displayName ?? null, handle: profile.handle && profile.handle !== did ? profile.handle : null, avatar: profile.avatar ?? null },
+        }
+      );
     }
 
     if (existingUser) {
@@ -293,7 +309,7 @@ async function callbackHandler(request: NextRequest) {
     // Le nom et la photo du compte, pour l'identité de la personne (102). Jamais bloquant ; rien
     // d'écrit si le profil n'a pas pu être lu (handle = DID, pas de nom).
     await recordAccountProfile(userId!, 'bluesky', { id: did },
-      { displayName: profile.displayName, avatar: profile.avatar, username: profile.handle })
+      { displayName: profile.displayName, avatar: profile.avatar, username: profile.handle, verification: profile.verification })
 
     // Prepare user payload
     userPayload = {

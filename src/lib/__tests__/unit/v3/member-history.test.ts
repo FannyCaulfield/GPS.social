@@ -18,9 +18,9 @@ describe('feedHistoryKind', () => {
     expect(feedHistoryKind('repost', true)).toBe('unrepost')
   })
 
-  it('les dix sortes de la contrainte CHECK (136, 139 : sign_in, 167 : les signets), ni plus ni moins', () => {
+  it('les onze sortes de la contrainte CHECK (136, 139 : sign_in, 167 : les signets, 184 : archive_delete), ni plus ni moins', () => {
     expect([...MEMBER_HISTORY_KINDS].sort()).toEqual(
-      ['account_link', 'account_unlink', 'bookmark', 'identity_change', 'like', 'repost', 'sign_in', 'unbookmark', 'unlike', 'unrepost']
+      ['account_link', 'account_unlink', 'archive_delete', 'bookmark', 'identity_change', 'like', 'repost', 'sign_in', 'unbookmark', 'unlike', 'unrepost']
     )
   })
 

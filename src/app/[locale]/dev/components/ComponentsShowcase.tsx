@@ -6,6 +6,7 @@ import { ArrowRight, BookOpen } from 'lucide-react';
 import { createContext, useContext, useEffect, useId, useState, type ComponentType, type ReactNode } from 'react';
 import { BottomCard, type BottomCardPlatform, type BottomCardSuggestion } from '@/components/v3/BottomCard';
 import { BottomCardError } from '@/components/v3/BottomCardError';
+import { TransferChoicesCard, TransferOfferCard } from '@/components/v3/AccountTransferFlow';
 import { BottomSheet, BottomSheetPanel } from '@/components/v3/BottomSheet';
 import { NavTab } from '@/components/v3/NavTab';
 import { DesktopRail } from '@/components/v3/DesktopRail';
@@ -59,6 +60,7 @@ import { DiscoverParts } from './DiscoverShowcase';
 import { FeedFollowToggleDemo, FeedLinkScene } from './FeedLinkShowcase';
 import { SearchParts } from './SearchShowcase';
 import { DonateParts } from './DonateShowcase';
+import { BadgeParts } from './BadgeShowcase';
 import { SurveyParts } from './SurveyShowcase';
 import { MigrationParts } from './MigrationShowcase';
 import { HistoryParts } from './HistoryShowcase';
@@ -117,6 +119,7 @@ const GROUPS = [
   { id: 'carte', label: 'Carte' },
   { id: 'discover', label: 'Explorer incognito' },
   { id: 'don', label: 'Don' },
+  { id: 'badge', label: 'Badge certifié' },
   { id: 'avis', label: 'Avis beta' },
   { id: 'migration', label: 'Bandeau migration' },
   { id: 'easter_egg', label: 'Easter egg' },
@@ -1016,6 +1019,13 @@ function SettingsParts() {
             <SettingsRow kind="add" icon={<SettingsNetworkIcon id="fediverse" />} label="Fediverse" actionText="Connecter" actionLabel="Connecter Fediverse" onAction={() => undefined} />
             <SettingsRow kind="add" icon={<SettingsNetworkIcon id="youtube" />} label="YouTube" actionText="Connecter" actionLabel="Connecter YouTube" onAction={() => undefined} disabled />
           </SettingsSection>
+          {/* Mes archives (08/12, non dessiné) : une archive importée se supprime par la ligne rouge sous elle ;
+              la sheet de confirmation se voit dans l'aperçu de /admin/textes (Réglages, « Supprimer mon archive X »). */}
+          <SettingsSection title="Mes archives">
+            <SettingsRow kind="static" icon={<SettingsNetworkIcon id="twitter" />} label="Archive X" description="Importée ✓" />
+            <SettingsRow kind="button" tone="danger" icon={<Trash size={24} />} label="Supprimer mon archive X" onClick={() => undefined} />
+            <SettingsRow kind="link" href="/dev/components" icon={<SettingsNetworkIcon id="linkedin" />} label="Archive LinkedIn" description="Retrouvez vos contacts LinkedIn sur Bluesky et Mastodon" />
+          </SettingsSection>
           <SettingsSection title="Mes données">
             <SettingsRow kind="link" href="/dev/components" icon={<Shield size={24} />} label="Consentement CNRS" />
             <SettingsRow kind="link" href="/dev/components" icon={<Pulse size={24} />} label="Accompagnement personnalisé" />
@@ -1207,6 +1217,73 @@ function ErrorCards() {
           </BottomCardError>
         </SheetFrame>
       </Demo>
+
+      <Demo
+        label="Rattacher ici — l'autre profil supprimé"
+        note="ERR_AUTH_ACCOUNT_ALREADY_LINKED avec une preuve côté serveur (ETAT_transfert_compte.md) : la proposition remplace l'erreur. Non dessiné, à faire voir à David."
+      >
+        <SheetFrame>
+          <TransferOfferCard
+            offer={{ network: 'bluesky', account: { name: 'Alice Martin', handle: 'alice.bsky.social', avatar: null }, otherProfileDeleted: true, archiveMoves: true }}
+            confirming={false}
+            error={null}
+            onConfirm={() => {}}
+            onCancel={() => {}}
+            support={<TextLink>Contacter le support</TextLink>}
+          />
+        </SheetFrame>
+      </Demo>
+
+      <Demo label="Rattacher ici — l'autre profil gardé" note="Il garde ses autres comptes et son archive ; seul ce compte passe.">
+        <SheetFrame>
+          <TransferOfferCard
+            offer={{ network: 'mastodon', account: { name: 'Alice', handle: 'alice@piaille.fr', avatar: null }, otherProfileDeleted: false, archiveMoves: false }}
+            confirming={false}
+            error={null}
+            onConfirm={() => {}}
+            onCancel={() => {}}
+          />
+        </SheetFrame>
+      </Demo>
+
+      <Demo label="Rattacher ici — en cours" note="« Rattacher ici » envoyé.">
+        <SheetFrame>
+          <TransferOfferCard
+            offer={{ network: 'twitter', account: { name: 'Alice', handle: 'alice', avatar: null }, otherProfileDeleted: true, archiveMoves: false }}
+            confirming
+            error={null}
+            onConfirm={() => {}}
+            onCancel={() => {}}
+          />
+        </SheetFrame>
+      </Demo>
+
+      <Demo label="Rattacher ici — job en cours (retry)" note="ERR_AUTH_TRANSFER_JOB_RUNNING : « Réessayer » rejoue la confirmation, la preuve reste.">
+        <SheetFrame>
+          <TransferOfferCard
+            offer={{ network: 'bluesky', account: { name: 'Alice', handle: null, avatar: null }, otherProfileDeleted: true, archiveMoves: true }}
+            confirming={false}
+            error="ERR_AUTH_TRANSFER_JOB_RUNNING"
+            onConfirm={() => {}}
+            onCancel={() => {}}
+            support={<TextLink>Contacter le support</TextLink>}
+          />
+        </SheetFrame>
+      </Demo>
+
+      <Demo label="Rattacher ici — preuve expirée (back)" note="ERR_AUTH_TRANSFER_EXPIRED : plus de 10 minutes, retour ; il faut reconnecter le compte.">
+        <SheetFrame>
+          <TransferOfferCard
+            offer={{ network: 'bluesky', account: { name: 'Alice', handle: null, avatar: null }, otherProfileDeleted: true, archiveMoves: true }}
+            confirming={false}
+            error="ERR_AUTH_TRANSFER_EXPIRED"
+            onConfirm={() => {}}
+            onCancel={() => {}}
+          />
+        </SheetFrame>
+      </Demo>
+
+      <TransferChoicesDemo />
     </div>
   );
 }
@@ -1750,6 +1827,18 @@ function ThemeGallery({ theme, group }: { theme: Theme; group: GroupId }) {
           </>
         )}
 
+        {group === 'badge' && (
+          <>
+            <PrimitiveSection
+              title="Le badge « Certifié » / « Vérifié »"
+              source="Esquisse du fichier « À voir avec David », page 271:268 (07/12) ; non dessiné par David"
+              caption="À côté du nom d’un membre, partout où il s’affiche ; touché, une sheet qui dit qui a certifié ou vérifié, et quel domaine."
+            >
+              <BadgeParts />
+            </PrimitiveSection>
+          </>
+        )}
+
         {group === 'avis' && (
           <>
             <PrimitiveSection
@@ -1861,5 +1950,46 @@ export default function ComponentsShowcase() {
         ))}
       </div>
     </div>
+  );
+}
+
+/** L'écran « reprendre vos choix » d'un rattachement, interrupteurs vivants ; puis son état en erreur. */
+function TransferChoicesDemo() {
+  const choices = [
+    { key: 'automatic_reconnect' as const, previous: true, current: false },
+    { key: 'feed' as const, previous: false, current: true },
+    { key: 'email_newsletter' as const, previous: true, current: false },
+  ];
+  const [values, setValues] = useState<Record<string, boolean>>(Object.fromEntries(choices.map((c) => [c.key, c.previous])));
+  return (
+    <>
+      <Demo label="Reprendre vos choix" note="Pré-réglés sur l'ancien profil ; « Valider ces choix » passe chaque valeur par la route des Réglages (origine transfer), « Plus tard » ne change rien.">
+        <SheetFrame>
+          <TransferChoicesCard
+            choices={choices}
+            values={values}
+            saving={false}
+            error={null}
+            onChange={(key, value) => setValues((prev) => ({ ...prev, [key]: value }))}
+            onValidate={() => {}}
+            onLater={() => {}}
+          />
+        </SheetFrame>
+      </Demo>
+      <Demo label="Reprendre vos choix — en erreur" note="Une route a refusé : le code dans la carte, « Réessayer », le support.">
+        <SheetFrame>
+          <TransferChoicesCard
+            choices={choices}
+            values={values}
+            saving={false}
+            error="ERR_NET_OFFLINE"
+            onChange={() => {}}
+            onValidate={() => {}}
+            onLater={() => {}}
+            support={<TextLink>Contacter le support</TextLink>}
+          />
+        </SheetFrame>
+      </Demo>
+    </>
   );
 }

@@ -429,6 +429,27 @@ describe('GET /api/search', () => {
       expect(mockSearchAccounts).toHaveBeenCalledWith('user-1', 'relevant', null, 20, [], null)
     })
 
+    it('la page du champ vide (07/12) : « À découvrir » et « Les plus suivis » à `limit=3`, le contrat réduit, sans quota ni communauté ni suite', async () => {
+      rankings(['x:1', `i:${A}`, `i:${B}`, `i:${C}`], [`i:${C}`, `i:${B}`, `i:${A}`])
+      mockSearchAccounts.mockImplementation(async (_user: string, _list: string, _q: unknown, _limit: number, keys: string[]) =>
+        found(keys.map((key) => (key.startsWith('x:') ? legal(key.slice(2)) : person(key.slice(2))))))
+      for (const list of ['relevant', 'popular']) {
+        const res = await search({ list, limit: '3' })
+        expect(mockSearchAccounts).toHaveBeenLastCalledWith('user-1', list, null, 3, expect.any(Array), null)
+        expect(res.data.accounts.length).toBeLessThanOrEqual(3)
+        expect(res.data.nextCursor).toBeNull()
+        expect(res.data.communities).toEqual([])
+        // Ni compte, ni cible de suivi, ni « Communs » : ce que `toSearchAccount` garde, rien de plus.
+        for (const entry of res.data.accounts) {
+          expect(Object.keys(entry).sort()).toEqual(['avatarUrl', 'community', 'handle', 'handleNetwork', 'id', 'identityId', 'level', 'name', 'networks', 'relation'])
+        }
+        const sent = JSON.stringify(res.data)
+        for (const leak of ['did:plc:m', 'accountId', 'targets', 'commonRelations']) expect(sent).not.toContain(leak)
+      }
+      // Un appel à champ vide ne compte pas dans le quota des recherches.
+      expect(mockRedisIncr).not.toHaveBeenCalled()
+    })
+
     it('délai dépassé pendant le calcul d’un classement : 503', async () => {
       mockSearchRanking.mockRejectedValue(Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }))
       const res = await search({ list: 'popular' })

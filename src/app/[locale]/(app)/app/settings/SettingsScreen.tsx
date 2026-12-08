@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import { ArrowsClockwise, BookmarkSimple, Check, ClockCounterClockwise, DownloadSimple, EnvelopeSimple, IdentificationCard, Pulse, Shield, Translate, Trash } from '@phosphor-icons/react';
 import { signOut, useSession } from 'next-auth/react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { BottomSheet } from '@/components/v3/BottomSheet';
 import { FeedConsentOffContent } from '@/components/v3/feed/FeedConsentContent';
 import { DataExportRequestSheet } from '@/components/v3/settings/DataExportRequestSheet';
@@ -26,6 +26,7 @@ import { Link, locales, usePathname, useRouter } from '@/i18n/navigation';
 import type { ErrorCode } from '@/lib/client-errors';
 import {
   deleteAccount,
+  deleteArchive,
   fetchAutomaticReconnect,
   fetchGraphNameVisible,
   fetchLatestFollowJob,
@@ -38,6 +39,7 @@ import { persistLanguage } from '@/lib/utils/languagePreference';
 import { settingsConnectsDirectly, type SettingsNetworkRow } from '@/lib/v3/settingsNetworks';
 import { startConnection } from '@/lib/onboarding/startConnection';
 import { apiRequest } from '@/lib/v3/apiRequest';
+import type { ArchiveNetwork } from '@/lib/v3/archive/prepareArchive';
 import { ARCHIVE_NETWORKS, archiveCanImport, archivePagePath, archiveStatus } from '@/lib/v3/archiveImport';
 import { clearAppReturn, markAppReturn } from '@/lib/v3/appReturn';
 import { effectiveFeedConsent, feedConsentStep } from '@/lib/v3/feedConsent';
@@ -96,8 +98,25 @@ export type SettingsNetworkRowWithHandle = SettingsNetworkRow & { handle: string
 
 type UnlinkState = { row: SettingsNetworkRowWithHandle; pending: boolean; code: ErrorCode | null };
 
+type ArchiveDeleteState = { network: ArchiveNetwork; pending: boolean; code: ErrorCode | null };
+
+/** Les événements de la sheet « Supprimer mon archive » : le réseau dans le nom (Fanny, 08/12). */
+function archiveDeleteEvent(network: ArchiveNetwork, step: 'open' | 'confirm' | 'retry' | 'error' | 'cancel') {
+  return `settings_archive_${network}_delete_${step}` as const;
+}
+
 /** Une sheet ouverte d'emblée : seulement pour l'aperçu de `/admin/textes` (l'app ne la passe jamais). */
-export type SettingsSheet = 'unlink' | 'unlinkError' | 'delete' | 'deleteError' | 'language' | 'reconnectOff' | 'feedOff' | 'dataExport';
+export type SettingsSheet =
+  | 'unlink'
+  | 'unlinkError'
+  | 'archiveDelete'
+  | 'archiveDeleteError'
+  | 'delete'
+  | 'deleteError'
+  | 'language'
+  | 'reconnectOff'
+  | 'feedOff'
+  | 'dataExport';
 
 function languageName(code: string) {
   try {
@@ -133,7 +152,8 @@ export function SettingsScreen({
   const t = useTranslations('v3Settings');
   const tNetworks = useTranslations('landingUpload.networks');
   // Mes archives (04/11) : le dernier import de X et de LinkedIn, lu à l'ouverture.
-  const { archives, loaded: archivesLoaded } = useArchiveImportProgress();
+  const { archives, loaded: archivesLoaded, refresh: refreshArchives } = useArchiveImportProgress();
+  const xArchiveImported = archivesLoaded && archiveStatus(archives, 'twitter') === 'imported';
   const tDelete = useTranslations('v3Settings.deleteConfirm');
   const locale = useLocale();
   const pathname = usePathname();
@@ -172,6 +192,37 @@ export function SettingsScreen({
     if (!unlink || unlink.pending) return;
     if (!unlink.code) trackUmami('settings_unlink_cancel', { network: unlink.row.provider });
     setUnlink(null);
+  };
+
+  /* ── Mes archives : supprimer une archive importée (08/12) ─────── */
+  const [archiveDeletion, setArchiveDeletion] = useState<ArchiveDeleteState | null>(() =>
+    initialSheet === 'archiveDelete' || initialSheet === 'archiveDeleteError'
+      ? { network: 'twitter', pending: false, code: initialSheet === 'archiveDeleteError' ? 'ERR_UPLOAD_ARCHIVE_BUSY' : null }
+      : null,
+  );
+
+  const confirmArchiveDelete = async () => {
+    if (!archiveDeletion || archiveDeletion.pending) return;
+    const { network } = archiveDeletion;
+    trackUmami(archiveDeleteEvent(network, archiveDeletion.code ? 'retry' : 'confirm'));
+    setArchiveDeletion({ network, pending: true, code: null });
+    const result = await deleteArchive(network);
+    if (!result.ok) {
+      trackUmami(archiveDeleteEvent(network, 'error'), { code: result.code });
+      setArchiveDeletion({ network, pending: false, code: result.code });
+      return;
+    }
+    setArchiveDeletion(null);
+    // La ligne revient à « à importer » ; les pages serveur (Relations, carte) relisent.
+    await refreshArchives();
+    router.refresh();
+  };
+
+  // « Annuler » ou fermeture avant tout envoi ; après une erreur (déjà mesurée), « Fermer » ne compte pas.
+  const closeArchiveDelete = () => {
+    if (!archiveDeletion || archiveDeletion.pending) return;
+    if (!archiveDeletion.code) trackUmami(archiveDeleteEvent(archiveDeletion.network, 'cancel'));
+    setArchiveDeletion(null);
   };
 
   // « + Connecter » : X, LinkedIn, YouTube partent directement chez le fournisseur (05/11) ;
@@ -422,18 +473,37 @@ export function SettingsScreen({
               : status === 'imported'
                 ? t(network === 'linkedin' ? 'archives.state.importedAgain' : 'archives.state.imported')
                 : t(`archives.state.${status}`, { network: name });
-            return archivesLoaded && !archiveCanImport(network, status) ? (
-              <SettingsRow key={network} kind="static" icon={<SettingsNetworkIcon id={network} />} label={t(`archives.${network}`)} description={description} />
-            ) : (
-              <SettingsRow
-                key={network}
-                kind="link"
-                href={archivePagePath(network, 'settings')}
-                icon={<SettingsNetworkIcon id={network} />}
-                label={t(`archives.${network}`)}
-                description={description}
-                onClick={() => trackUmami(network === 'twitter' ? 'settings_archive_twitter_open' : 'settings_archive_linkedin_open')}
-              />
+            const row =
+              archivesLoaded && !archiveCanImport(network, status) ? (
+                <SettingsRow kind="static" icon={<SettingsNetworkIcon id={network} />} label={t(`archives.${network}`)} description={description} />
+              ) : (
+                <SettingsRow
+                  kind="link"
+                  href={archivePagePath(network, 'settings')}
+                  icon={<SettingsNetworkIcon id={network} />}
+                  label={t(`archives.${network}`)}
+                  description={description}
+                  onClick={() => trackUmami(network === 'twitter' ? 'settings_archive_twitter_open' : 'settings_archive_linkedin_open')}
+                />
+              );
+            return (
+              <Fragment key={network}>
+                {row}
+                {/* Une archive importée se supprime sur demande (08/12 ; non dessiné) : une ligne rouge
+                    sous la sienne, comme « Supprimer mon compte ». */}
+                {archivesLoaded && status === 'imported' ? (
+                  <SettingsRow
+                    kind="button"
+                    tone="danger"
+                    icon={<Trash size={24} />}
+                    label={t('archives.delete.row', { network: name })}
+                    onClick={() => {
+                      trackUmami(archiveDeleteEvent(network, 'open'));
+                      setArchiveDeletion({ network, pending: false, code: null });
+                    }}
+                  />
+                ) : null}
+              </Fragment>
             );
           })}
         </SettingsSection>
@@ -674,6 +744,10 @@ export function SettingsScreen({
                   </p>
                 ) : null}
                 <p className="font-body text-body leading-copy text-default">{t('unlink.body')}</p>
+                {/* L'archive reste quand on délie X (Fanny, 08/12) ; elle se supprime dans Mes archives. */}
+                {unlink.row.provider === 'twitter' && xArchiveImported ? (
+                  <p className="font-body text-body leading-copy text-default">{t('unlink.archiveStays')}</p>
+                ) : null}
               </div>
             )}
             <div className="flex flex-col gap-3">
@@ -684,6 +758,49 @@ export function SettingsScreen({
               ) : null}
               <SecondaryButton fullWidth disabled={unlink.pending} onClick={closeUnlink}>
                 {unlink.code ? t('close') : t('cancel')}
+              </SecondaryButton>
+            </div>
+          </div>
+        ) : null}
+      </BottomSheet>
+
+      {/* Supprimer mon archive : ce qui part, ce qui reste ; rien ne part avant « Supprimer ». */}
+      <BottomSheet
+        open={archiveDeletion !== null}
+        onOpenChange={(open) => {
+          if (!open) closeArchiveDelete();
+        }}
+        label={archiveDeletion ? t('archives.delete.title', { network: tNetworks(archiveDeletion.network) }) : ''}
+      >
+        {archiveDeletion ? (
+          <div className="flex flex-col gap-6">
+            {archiveDeletion.code ? (
+              <SettingsErrorMessage code={archiveDeletion.code} />
+            ) : (
+              <div className="flex flex-col gap-3">
+                <p className="font-display text-heading leading-[normal] text-title">
+                  {t('archives.delete.title', { network: tNetworks(archiveDeletion.network) })}
+                </p>
+                <p className="font-body text-body leading-copy font-bold text-default">{t(`archives.delete.gone.${archiveDeletion.network}`)}</p>
+                <p className="font-body text-body leading-copy text-default">{t('archives.delete.stays')}</p>
+                <p className="font-body text-caption leading-copy text-subtle">
+                  {t('archives.delete.again', { network: tNetworks(archiveDeletion.network) })}
+                </p>
+              </div>
+            )}
+            <div className="flex flex-col gap-3">
+              {!archiveDeletion.code || canRetry(archiveDeletion.code) ? (
+                <PrimaryButton
+                  fullWidth
+                  loading={archiveDeletion.pending}
+                  loadingLabel={t('archives.delete.pending')}
+                  onClick={() => void confirmArchiveDelete()}
+                >
+                  {archiveDeletion.code ? t('retry') : t('archives.delete.confirm')}
+                </PrimaryButton>
+              ) : null}
+              <SecondaryButton fullWidth disabled={archiveDeletion.pending} onClick={closeArchiveDelete}>
+                {archiveDeletion.code ? t('close') : t('cancel')}
               </SecondaryButton>
             </div>
           </div>

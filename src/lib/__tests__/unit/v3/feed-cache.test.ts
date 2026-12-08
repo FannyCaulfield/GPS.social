@@ -12,7 +12,7 @@ import {
   type FeedCache,
   type FeedDeparture,
 } from '@/lib/v3/feedCache'
-import { GLOBAL_PILL, PERSONAL_PILL, pillKey } from '@/lib/v3/feedScreen'
+import { GLOBAL_PILL, PERSONAL_PILL, feedListKey, pillKey } from '@/lib/v3/feedScreen'
 
 /** F12 — retrouver son feed en revenant d'un autre onglet (07/10 et 05/11). */
 
@@ -34,7 +34,7 @@ function response(uri: string, mode: FeedResponse['mode'] = 'global'): FeedRespo
 }
 
 function departure(over: Partial<FeedDeparture> = {}): FeedDeparture {
-  return { pill: GLOBAL_PILL, leftAt: NOW - 5 * MIN, scrollTop: 1840, endReached: 'global:list:1:at://x', depth: { listKey: 'global:list:1:at://x', max: 7 }, ...over }
+  return { pill: GLOBAL_PILL, verified: false, leftAt: NOW - 5 * MIN, scrollTop: 1840, endReached: 'global:list:1:at://x', depth: { listKey: 'global:list:1:at://x', max: 7 }, ...over }
 }
 
 function cacheWith(over: Partial<FeedDeparture> = {}): FeedCache {
@@ -121,6 +121,32 @@ describe('l’arrivée sur l’écran', () => {
     const arrival = feedArrival(cacheWith(), NOW, 9)
     expect(arrival?.pill).toEqual({ kind: 'community', id: 9 })
     expect(arrival?.response).toBeNull()
+  })
+
+  it('« Vérifiés » laissé allumé (08/12) : rendu avec la pastille, et sa liste filtrée, pas l’autre', () => {
+    const cache = cacheWith({ verified: true })
+    cache.lists.set(feedListKey(GLOBAL_PILL, true), response('at://global-verified'))
+    const arrival = feedArrival(cache, NOW, null)
+    expect(arrival?.verified).toBe(true)
+    expect(arrival?.response?.posts[0]?.uri).toBe('at://global-verified')
+    expect(arrival?.scrollTop).toBe(1840)
+    // Éteint : la liste de la pastille.
+    expect(feedArrival(cacheWith(), NOW, null)?.verified).toBe(false)
+  })
+
+  it('« Vérifiés » allumé sans liste filtrée gardée : la pastille filtrée, en haut, chargée', () => {
+    const arrival = feedArrival(cacheWith({ verified: true }), NOW, null)
+    expect(arrival?.verified).toBe(true)
+    expect(arrival?.response).toBeNull()
+    expect(arrival?.scrollTop).toBe(0)
+  })
+
+  it('« Vérifiés » allumé et `?community=<n>` : la communauté, filtrée', () => {
+    const cache = cacheWith({ verified: true })
+    cache.lists.set(feedListKey({ kind: 'community', id: 4 }, true), response('at://c4-verified', 'community'))
+    const arrival = feedArrival(cache, NOW, 4)
+    expect(arrival?.verified).toBe(true)
+    expect(arrival?.response?.posts[0]?.uri).toBe('at://c4-verified')
   })
 
   it('la pastille quittée sans liste (lecture en échec) : la pastille, en haut, chargée', () => {

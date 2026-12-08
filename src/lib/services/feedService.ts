@@ -5,6 +5,7 @@ import { pgViewerCommunityRepository } from '../repositories/graph/pg-viewer-com
 import { pgVideoAuthorRepository } from '../repositories/network/pg-video-author-repository'
 import { communityCatalogService } from './communityCatalogService'
 import { graphMapService } from './graphMapService'
+import { memberJobsFingerprint, viewerCommunityKey } from './memberPlaceCache'
 import type { FeedActionState } from '../types/feedActions'
 import type { FeedAuthorPositions, FeedCommunitiesResponse, FeedMode, FeedPost, FeedResponse } from '../types/feed'
 import {
@@ -12,6 +13,8 @@ import {
   feedActionUris,
   feedApiParams,
   publicAccountIdOf,
+  videoAuthorUsernames,
+  withPublicAccountBadges,
   toFeedPost,
   videoAuthorKey,
   videoAuthorUsername,
@@ -27,6 +30,7 @@ import { feedBookmarkUris, withBookmarkStates } from '../v3/feedBookmarks'
 import { withAuthorProofs } from './feedAuthorProof'
 import { feedReportService } from './feedReportService'
 import { postIdentitiesOf } from './memberIdentityService'
+import { publicAccountBadgesOf } from './publicAccountBadgeService'
 import { withPostIdentities } from '../v3/feedIdentity'
 import { replyUris, toFeedReplies, withLikedReplies, withOwnReplies, type FeedRepliesResponse, type OwnReplyAccounts } from '../v3/feedReplies'
 import { pgSocialAccountRepository } from '../repositories/auth/pg-social-account-repository'
@@ -35,7 +39,6 @@ import { pgAccountRepository } from '../repositories/auth/pg-account-repository'
 /** 10 min : la communauté d'une personne ne change que si elle lie ou délie un compte. */
 const VIEWER_COMMUNITY_TTL_SECONDS = 600
 /** Par version du graphe (C6) : après un recalcul, le numéro de ma communauté change. */
-const viewerCommunityKey = (version: number | null, userId: string) => `feed:community:${version ?? 'none'}:${userId}`
 
 /** Jamais bloquant : sans l'état, les posts sont servis avec des boutons vides. */
 async function actionStates(userId: string, posts: FeedPost[]): Promise<Record<string, FeedActionState>> {
@@ -188,10 +191,15 @@ export const feedService = {
     return community !== null && hidden.has(community) ? null : community
   },
 
-  /** Ma communauté dans le graphe, masquée comprise, ou null sans pont vers lui. */
+  /**
+   * Ma communauté dans le graphe, masquée comprise, ou null sans place : celle de ma place (185,
+   * `network.member_place` : mon compte X lié, sinon mes abonnements). Redis 10 min sous l'empreinte
+   * de mes jobs (`memberPlaceCache`) ; empreinte illisible : lue sans cache.
+   */
   async rawViewerCommunity(userId: string): Promise<number | null> {
-    const key = viewerCommunityKey((await graphMapService.currentVersion())?.id ?? null, userId)
-    const cached = await redis.get(key)
+    const [version, fingerprint] = await Promise.all([graphMapService.currentVersion(), memberJobsFingerprint(userId)])
+    const key = fingerprint !== null ? viewerCommunityKey(version?.id ?? null, userId, fingerprint) : null
+    const cached = key ? await redis.get(key) : null
     if (cached) {
       try {
         const value = (JSON.parse(cached) as { community?: unknown }).community
@@ -202,7 +210,7 @@ export const feedService = {
     }
 
     const community = await pgViewerCommunityRepository.resolveViewerCommunity(userId)
-    await redis.set(key, JSON.stringify({ community }), VIEWER_COMMUNITY_TTL_SECONDS)
+    if (key) await redis.set(key, JSON.stringify({ community }), VIEWER_COMMUNITY_TTL_SECONDS)
     return community
   },
 
@@ -232,7 +240,7 @@ export const feedService = {
    * Les posts que la personne a signalés sont retirés (F15 C2a).
    * Lève `FeedApiError` (repository) : c'est la route qui la traduit.
    */
-  async getFeed(userId: string, mode: FeedMode, community?: number, options: { positions?: boolean } = {}): Promise<FeedResponse> {
+  async getFeed(userId: string, mode: FeedMode, community?: number, options: { positions?: boolean; verified?: boolean } = {}): Promise<FeedResponse> {
     let request: FeedRequestKind
     if (mode === 'community') {
       // Une communauté masquée (159) demandée par son numéro : comme aucune (la mienne, sinon le Global).
@@ -242,7 +250,8 @@ export const feedService = {
       request = { mode }
     }
 
-    const result = await feedApiRepository.fetchFeed(feedApiParams(request, userId))
+    // Le feed « vérifiés » (08/12) : filtré par le service, jamais ici (200 posts filtrés en laisseraient trop peu).
+    const result = await feedApiRepository.fetchFeed(feedApiParams(request, userId, options.verified === true))
 
     const posts: FeedPost[] = []
     // Le post d'une personne morale (service, 029) : son id, gardé côté serveur (jamais servi).
@@ -265,18 +274,20 @@ export const feedService = {
 
     // Un post signalé par la personne (ou dont le jumeau l'est) lui est caché, à elle seule.
     // L'auteur membre : son nom et sa photo partout les mêmes (identité, 29/10 ; 102).
-    const [states, bookmarks, reported, authors, publicAuthors, identities] = await Promise.all([
+    // Le badge Certifié / Vérifié d'une personne morale (08/12) : par son id, ou par son pseudo X (vidéos).
+    const [states, bookmarks, reported, authors, publicAuthors, identities, publicBadges] = await Promise.all([
       actionStates(userId, posts),
       bookmarkedUris(userId, posts),
       reportedUris(userId, posts),
       videoAuthorKeys(userId, posts),
       publicAccountAuthorKeys(userId, [...new Set(publicAccountByUri.values())]),
       postIdentitiesOf(userId, posts, 'feedService.getFeed'),
+      publicAccountBadgesOf(userId, { ids: [...new Set(publicAccountByUri.values())], twitterUsernames: videoAuthorUsernames(posts) }, 'feedService.getFeed'),
     ])
     const shown = withoutReportedPosts(posts, reported)
     // La preuve de chaque auteur servi : sa carte ne s'ouvre qu'avec elle.
     const keyed = withPublicAccountAuthorKeys(withVideoAuthorKeys(withBookmarkStates(withActionStates(shown, states), bookmarks), authors), publicAccountByUri, publicAuthors)
-    const served = withAuthorProofs(userId, withPostIdentities(keyed, identities))
+    const served = withAuthorProofs(userId, withPostIdentities(withPublicAccountBadges(keyed, publicAccountByUri, publicBadges), identities))
 
     const response: FeedResponse = {
       mode,

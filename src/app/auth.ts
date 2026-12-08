@@ -9,6 +9,7 @@ import { pgMastodonInstanceRepository } from '@/lib/repositories/auth/pg-mastodo
 import { MASTODON_LEGACY_SCOPES } from '@/lib/v3/mastodonScopes'
 import { MASTODON_INSTANCE_COOKIE, readMastodonInstance } from '@/lib/auth/mastodon-instance-cookie'
 import { recordSignIn } from '@/lib/services/memberHistoryService'
+import { authRequestContext, createAuthLogger, mastodonInstanceFromUrl } from '@/lib/auth/authjs-logger'
 
 export type { TwitterData as TwitterProfile } from "@/lib/pg-adapter"
 export type { MastodonProfile }
@@ -126,16 +127,29 @@ function withSignInJournal(config: NextAuthConfig): NextAuthConfig {
   }
 }
 
+/**
+ * Le journal de NextAuth de CETTE requête (08/12/2026) : ses erreurs vont dans app_error /
+ * app_warning avec le réseau, l'étape et la raison (src/lib/auth/authjs-logger.ts), au lieu de la
+ * seule console.
+ */
+function withAuthLogger(config: NextAuthConfig, url: string, mastodonCookie: string | undefined): NextAuthConfig {
+  let instance: string | null = null;
+  if (url.includes("api/auth/signin/mastodon")) instance = mastodonInstanceFromUrl(url);
+  else if (url.includes("api/auth/callback/mastodon")) instance = readMastodonInstance(mastodonCookie);
+  return { ...config, logger: createAuthLogger(authRequestContext(url, instance)) };
+}
+
 // https://authjs.dev/reference/nextjs#lazy-initialization
 export const { auth, signIn, signOut, handlers } = NextAuth(async req => {
   const url = req?.url ?? '';
+  const mastodonCookie = req?.cookies.get(MASTODON_INSTANCE_COOKIE)?.value;
   let creds: MastodonAppCreds | null = null;
   if (url.includes("api/auth/signin/mastodon")) {
     creds = await mastodonCredsForSignIn(url);
   } else if (url.includes("api/auth/callback/mastodon")) {
-    creds = await mastodonCredsForCallback(req?.cookies.get(MASTODON_INSTANCE_COOKIE)?.value);
+    creds = await mastodonCredsForCallback(mastodonCookie);
   }
-  return withSignInJournal(creds ? withMastodonInstance(creds) : authConfig);
+  return withAuthLogger(withSignInJournal(creds ? withMastodonInstance(creds) : authConfig), url, mastodonCookie);
 });
 
 // Type guards

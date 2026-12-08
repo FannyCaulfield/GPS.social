@@ -206,10 +206,15 @@ export const MAP_SCREEN_DAILY_QUOTA = 30
 
 /** Une personne suivable de l'écran : la forme d'une ligne de la recherche, plus sa position. */
 export type GraphMapScreenAccount = {
-  /** Clé de la carte de profil (`i:<identité>`). */
+  /** Clé de la carte de profil : `i:<identité>`, ou `x:<id X>` pour une personne morale sans identité (181). */
   key: string
-  /** La clé de POST /api/follow-jobs (`mapAccounts`). */
-  identityId: string
+  /**
+   * La clé de POST /api/follow-jobs (`mapAccounts`). null : une personne morale sans identité (181,
+   * 08/12) — montrée, jamais cochée ni suivie (règle du 12/10).
+   */
+  identityId: string | null
+  /** `legal` : une personne morale (l'étiquette « Organisation », 08/12) ; `graph` : un membre visible. */
+  level: 'graph' | 'legal'
   /** Le nom de la carte (consentement, personne morale), sinon le pseudo. */
   name: string
   /** Le pseudo du compte suivable affiché (Bluesky d'abord ; `pseudo@instance` pour Mastodon). */
@@ -230,7 +235,7 @@ export type GraphMapScreenResponse = {
   version: GraphVersion
   /** Les plus gros degrés d'abord. */
   accounts: GraphMapScreenAccount[]
-  /** Les suivables de l'écran, avant la coupe à MAP_SCREEN_MAX. */
+  /** Les lignes possibles de l'écran (suivables, et personnes morales depuis 181), avant la coupe à MAP_SCREEN_MAX. */
   total: number
 }
 

@@ -1,6 +1,7 @@
 import type { FeedPost } from '@/lib/types/feed'
 import { feedAuthorLookup } from './feedAuthor'
 import { blueskyAuthorKey, mastodonAuthorKey, shownIdentity, type MemberIdentity } from './memberIdentity'
+import { mergeBadges } from './memberBadge'
 
 /**
  * Les posts des feeds sous l'identité de la personne (29/10) : deux posts d'une même
@@ -27,12 +28,17 @@ export function postAuthorKey(post: FeedPost): string | null {
   return lookup.username && lookup.instance ? mastodonAuthorKey(lookup.username, lookup.instance) : null
 }
 
-/** Le nom et la photo de chaque post remplacés par l'identité de son auteur, s'il est membre (pas « séparément »). */
+/** Le nom et la photo de chaque post remplacés par l'identité de son auteur, s'il est membre (pas « séparément ») ; son badge, toujours. */
 export function withPostIdentities<T extends FeedPost>(posts: readonly T[], identities: ReadonlyMap<string, MemberIdentity>): T[] {
   if (identities.size === 0) return [...posts]
   return posts.map(post => {
     const key = postAuthorKey(post)
-    const identity = shownIdentity(key ? identities.get(key) : null)
-    return identity ? { ...post, displayName: identity.name, avatarUrl: identity.avatarUrl } : post
+    const member = key ? identities.get(key) : null
+    const identity = shownIdentity(member)
+    // Le badge (07/12) suit la personne, « séparément » compris ; réuni à celui d'une personne morale
+    // déjà posé (une organisation qui est aussi membre, 08/12).
+    const badge = mergeBadges(post.badge, member?.badge)
+    if (identity) return { ...post, displayName: identity.name, avatarUrl: identity.avatarUrl, badge }
+    return badge ? { ...post, badge } : post
   })
 }

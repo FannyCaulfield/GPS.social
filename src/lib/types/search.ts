@@ -4,6 +4,7 @@
  */
 import type { FeedAuthorPositions, FeedPost } from './feed'
 import type { ProfileItem } from './feedAuthor'
+import type { MemberBadge } from '../v3/memberBadge'
 import type { MyNetworkNetwork, MyNetworkRelation } from './myNetwork'
 
 /** Les quatre chips, dans l'ordre de l'écran. */
@@ -72,6 +73,8 @@ export type SearchAccount = {
    * désigne son compte (DID Bluesky, instance Mastodon). null : pas de photo pour ce compte.
    */
   avatarUrl: string | null
+  /** Le badge « Certifié » / « Vérifié » d’un membre (07/12) ou d’une personne morale (08/12) ; absent sinon. */
+  badge?: MemberBadge | null
   /** `community` du graphe en service (`graph.graph_current`), seulement aux niveaux `graph` et `legal`. */
   community: number | null
   relation: MyNetworkRelation | null

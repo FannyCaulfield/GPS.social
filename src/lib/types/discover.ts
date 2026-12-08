@@ -1,3 +1,4 @@
+import type { MemberBadge } from '@/lib/v3/memberBadge'
 /**
  * Contrats des routes publiques de « Explorer incognito » (`/discover`, la carte v3 sans compte ;
  * `docs/etat/ETAT_discover.md`). Sans session : rien qui dépende d'un membre — ni part de mon
@@ -27,6 +28,8 @@ export type DiscoverInfluencer = {
   avatarUrl: string | null
   /** Membres de GPS.social qui la suivent. */
   followers: number
+  /** Le badge « Certifié » / « Vérifié » d’une personne morale (08/12) ; absent sinon. */
+  badge?: MemberBadge | null
 }
 
 /** GET /api/discover/card?community=<C>[&sub=<C.k>] — la fiche publique. */
@@ -59,6 +62,8 @@ export type DiscoverSearchAccount = {
   handleNetwork: DiscoverHandleNetwork | null
   avatarUrl: string | null
   community: number
+  /** Le badge d’une personne morale (08/12) ; absent sinon. */
+  badge?: MemberBadge | null
 }
 
 export type DiscoverSearchResponse = {
@@ -80,6 +85,8 @@ export type DiscoverProfile = {
   /** Sa sous-communauté (`C.k`) ; null : bruit, ou version sans sous-communautés. */
   sub: string | null
   networks: DiscoverProfileNetwork[]
+  /** Le badge d’une personne morale (08/12) ; absent sinon. */
+  badge?: MemberBadge | null
 }
 
 export type DiscoverProfileResponse = { profile: DiscoverProfile }

@@ -5,7 +5,8 @@ import { withValidation } from '@/lib/validation/middleware';
 import { isIP } from 'net';
 import { pgUserRepository } from '@/lib/repositories/auth/pg-user-repository';
 import { pgConsentRepository } from '@/lib/repositories/consent/pg-consent-repository';
-import { internalErrorResponse } from '@/lib/api-errors';
+import { apiError, internalErrorResponse } from '@/lib/api-errors';
+import { hasPendingTransferChoices } from '@/lib/services/accountTransferPending';
 import { followJobService, followJobsEnabled } from '@/lib/services/followJobService';
 import type { FollowJobView } from '@/lib/types/followJob';
 
@@ -14,7 +15,9 @@ const EmptySchema = z.object({}).strict();
 
 // Schéma pour la validation des requêtes POST
 const AutomaticReconnectSchema = z.object({
-  automatic_reconnect: z.boolean()
+  automatic_reconnect: z.boolean(),
+  // 178 : l'écran « reprendre vos choix » d'un rattachement de compte ; absent = les Réglages.
+  origin: z.enum(['transfer']).optional(),
 }).strict();
 
 // Handler pour récupérer le paramètre automatic_reconnect
@@ -64,12 +67,17 @@ async function automaticReconnectHandler(
 ) {
   try {
     const userId = session.user.id;
-    const { automatic_reconnect } = data;
+    const { automatic_reconnect, origin } = data;
+
+    // Origine `transfer` : seulement quand ces choix attendent côté serveur (comme /api/newsletter/request).
+    if (origin === 'transfer' && !(await hasPendingTransferChoices(userId))) {
+      return apiError(400, 'ERR_SRV_VALIDATION', 'No pending transfer choices');
+    }
 
     const { changed } = await pgConsentRepository.setAutomaticReconnect(userId, automatic_reconnect, {
       ip_address: consentIp(request),
       user_agent: request.headers.get('user-agent')?.slice(0, 1000) || null,
-    });
+    }, origin ?? 'settings');
 
     logger.logInfo('API', 'POST /api/users/automatic-reconnect', 'Automatic reconnect setting updated', userId, {
       automatic_reconnect,

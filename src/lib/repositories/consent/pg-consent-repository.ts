@@ -165,7 +165,8 @@ export const pgConsentRepository = {
   async setAutomaticReconnect(
     userId: string,
     value: boolean,
-    metadata: { ip_address: string | null; user_agent: string | null }
+    metadata: { ip_address: string | null; user_agent: string | null },
+    origin: 'settings' | 'transfer' = 'settings'
   ): Promise<{ changed: boolean }> {
     try {
       return await transactionConsent(async (client) => {
@@ -190,10 +191,10 @@ export const pgConsentRepository = {
           `INSERT INTO consent.newsletter_consents(
             user_id, consent_type, consent_value, ip_address, user_agent, is_active, ip_address_full, consent_origin, consent_timestamp, created_at, updated_at
           )
-          VALUES ($1, 'automatic_reconnect', $2, $3, $4, true, $5, 'settings', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+          VALUES ($1, 'automatic_reconnect', $2, $3, $4, true, $5, $6, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
           // Deux paramètres pour la même adresse : `ip_address` est `inet`, `ip_address_full` `text`
           // (un seul paramètre aux deux places = 42P08, « inconsistent types deduced »).
-          [userId, value, metadata.ip_address, metadata.user_agent, metadata.ip_address]
+          [userId, value, metadata.ip_address, metadata.user_agent, metadata.ip_address, origin]
         )
         return { changed: true }
       })
@@ -223,7 +224,7 @@ export const pgConsentRepository = {
            LEAST(
              (SELECT u.feed_notice_seen_at FROM "next-auth".users u WHERE u.id = $1),
              (SELECT MIN(nc.consent_timestamp) FROM consent.newsletter_consents nc
-               WHERE nc.user_id = $1 AND nc.consent_type = 'feed' AND nc.consent_origin IN ('sheet', 'settings'))
+               WHERE nc.user_id = $1 AND nc.consent_type = 'feed' AND nc.consent_origin IN ('sheet', 'settings', 'transfer'))
            ) AS seen_at`,
         [userId]
       )

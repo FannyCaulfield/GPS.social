@@ -85,8 +85,9 @@ import type { SurveyStepId } from '@/lib/v3/betaSurvey';
  * résultat, une chip sous son nom (`search_list_<liste>_click`), un compte ou une communauté ouverts
  * (`level` : pourquoi le compte est montrable, `none` pour une relation non montrable), « Suivre » /
  * « Suivre en retour » depuis la carte (comme `feed_follow_click`), un quota atteint sous son nom,
- * la croix du champ, « explorez la carte → », une liste illisible, la fin des 100 comptes du jour,
- * la profondeur par liste, `search_page_time`, la liste affichée (`viewing`). JAMAIS le texte saisi :
+ * la croix du champ, « explorez la carte → », une liste illisible, la page du champ vide
+ * (`search_home_*`, 07/12), la profondeur par liste, `search_page_time`, la liste affichée (`viewing`,
+ * `home` sur la page du champ vide). JAMAIS le texte saisi :
  * ce sont des noms de personnes.
  * Carte des communautés (listes validées les 14/10 et 30/10) : tap sur une bulle qui ouvre
  * la fiche (`community`), l'échelle sous son nom (`map_level_<échelle>`, `source` : bouton ou zoom),
@@ -283,6 +284,17 @@ function umamiEventList() {
     'app_connection_error',
     'app_connection_retry',
     'app_connection_back',
+    // Rattacher ici un compte déjà pris par un autre profil (Fanny, 08/12 ; ETAT_transfert_compte.md) :
+    // la proposition vue (une fois), rattaché (l'autre profil supprimé ou gardé), « Annuler », les deux
+    // refus, puis l'écran « reprendre vos choix » (validé, `changed` = choix modifiés ; « Plus tard »).
+    'account_transfer_offer_view',
+    'account_transfer_confirm_profile_deleted',
+    'account_transfer_confirm_profile_kept',
+    'account_transfer_cancel',
+    'account_transfer_error_job_running',
+    'account_transfer_error_expired',
+    'account_transfer_choices_validate',
+    'account_transfer_choices_later',
     'app_archive_pick_click',
     'app_archive_consent_accept',
     'app_archive_consent_decline',
@@ -294,6 +306,17 @@ function umamiEventList() {
     'relations_archive_banner_close',
     'settings_archive_twitter_open',
     'settings_archive_linkedin_open',
+    // Supprimer mon archive (Fanny, 08/12) : la sheet de confirmation, le réseau dans le nom ; `_error` {code}.
+    'settings_archive_twitter_delete_open',
+    'settings_archive_twitter_delete_confirm',
+    'settings_archive_twitter_delete_retry',
+    'settings_archive_twitter_delete_error',
+    'settings_archive_twitter_delete_cancel',
+    'settings_archive_linkedin_delete_open',
+    'settings_archive_linkedin_delete_confirm',
+    'settings_archive_linkedin_delete_retry',
+    'settings_archive_linkedin_delete_error',
+    'settings_archive_linkedin_delete_cancel',
     ...MY_NETWORK_TABS.map((a) => `relations_tab_${a}_click` as const),
     ...MY_NETWORK_TABS.map((a) => `relations_${a}_time` as const),
     ...MY_NETWORK_TABS.map((a) => `relations_${a}_depth` as const),
@@ -395,12 +418,19 @@ function umamiEventList() {
     'search_load_retry',
     'search_load_more_error',
     'search_load_more_retry',
-    'search_list_end_reached',
     ...SEARCH_LISTS.map((a) => `search_${a}_depth` as const),
     'search_page_time',
     'search_follow_click',
     'search_quota_search_reached',
     'search_quota_profile_reached',
+    // La page du champ vide (Fanny, 07/12) : ma communauté, une sous-communauté, une personne
+    // d'« À découvrir », « Tout voir › », le repli « Les plus suivis » affiché, une de ses personnes.
+    'search_home_community_open',
+    'search_home_sub_open',
+    'search_home_relevant_open',
+    'search_home_relevant_see_all_click',
+    'search_home_popular_shown',
+    'search_home_popular_open',
     'map_community_open',
     ...MAP_LEVEL_NAMES.map((a) => `map_level_${a}` as const),
     'map_localize_click',
@@ -415,6 +445,8 @@ function umamiEventList() {
     'map_lasso_account_check',
     'map_lasso_account_uncheck',
     'map_lasso_account_open',
+    // Une ligne « Organisation » du « @ » touchée, à la place de map_lasso_account_open (Fanny, 08/12).
+    'map_lasso_organisation_open',
     'map_lasso_empty',
     'map_lasso_no_network',
     'map_lasso_follow_all_click',
@@ -533,6 +565,11 @@ function umamiEventList() {
     ...FEED_TABS.map((a) => `feed_end_to_${a}_click` as const),
     'feed_back_to_top_click',
     'feed_empty_global_click',
+    // L'interrupteur « Vérifiés » (Fanny, 08/12) : allumé, éteint (aussi par « Voir tous les posts »),
+    // et la liste filtrée vide affichée ; pendant qu'il est allumé, `verified: true` va avec `viewing`.
+    'feed_filter_verified_on',
+    'feed_filter_verified_off',
+    'feed_filter_verified_empty',
     'feed_load_error',
     'feed_load_retry',
     'feed_action_retry',
@@ -556,6 +593,9 @@ function umamiEventList() {
     ...FEED_TABS.map((a) => `feed_end_${a}_reached` as const),
     'feed_end_exit',
     'profile_card_open',
+    // Le badge « Certifié » / « Vérifié » touché, qui ouvre sa sheet (Fanny, 07/12) ; `{source}` : BadgeSource.
+    'badge_certified_open',
+    'badge_verified_open',
     'profile_account_open',
     'profile_community_open',
     'profile_sub_community_open',
@@ -646,6 +686,8 @@ const ONBOARDING_NETWORK_EVENT_IDS = Object.keys({
  * `map` = la carte des communautés (son « @ », 30/10 ; avant : `community`).
  */
 export type ProfileSource = 'relations' | 'feed' | 'search' | 'community' | 'map';
+/** D'où vient le badge touché (07/12) : une carte de post, une ligne de Relations, une ligne de la recherche, une carte de profil. */
+export type BadgeSource = 'feed' | 'relations' | 'search' | 'profile' | 'community' | 'discover';
 export type UnfollowSource = ProfileSource;
 
 /** Feeds : la pastille ouverte, ou le feed visé en fin de liste. */
@@ -687,9 +729,9 @@ export type UmamiEventData = {
   tab?: MyNetworkTab;
   /**
    * Relations : d'où part le suivi. Carte : ce qui a changé l'échelle (bouton ou zoom). « Ne plus
-   * suivre » (U3, 21/10) : l'écran de la carte de profil.
+   * suivre » (U3, 21/10) : l'écran de la carte de profil. Badge (07/12, 08/12) : là où il est touché.
    */
-  source?: 'row' | 'profile' | 'selection' | 'button' | 'zoom' | UnfollowSource;
+  source?: 'row' | 'profile' | 'selection' | 'button' | 'zoom' | UnfollowSource | BadgeSource;
   state?: FollowJobState;
   /**
    * `none` : « Ne plus suivre » d'une personne suivie par l'archive X seule (aucun réseau visé).
@@ -700,9 +742,12 @@ export type UmamiEventData = {
   back?: boolean;
   /** Sheet de consentement feed (F13) : à qui elle s'adresse. */
   member?: 'new' | 'existing';
-  /** Sheet de consentement feed (F13) : valeur enregistrée à « Continuer », et si le toggle a été bougé. */
+  /**
+   * Sheet de consentement feed (F13) : valeur enregistrée à « Continuer », et si le toggle a été bougé.
+   * `account_transfer_choices_validate` (08/12) : `changed` = le nombre de choix modifiés.
+   */
   value?: boolean;
-  changed?: boolean;
+  changed?: boolean | number;
   /** Signalement d'un post (F15 C2a) : le motif choisi. */
   reason?: FeedReportReason;
   /** Recherche : longueur de la saisie (jamais la saisie), nombre de comptes rendus, chip. */
@@ -731,9 +776,10 @@ export type UmamiEventData = {
   feed?: FeedTab;
   /**
    * Feeds : le feed regardé au moment de l'événement, joint à tout événement émis sur l'écran
-   * (`setUmamiScreenData` ; 30/10). Sur une pastille, c'est celle qu'on quitte.
+   * (`setUmamiScreenData` ; 30/10). Sur une pastille, c'est celle qu'on quitte. Recherche : la liste
+   * affichée, `home` sur la page du champ vide (07/12).
    */
-  viewing?: FeedTab | MyNetworkTab | MapLevelName | 'list' | SearchList;
+  viewing?: FeedTab | MyNetworkTab | MapLevelName | 'list' | SearchList | 'home';
   viewing_community?: number;
   /** Relations : le bloc « Communautés de vos followers » déplié (true) ou replié. */
   open?: boolean;

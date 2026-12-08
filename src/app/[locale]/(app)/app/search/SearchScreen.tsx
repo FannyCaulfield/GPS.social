@@ -1,6 +1,6 @@
 'use client';
 
-import { X } from '@phosphor-icons/react';
+import { ArrowLeft, X } from '@phosphor-icons/react';
 import clsx from 'clsx';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
@@ -12,6 +12,7 @@ import { LoadMoreSentinel } from '@/components/v3/relations/LoadMoreSentinel';
 import { SearchAccountRow } from '@/components/v3/search/SearchAccountRow';
 import { SearchCommunityCard } from '@/components/v3/search/SearchCommunityCard';
 import { SearchEmptyState } from '@/components/v3/search/SearchEmptyState';
+import { SearchHome } from '@/components/v3/search/SearchHome';
 import { SearchField } from '@/components/v3/search/SearchField';
 import { usePublishSearchMapLink } from '@/components/v3/search/SearchMapLink';
 import { useHomePanel } from '@/components/v3/HomePanelState';
@@ -23,11 +24,12 @@ import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useListDepth } from '@/hooks/useScreenVisit';
 import { useScrollChrome } from '@/hooks/useScrollChrome';
 import { useSearch } from '@/hooks/useSearch';
+import { useSearchHome } from '@/hooks/useSearchHome';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { SearchAccount, SearchCommunity, SearchList, SearchResponse } from '@/lib/types/search';
 import { clearAppReturn } from '@/lib/v3/appReturn';
 import { V3_APP_COMMUNITY_PATH } from '@/lib/v3/routes';
-import { effectiveSearchQuery, isSearchInputTooShort, searchCatalogBehind, searchEmptyKind, selectSearchFilter, showsSearchCommunities, showsSearchListEnd } from '@/lib/v3/searchScreen';
+import { effectiveSearchQuery, isSearchInputTooShort, searchCatalogBehind, searchEmptyKind, selectSearchFilter, showsSearchCommunities } from '@/lib/v3/searchScreen';
 import { searchMapLink } from '@/lib/v3/searchMap';
 import { setUmamiScreenData, trackErrorShown, trackUmami } from '@/lib/v3/umami';
 import { scrollRootOf } from '@/lib/v3/scrollRoot';
@@ -41,17 +43,18 @@ import { scrollRootOf } from '@/lib/v3/scrollRoot';
  *   défilement vers le bas avec la NavTab et reviennent vers le haut, comme les pastilles de Feeds
  *   (20/10) — sauf pendant la frappe : champ en focus (clavier ouvert sur téléphone), rien
  *   ne part ; faire défiler les résultats ferme le clavier, et l'effet reprend.
- * - Champ vide → « Tous », sans chips (13/10). Saisie de trois caractères → quatre chips,
+ * - Champ vide → la page de découverte (Fanny, 07/12 ; `SearchHome`, `useSearchHome`) : Votre communauté,
+ *   À découvrir (3 lignes de « Pertinent pour vous »), « Les plus suivis » à la place d'une section vide.
+ *   « Tout voir › » : la liste « Pertinent pour vous » (20 au plus), un retour à la page en tête ; vider le
+ *   champ ramène à la page. Plus de « Tous » au hasard. Saisie de trois caractères → quatre chips,
  *   « Tous » cochée par défaut (la recherche porte sur tout le monde), puis « Pertinent pour
  *   vous », « Populaire », « Lié », qui la restreignent ; retaper sur un filtre coché ramène à
  *   « Tous ».
- * - COMPTES (n) : 20 au plus avec une saisie. À champ vide, « Tous » se charge au défilement
- *   (S6 : sentinelle de Relations, pages de 20) jusqu'à 100 comptes par jour — l'ordre et le
- *   plafond sont ceux du serveur ; à la fin, une phrase dit de chercher par un nom.
+ * - COMPTES (n) : 20 au plus.
  *   Tap → la carte de profil de Relations (ProfileSheet), clavier fermé avant : sinon la sheet
  *   monte derrière lui sur iPhone.
  * - Quota de recherches atteint (ERR_SEARCH_DAILY_QUOTA) : la carte d'erreur, sans « Réessayer » ;
- *   vider le champ ramène à « Tous », qui reste parcourable.
+ *   vider le champ ramène à la page, qui ne compte pas dans le quota.
  * - COMMUNAUTÉS (n) : seulement sur « Tous », avec une saisie qui matche un nom — communautés puis
  *   sous-communautés (17/11, comme `/discover`) ; cartes en défilement horizontal, AU-DESSUS
  *   des comptes (13/10 : sous la liste, personne ne les voyait ; la maquette les met dessous).
@@ -75,7 +78,8 @@ import { scrollRootOf } from '@/lib/v3/scrollRoot';
  * `search_close_escape`. La recherche reste gardée dix minutes.
  *
  * Umami : les chips, les comptes et communautés ouverts, « Suivre », la croix, « explorez la carte
- * → », les listes illisibles, la fin de « Tous », la profondeur, la liste affichée (`viewing`) ici ;
+ * → », les listes illisibles, la profondeur, la liste affichée (`viewing`, `home` sur la page) ici ; la page :
+ * `search_home_*` (liste validée le 07/12) ;
  * `search_query`, `search_no_result` et le quota des recherches dans useSearch ; `search_open` sur
  * la loupe (AppHeader). Jamais le texte saisi.
  */
@@ -97,6 +101,14 @@ export function SearchScreen({ linked, reconnect }: { linked: AccountCardLinked;
 
   const search = useSearch();
   const { list, view } = search;
+  // La page du champ vide (07/12) : lue seulement quand elle s'affiche.
+  const home = useSearchHome(search.home);
+  const { reload: reloadSearch } = search;
+  const { reload: reloadHome } = home;
+  const reloadAll = useCallback(() => {
+    reloadSearch();
+    reloadHome();
+  }, [reloadSearch, reloadHome]);
   // La barre ne revient en bas qu'à la vraie fin : pas pendant que la suite de « Tous » se charge.
   const chrome = useScrollChrome(!typing, view.status !== 'ready' || !view.data.nextCursor || search.moreCode !== null);
 
@@ -153,7 +165,7 @@ export function SearchScreen({ linked, reconnect }: { linked: AccountCardLinked;
     reconnect,
     returnTo: 'search',
     source: 'search',
-    onFollowEnded: search.reload,
+    onFollowEnded: reloadAll,
     onFollowClick: (networks, back) => trackUmami('search_follow_click', { networks, back }),
     // La carte rouverte par la flèche d'une fiche (09/11) : sa ligne allumée, la carte sur lui.
     onReopen: (account) => setHovered({ key: account.id, list: shownKeyRef.current }),
@@ -165,7 +177,7 @@ export function SearchScreen({ linked, reconnect }: { linked: AccountCardLinked;
   // ligne ou une autre liste : la souris qui la quitte pour aller sur la flèche au bord ne l'éteint pas.
   // Le compte ouvert est allumé : la carte glisse sur lui, à l'échelle Réseau (09/11).
   const [hovered, setHovered] = useState<{ key: string; list: string } | null>(null);
-  const shownKey = `${list}:${search.query}`;
+  const shownKey = search.home ? 'home:' : `${list}:${search.query}`;
 
   const openAccount = (account: SearchAccount) => {
     inputRef.current?.blur();
@@ -175,7 +187,8 @@ export function SearchScreen({ linked, reconnect }: { linked: AccountCardLinked;
   };
   const hoveredKey = isDesktop && hovered && hovered.list === shownKey ? hovered.key : null;
   const { publish, onMarkPress } = usePublishSearchMapLink();
-  const shown = view.status === 'ready' ? view.data : null;
+  // Sur la page : les comptes de ses deux listes (rien d'allumé à l'arrivée, la ligne survolée seulement).
+  const shown = search.home ? home.mapResponse : view.status === 'ready' ? view.data : null;
   useEffect(() => {
     publish(isDesktop ? searchMapLink(shown, hoveredKey) : null);
   }, [publish, isDesktop, shown, hoveredKey]);
@@ -230,10 +243,49 @@ export function SearchScreen({ linked, reconnect }: { linked: AccountCardLinked;
   const { select } = useHomePanel();
   const openCommunity = (event: MouseEvent<HTMLAnchorElement>, community: SearchCommunity) => {
     trackUmami('search_community_open', { list });
+    selectCommunity(event, community);
+  };
+  const selectCommunity = (event: MouseEvent<HTMLAnchorElement>, community: SearchCommunity) => {
     if (!isDesktop || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
     select({ community: community.id, sub: community.sub }, 'search', { kind: 'page', page: 'search' });
   };
+
+  /* ── La page du champ vide (07/12) ─────────────────────────────────────── */
+  // Ma communauté ou une de ses sous-communautés : sa fiche, comme une communauté trouvée (puis
+  // `community_sheet_open` `{from: search}`).
+  const openHomeCommunity = (event: MouseEvent<HTMLAnchorElement>, community: SearchCommunity) => {
+    trackUmami(community.sub ? 'search_home_sub_open' : 'search_home_community_open');
+    selectCommunity(event, community);
+  };
+  const openHomeAccount = (account: SearchAccount, from: 'relevant' | 'popular') => {
+    inputRef.current?.blur();
+    trackUmami(from === 'relevant' ? 'search_home_relevant_open' : 'search_home_popular_open');
+    if (isDesktop) setHovered({ key: account.id, list: shownKey });
+    card.open(account);
+  };
+  const openSeeAll = () => {
+    trackUmami('search_home_relevant_see_all_click');
+    search.openSeeAll();
+    scrollRootOf(rootRef.current)?.scrollTo({ top: 0 });
+  };
+  const closeSeeAll = () => {
+    search.closeSeeAll();
+    scrollRootOf(rootRef.current)?.scrollTo({ top: 0 });
+  };
+  // Le repli affiché avec ses lignes : une fois par visite de l'écran.
+  const popularShown = search.home && home.sections.popular && home.popular.status === 'shown';
+  const popularTracked = useRef(false);
+  useEffect(() => {
+    if (!popularShown || popularTracked.current) return;
+    popularTracked.current = true;
+    trackUmami('search_home_popular_shown');
+  }, [popularShown]);
+  // Une liste de la page illisible : une fois par erreur affichée (la carte d'erreur, avec son code).
+  const homeError = search.home ? ((home.sections.discover ? home.discover.code : null) ?? (home.sections.popular ? home.popular.code : null)) : null;
+  useEffect(() => {
+    if (homeError) trackUmami('search_load_error', { code: homeError });
+  }, [homeError]);
   // Le catalogue de l'onglet en retard sur celui de la réponse (un nom renommé dans /admin, un graphe qui a
   // basculé) : l'app le relit, une fois par réponse — le layout de /app n'est relu qu'au rechargement.
   const catalog = useCommunities();
@@ -250,8 +302,8 @@ export function SearchScreen({ linked, reconnect }: { linked: AccountCardLinked;
 
   // La liste affichée, jointe à tout événement de l'écran (cartes de profil comprises).
   useEffect(() => {
-    setUmamiScreenData({ viewing: list });
-  }, [list]);
+    setUmamiScreenData({ viewing: search.home ? 'home' : list });
+  }, [search.home, list]);
   // Une liste illisible, ou sa suite : une fois par erreur affichée.
   const listError = view.status === 'error' ? view.code : null;
   useEffect(() => {
@@ -264,20 +316,12 @@ export function SearchScreen({ linked, reconnect }: { linked: AccountCardLinked;
     // Affichée sans ErrorReference (le code en texte sous « Réessayer ») : comptée ici.
     trackErrorShown(moreError);
   }, [moreError]);
-  // La fin des comptes proposés aujourd'hui (« Tous » à champ vide) : une fois par visite.
-  const listEnd = view.status === 'ready' && showsSearchListEnd(view.data);
-  const listEndTracked = useRef(false);
-  useEffect(() => {
-    if (!listEnd || listEndTracked.current) return;
-    listEndTracked.current = true;
-    trackUmami('search_list_end_reached');
-  }, [listEnd]);
   // Jusqu'où on défile dans les comptes de la liste affichée (la suite de « Tous » comprise).
   const accountsRef = useRef<HTMLUListElement>(null);
   const shownAccounts = view.status === 'ready' ? view.data.accounts.length : 0;
   useListDepth({
     listRef: accountsRef,
-    listKey: shownAccounts > 0 ? `${list}:${search.query}` : null,
+    listKey: !search.home && shownAccounts > 0 ? `${list}:${search.query}` : null,
     items: shownAccounts,
     event: `search_${list}_depth`,
   });
@@ -333,10 +377,45 @@ export function SearchScreen({ linked, reconnect }: { linked: AccountCardLinked;
 
         <div aria-busy={busy} className="flex flex-1 flex-col pb-4">
           <p role="status" className="sr-only">
-            {busy ? t('loading') : view.status === 'ready' ? t('resultsStatus', { count: view.data.accounts.length }) : ''}
+            {search.home ? '' : busy ? t('loading') : view.status === 'ready' ? t('resultsStatus', { count: view.data.accounts.length }) : ''}
           </p>
 
-          {view.status === 'error' ? (
+          {search.home ? (
+            <SearchHome
+              communities={home.communities}
+              discover={home.discover}
+              popular={home.popular}
+              showDiscover={home.sections.discover}
+              showPopular={home.sections.popular}
+              desktop={isDesktop}
+              onOpenCommunity={openHomeCommunity}
+              onOpenAccount={openHomeAccount}
+              onSeeAll={openSeeAll}
+              onRetry={() => {
+                trackUmami('search_load_retry');
+                home.retry();
+              }}
+              onHover={isDesktop ? (account) => setHovered({ key: account.id, list: shownKey }) : undefined}
+              hoveredKey={hoveredKey}
+              footer={
+                isDesktop ? null : (
+                  <p className="px-6 pt-6 text-center font-body text-body leading-copy text-on-bg">
+                    {t.rich('home.footer', {
+                      link: (chunks) => (
+                        <Link
+                          href={V3_APP_COMMUNITY_PATH}
+                          onClick={() => trackUmami('search_explore_map_click')}
+                          className="rounded-tag font-bold text-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive"
+                        >
+                          {chunks}
+                        </Link>
+                      ),
+                    })}
+                  </p>
+                )
+              }
+            />
+          ) : view.status === 'error' ? (
             <EndFeedError
               code={view.code}
               onRetry={() => {
@@ -347,6 +426,16 @@ export function SearchScreen({ linked, reconnect }: { linked: AccountCardLinked;
             />
           ) : (
             <>
+              {search.seeAll ? (
+                <button
+                  type="button"
+                  onClick={closeSeeAll}
+                  className="mx-4 mt-2 inline-flex items-center gap-2 self-start rounded-pill px-2 py-2 font-body text-label leading-[normal] font-semibold text-on-bg transition-colors duration-150 hover:bg-interactive/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none"
+                >
+                  <ArrowLeft aria-hidden="true" focusable="false" size={20} />
+                  {t('home.back')}
+                </button>
+              ) : null}
               {communities.length > 0 ? (
                 <section aria-labelledby={`${panelId}-communities`}>
                   <h2 id={`${panelId}-communities`} className={SECTION_TITLE_CLASSES}>
@@ -365,7 +454,7 @@ export function SearchScreen({ linked, reconnect }: { linked: AccountCardLinked;
               {accounts.length > 0 ? (
                 <section aria-labelledby={`${panelId}-accounts`}>
                   <h2 id={`${panelId}-accounts`} className={SECTION_TITLE_CLASSES}>
-                    {t('accounts', { count: accounts.length })}
+                    {search.seeAll ? t('home.seeAllTitle', { count: accounts.length }) : t('accounts', { count: accounts.length })}
                   </h2>
                   <ul ref={accountsRef} className={clsx('flex flex-col transition-opacity duration-150 motion-reduce:transition-none', busy && 'opacity-60')}>
                     {accounts.map((entry, index) => (
@@ -408,9 +497,6 @@ export function SearchScreen({ linked, reconnect }: { linked: AccountCardLinked;
                   {/* Le code est toujours affiché (règle v3-erreurs-support). */}
                   <p className="font-body text-caption text-on-bg-muted">{search.moreCode}</p>
                 </div>
-              ) : null}
-              {view.status === 'ready' && showsSearchListEnd(view.data) ? (
-                <p className="px-6 pt-6 text-center font-body text-body leading-copy text-on-bg">{t('listEnd')}</p>
               ) : null}
 
               {search.query !== '' ? (

@@ -16,6 +16,7 @@ import {
   feedBody,
   feedErrorCanRetry,
   feedPills,
+  feedListKey,
   feedRequestUrl,
   feedStaleness,
   isActionActive,
@@ -107,6 +108,16 @@ describe('pastilles', () => {
     expect(feedRequestUrl({ kind: 'community', id: 6 })).toBe('/api/contents/feed?mode=community&community=6')
   })
 
+  it('« Vérifiés » (08/12) : verified=1 en plus, avec ou sans positions ; la liste filtrée a sa clé', () => {
+    expect(feedRequestUrl(PERSONAL_PILL, { verified: true })).toBe('/api/contents/feed?verified=1')
+    expect(feedRequestUrl(GLOBAL_PILL, { verified: true })).toBe('/api/contents/feed?mode=global&verified=1')
+    expect(feedRequestUrl({ kind: 'community', id: 6 }, { positions: true, verified: true })).toBe('/api/contents/feed?mode=community&community=6&positions=1&verified=1')
+    expect(feedRequestUrl(PERSONAL_PILL, { positions: true })).toBe('/api/contents/feed?positions=1')
+    expect(feedListKey(GLOBAL_PILL, false)).toBe('global')
+    expect(feedListKey(GLOBAL_PILL, true)).toBe('global:verified')
+    expect(feedListKey({ kind: 'community', id: 6 }, true)).toBe('community:6:verified')
+  })
+
   it('pied « Vous êtes à jour » : un seul lien — le Global, ou « Mes abonnements » depuis le Global', () => {
     expect(pillKey(nextFeed(PERSONAL_PILL))).toBe('global')
     expect(pillKey(nextFeed({ kind: 'community', id: 3 }))).toBe('global')
@@ -138,6 +149,16 @@ describe('feedBody — l\'état à afficher', () => {
       const empty = response({ mode: 'community', posts: [], meta: meta({ served: 'community', community: { id: 7, state } }) })
       expect(feedBody({ loading: false, response: empty, code: null })).toEqual({ kind: 'noPost', community: true })
     }
+  })
+
+  it('« Vérifiés » allumé et liste vide (08/12) : son état à lui, sur toute pastille ; une liste filtrée reste une liste', () => {
+    const filtered = (served: 'personal' | 'community') =>
+      response({ posts: [], meta: meta({ served, verified: true, ...(served === 'community' ? { community: { id: 7, state: 'ranked' as const } } : {}) }) })
+    expect(feedBody({ loading: false, response: filtered('personal'), code: null })).toEqual({ kind: 'noVerified' })
+    expect(feedBody({ loading: false, response: filtered('community'), code: null })).toEqual({ kind: 'noVerified' })
+    expect(feedBody({ loading: false, response: response({ meta: meta({ verified: true }) }), code: null })).toEqual({ kind: 'list' })
+    expect(feedBody({ loading: false, response: null, code: 'ERR_FEED_FILTER_UNAVAILABLE' })).toEqual({ kind: 'error', code: 'ERR_FEED_FILTER_UNAVAILABLE' })
+    expect(feedErrorCanRetry('ERR_FEED_FILTER_UNAVAILABLE')).toBe(true)
   })
 
   it('liste vide hors communauté : même état, sans parler de communauté', () => {

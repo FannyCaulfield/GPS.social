@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { clearPendingConnection } from '@/lib/onboarding/pendingConnection';
+import { AccountTransferFlowIf } from '@/components/v3/AccountTransferFlow';
 import { BottomCardError, ErrorReference } from '@/components/v3/BottomCardError';
 import { OnboardingHeader } from '@/components/v3/OnboardingHeader';
 import { SupportAction } from '@/components/v3/SupportAction';
@@ -16,7 +17,10 @@ import { getErrorRecovery, offersRetry } from '@/lib/client-errors';
 import { ONBOARDING_NETWORKS, type OnboardingNetworkId } from '@/lib/onboarding/networks';
 import { startConnection } from '@/lib/onboarding/startConnection';
 import { appConnectionErrorPath } from '@/lib/v3/appConnectionError';
-import { V3_NETWORK_PATH } from '@/lib/v3/routes';
+import { V3_APP_PATH, V3_NETWORK_PATH } from '@/lib/v3/routes';
+import { ONBOARDING_CALLBACK_PATH, ONBOARDING_NETWORK_PARAM } from '@/lib/onboarding/callback';
+import { markSyncWatch } from '@/lib/v3/appSyncSheet';
+import { transferExit, type TransferDone } from '@/lib/v3/accountTransfer';
 import { offersSupport } from '@/lib/v3/supportMessage';
 import { trackUmami } from '@/lib/v3/umami';
 import { OnboardingShell, fluid } from '../../OnboardingShell';
@@ -59,6 +63,21 @@ export function ConnectionErrorScreen({ code, networkId }: { code: ApiErrorCode;
   const goBack = () => {
     trackUmami('onboarding_connection_back');
     router.push(V3_NETWORK_PATH);
+  };
+
+  // Rattacher ici (ETAT_transfert_compte.md). L'ancien profil, déjà récupéré, est fondu dans celui-ci :
+  // la personne revient comme un membre, dans l'app (Fanny, 08/12), la synchro suivie par le bandeau.
+  // Sinon la connexion a abouti : la suite de l'onboarding, comme au retour d'un réseau.
+  const transferDone = (done: TransferDone) => {
+    const network = networkId ?? done.network;
+    if (transferExit(done) === 'app') {
+      if (done.network === 'bluesky' || done.network === 'mastodon' || done.network === 'youtube') {
+        markSyncWatch({ provider: done.network, network, since: Date.now() - 60 * 1000 });
+      }
+      router.replace(V3_APP_PATH);
+      return;
+    }
+    router.replace(`${ONBOARDING_CALLBACK_PATH}?${ONBOARDING_NETWORK_PARAM}=${encodeURIComponent(network)}`);
   };
 
   const retry = async () => {
@@ -112,20 +131,27 @@ export function ConnectionErrorScreen({ code, networkId }: { code: ApiErrorCode;
         }
       >
         {recovery === 'back' ? (
-          <BottomCardError
-            code={code}
-            recovery="back"
-            title={tError('title')}
-            codeLabel={t('codeLabel')}
-            copyLabel={t('copy')}
-            copiedLabel={t('copied')}
-            actionLabel={backLabel}
-            backLabel={backLabel}
-            onBack={goBack}
-            actions={support ?? undefined}
+          <AccountTransferFlowIf
+            enabled={code === 'ERR_AUTH_ACCOUNT_ALREADY_LINKED'}
+            support={support}
+            onCancel={goBack}
+            onDone={transferDone}
           >
-            <p>{tError('body')}</p>
-          </BottomCardError>
+            <BottomCardError
+              code={code}
+              recovery="back"
+              title={tError('title')}
+              codeLabel={t('codeLabel')}
+              copyLabel={t('copy')}
+              copiedLabel={t('copied')}
+              actionLabel={backLabel}
+              backLabel={backLabel}
+              onBack={goBack}
+              actions={support ?? undefined}
+            >
+              <p>{tError('body')}</p>
+            </BottomCardError>
+          </AccountTransferFlowIf>
         ) : (
           // Sous la modale, et après sa fermeture : les mêmes actions, pour ne jamais laisser un écran sans issue.
           <div className="flex flex-col items-center gap-5 text-center">

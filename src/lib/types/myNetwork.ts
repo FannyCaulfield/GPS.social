@@ -4,6 +4,8 @@
  * « Front v3 — Relations »). Blocs des réseaux non liés (`unlinked`) : décision du 29/09/2026.
  */
 
+import type { MemberBadge } from '../v3/memberBadge'
+
 export const MY_NETWORK_TABS = ['to_follow', 'followers', 'following', 'mutual'] as const
 export type MyNetworkTab = (typeof MY_NETWORK_TABS)[number]
 
@@ -84,6 +86,8 @@ export type MyNetworkItem = {
   name: string | null
   /** null → initiale côté front. */
   avatarUrl: string | null
+  /** Le badge « Certifié » / « Vérifié » d'un membre (07/12) ; absent pour un contact non membre. */
+  badge?: MemberBadge | null
   /** `community` du graphe en service (`graph.graph_current`), comptes X du graphe seulement. Identifiant : le front traduit. */
   community: number | null
   relation: MyNetworkRelation

@@ -8,7 +8,12 @@ import { feedService } from '@/lib/services/feedService'
 import { FEED_MODES } from '@/lib/types/feed'
 
 /**
- * GET /api/contents/feed?mode=personal|global|community&community=<id>[&positions=1] — un feed pour l'écran (F6).
+ * GET /api/contents/feed?mode=personal|global|community&community=<id>[&positions=1][&verified=1] — un feed pour l'écran (F6).
+ *
+ * `verified=1` (le feed « vérifiés », 08/12) : la même pastille, aux seuls auteurs Certifiés ou Vérifiés,
+ * filtrée par le service (`meta.verified`). « Mes abonnements » filtré ne retombe jamais sur le Global :
+ * liste vide. Un service qui ne sait pas encore filtrer → 503 ERR_FEED_FILTER_UNAVAILABLE (jamais le feed
+ * entier sous l'interrupteur).
  *
  * `positions=1` (desktop, DK4) : la réponse porte aussi `positions`, la place sur la carte des
  * auteurs des posts servis (121 : visibles sur le graphe, personnes morales, mes abonnements, moi ;
@@ -24,6 +29,7 @@ import { FEED_MODES } from '@/lib/types/feed'
  *     Chaque post et son `twin` portent `actions` : ce qui a été fait depuis l'app (F10).
  * 400 ERR_SRV_VALIDATION · 401 ERR_AUTH_REQUIRED · 429 ERR_SRV_RATE_LIMITED (120 / 5 min)
  * 503 ERR_FEED_SERVICE_UNAVAILABLE — le service ne répond pas (délai, panne, secours vide) : retry
+ * 503 ERR_FEED_FILTER_UNAVAILABLE — `verified=1`, et le service ne l'applique pas (pas encore déployé) : retry
  * 500 ERR_SRV_INTERNAL — service mal configuré (variable absente, Bearer refusé) ou appel refusé
  * 503 ERR_SRV_UNAVAILABLE — la base ne répond pas (mode Communauté sans id)
  */
@@ -35,6 +41,8 @@ const QuerySchema = z
     community: z.string().regex(/^[0-9]{1,7}$/).optional(),
     // Desktop (DK4) : la place sur la carte des auteurs des posts servis (le panneau de l'accueil).
     positions: z.literal('1').optional(),
+    // Le feed « vérifiés » (08/12) : les seuls auteurs Certifiés ou Vérifiés.
+    verified: z.literal('1').optional(),
   })
   .strict()
   .refine(query => query.community === undefined || query.mode === 'community')
@@ -54,12 +62,16 @@ async function handler(request: NextRequest, _data: {}, session: any) {
     const community = query.data.community === undefined ? undefined : Number(query.data.community)
     const feed = await feedService.getFeed(session.user.id, query.data.mode ?? 'personal', community, {
       positions: query.data.positions === '1',
+      verified: query.data.verified === '1',
     })
     return NextResponse.json(feed)
   } catch (error) {
     if (error instanceof FeedApiError) {
       if (error.kind === 'unavailable') {
         return apiError(503, 'ERR_FEED_SERVICE_UNAVAILABLE', 'Feed service unavailable')
+      }
+      if (error.kind === 'filter_unsupported') {
+        return apiError(503, 'ERR_FEED_FILTER_UNAVAILABLE', 'Feed service cannot filter verified authors yet')
       }
       // Rien que la personne puisse faire : variable absente, Bearer refusé, appel refusé (422).
       logger.logError('API', ROUTE, error, session?.user?.id || 'unknown', { kind: error.kind })

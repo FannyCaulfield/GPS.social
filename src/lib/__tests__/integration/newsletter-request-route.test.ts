@@ -26,6 +26,8 @@ vi.mock('@/lib/services/userServices', () => ({
     markFeedNoticeSeen = mockMarkFeedNoticeSeen
   },
 }))
+const mockPendingChoices = vi.fn()
+vi.mock('@/lib/services/accountTransferPending', () => ({ hasPendingTransferChoices: mockPendingChoices }))
 vi.mock('@/lib/log_utils', () => ({
   default: { logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn(), logDebug: vi.fn() },
 }))
@@ -49,6 +51,7 @@ beforeEach(() => {
   mockFeedState.mockResolvedValue({ value: true, origin: 'sheet', seenAt: '2026-10-09T10:00:00.000Z' })
   mockUpdateConsent.mockResolvedValue(undefined)
   mockMarkFeedNoticeSeen.mockResolvedValue(undefined)
+  mockPendingChoices.mockResolvedValue(false)
 })
 
 describe('GET /api/newsletter/request (F13)', () => {
@@ -78,6 +81,21 @@ describe('POST /api/newsletter/request (F13)', () => {
     const res = await post({ type: 'feed', value: false, origin: 'sheet' })
     expect(res.data).toEqual({ success: true })
     expect(mockUpdateConsent).toHaveBeenCalledWith('user-1', 'feed', false, { ip_address: '203.0.113.9', user_agent: 'vitest' }, { origin: 'sheet' })
+  })
+
+  it('origin transfer (178) : refusé sans écran « reprendre vos choix » en attente, rien d’écrit', async () => {
+    const res = await post({ type: 'feed', value: true, origin: 'transfer' })
+    expect(res.status).toBe(400)
+    expect(res.data.code).toBe('ERR_SRV_VALIDATION')
+    expect(mockUpdateConsent).not.toHaveBeenCalled()
+  })
+
+  it('origin transfer (178) : passé au service quand les choix attendent', async () => {
+    mockPendingChoices.mockResolvedValue(true)
+    const res = await post({ type: 'research_participation', value: true, origin: 'transfer' })
+    expect(res.data).toEqual({ success: true })
+    expect(mockPendingChoices).toHaveBeenCalledWith('user-1')
+    expect(mockUpdateConsent).toHaveBeenCalledWith('user-1', 'research_participation', true, expect.anything(), { origin: 'transfer' })
   })
 
   it('sans origin : settings (comme avant F13), dans les deux formats', async () => {

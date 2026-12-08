@@ -5,6 +5,7 @@
 import type { FeedPost } from './feed'
 import type { FeedPlatform } from './feedActions'
 import type { MyNetworkItem, MyNetworkRelation } from './myNetwork'
+import type { SearchLevel } from './search'
 
 /**
  * Ce que la carte de profil affiche : une ligne de GET /api/my_network, ou le profil d'un auteur
@@ -13,6 +14,12 @@ import type { MyNetworkItem, MyNetworkRelation } from './myNetwork'
  */
 export type ProfileItem = Omit<MyNetworkItem, 'relation'> & {
   relation: MyNetworkRelation | null
+  /**
+   * Le niveau de la personne quand la carte vient de la recherche (`SearchProfile`, la ligne qui l'a
+   * ouverte) : `legal` = une personne morale, l'étiquette « Organisation » à côté du nom (08/12).
+   * Absent ailleurs (Relations, auteur d'un post d'un membre).
+   */
+  level?: SearchLevel | null
   /**
    * La carte d'un auteur du feed (POST /api/contents/author) : la preuve qui ouvre la liste des
    * relations en commun (GET /api/my_network/common, `proof`) d'une personne qui n'est ni montrable

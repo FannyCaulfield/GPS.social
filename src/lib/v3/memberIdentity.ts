@@ -5,12 +5,16 @@
  * lignes. Règles pures.
  */
 
+import type { MemberBadge, StoredProofs } from './memberBadge'
+
 export type IdentityNetwork = 'twitter' | 'bluesky' | 'mastodon'
 
 /** Ce que l'app garde d'une connexion Bluesky ou Mastodon (`identity.platform_accounts.metadata.profile`). */
 export type StoredAccountProfile = {
   name: string | null
   avatar: string | null
+  /** Les preuves de certification ou de domaine de ce compte (badge, 07/12) ; absente s'il n'en a pas. */
+  proofs?: StoredProofs
 }
 
 /** Une ligne de `network.member_identity`. */
@@ -38,6 +42,11 @@ export type MemberIdentity = {
   nameIsHandle: boolean
   nameNetwork: IdentityNetwork
   avatarUrl: string | null
+  /**
+   * Le badge « Certifié » / « Vérifié » de la personne (07/12), tous comptes liés confondus ; null
+   * sans preuve. Il tient à la personne : il reste même pour « séparément ».
+   */
+  badge: MemberBadge | null
 }
 
 const MAX_NAME = 200
@@ -78,17 +87,21 @@ function bareUsername(value: unknown): string {
  * pseudo : un nom égal au pseudo (ou au handle Bluesky) n'est donc pas un nom. La photo par défaut
  * d'une instance Mastodon (`/missing.png`) n'est pas une photo. Rien des deux → null : on ne
  * remplace pas ce qui est gardé par du vide (un profil Bluesky qui n'a pas pu être lu).
+ * `proofs` (badge, 07/12) : gardées avec eux ; un profil lu sans preuve les efface (badge retiré
+ * sur le réseau).
  */
 export function accountProfileToStore(
   network: 'bluesky' | 'mastodon',
   profile: { displayName?: unknown; avatar?: unknown; username?: unknown },
+  proofs: StoredProofs | null = null,
 ): StoredAccountProfile | null {
   const rawName = cleanName(profile.displayName)
   const username = bareUsername(profile.username)
   const name = rawName && username && rawName.replace(/^@/, '').toLowerCase() === username ? null : rawName
   let avatar = httpsImageUrl(profile.avatar)
   if (avatar && network === 'mastodon' && /\/missing\.png(\?.*)?$/i.test(avatar)) avatar = null
-  return name || avatar ? { name, avatar } : null
+  if (!name && !avatar && !proofs) return null
+  return proofs ? { name, avatar, proofs } : { name, avatar }
 }
 
 /** Une ligne de `network.member_identity` → l'identité servie ; null si elle est incomplète. */
@@ -105,6 +118,8 @@ export function toMemberIdentity(row: MemberIdentityRow): MemberIdentity | null 
     nameNetwork: row.name_network,
     // La photo vient d'un compte Bluesky ou Mastodon, jamais de X (29/10).
     avatarUrl: avatarNetwork === 'bluesky' || avatarNetwork === 'mastodon' ? httpsImageUrl(row.avatar_url) : null,
+    // Le badge se lit à part (memberIdentityService), puis se pose sur l'identité.
+    badge: null,
   }
 }
 
@@ -237,14 +252,17 @@ export function shownIdentity(identity: MemberIdentity | null | undefined): Memb
 /**
  * Le nom et la photo d'une ligne ou d'une carte (Relations, recherche, carte de profil) remplacés
  * par l'identité du membre ; inchangés pour un contact non membre ou « séparément ». La photo suit
- * l'identité, même absente : jamais celle d'un autre compte que celui que la règle retient.
+ * l'identité, même absente : jamais celle d'un autre compte que celui que la règle retient. Le badge
+ * (07/12) suit la personne, « séparément » compris.
  */
-export function withMemberIdentity<T extends { name: string | null; avatarUrl: string | null }>(
+export function withMemberIdentity<T extends { name: string | null; avatarUrl: string | null; badge?: MemberBadge | null }>(
   item: T,
   identity: MemberIdentity | null | undefined,
 ): T {
   const shown = shownIdentity(identity)
-  return shown ? { ...item, name: shown.name, avatarUrl: shown.avatarUrl } : item
+  const badge = identity?.badge ?? null
+  if (shown) return { ...item, name: shown.name, avatarUrl: shown.avatarUrl, badge }
+  return badge ? { ...item, badge } : item
 }
 
 /** Une instance comme la base les compare : sans schéma ni « / » final, en minuscules. */

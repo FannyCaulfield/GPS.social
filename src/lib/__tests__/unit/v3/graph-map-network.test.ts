@@ -26,6 +26,11 @@ vi.mock('@/lib/redis', () => ({
 vi.mock('@/lib/log_utils', () => ({
   default: { logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn(), logDebug: vi.fn() },
 }))
+// L'empreinte des jobs de la personne (185 : dans la clé de ma position).
+const mockFingerprint = vi.fn(async (_userId: string) => 'fp1')
+vi.mock('@/lib/repositories/network/pg-onboarding-results-repository', () => ({
+  pgOnboardingResultsRepository: { getJobsFingerprint: (userId: string) => mockFingerprint(userId) },
+}))
 // Le middleware (auth, limite de débit, filtres d'URL) est testé ailleurs : ici, le handler seul.
 vi.mock('@/lib/validation/middleware', () => ({
   withPublicValidation: (_schema: unknown, handler: unknown) => handler,
@@ -65,13 +70,19 @@ const ME_ROWS = [
 ]
 
 let rows: any[] = NODE_ROWS
+// Ma place (185, network.member_place), lue pour la sous-communauté de « Vous ».
+let placeRows: any[] = [{ source: 'node', community: 4, sub_community: '4.2' }]
 beforeEach(() => {
   redisStore.clear()
   mockQueryGraph.mockReset()
   mockClientQuery.mockReset()
+  mockFingerprint.mockReset()
+  mockFingerprint.mockResolvedValue('fp1')
   mockQueryGraph.mockResolvedValue({ rows: [VERSION_ROW] })
   rows = NODE_ROWS
-  mockClientQuery.mockImplementation(async (text: string) => (text.startsWith('SET LOCAL') ? { rows: [] } : { rows }))
+  placeRows = [{ source: 'node', community: 4, sub_community: '4.2' }]
+  mockClientQuery.mockImplementation(async (text: string) =>
+    text.startsWith('SET LOCAL') ? { rows: [] } : String(text).includes('network.member_place') ? { rows: placeRows } : { rows })
 })
 
 const lastSql = () => String(mockClientQuery.mock.calls.at(-1)?.[0])
@@ -206,8 +217,8 @@ describe('ma position et mes relations : authentifiée, no-store, Redis par pers
     expect(reply.data.position).toEqual({ x: 0.5, y: 0.5, community: 4, source: 'node' })
     expect(reply.data.relations).toEqual([0.51, 0.49, 4, 1, 0.7, 0.2, 1, 0])
     expect(reply.data.truncated).toBe(false)
-    expect(lastSql()).toContain('network.map_me($1::uuid, $2::integer)')
-    expect(mockClientQuery.mock.calls.at(-1)?.[1]).toEqual([SESSION.user.id, MAP_RELATIONS_LIMIT + 1])
+    const call = mockClientQuery.mock.calls.find((c) => String(c[0]).includes('network.map_me($1::uuid, $2::integer)'))
+    expect(call?.[1]).toEqual([SESSION.user.id, MAP_RELATIONS_LIMIT + 1])
   })
 
   it('la médiane quand je n’ai pas de nœud ; aucune position : null', async () => {
@@ -224,37 +235,56 @@ describe('ma position et mes relations : authentifiée, no-store, Redis par pers
     expect(response!.truncated).toBe(true)
   })
 
-  it('Redis : la clé porte la version, la règle (r2, 132) ET la personne, 30 minutes', async () => {
+  it('Redis : la clé porte la version, la règle (r3, 185), la personne ET l’empreinte de ses jobs, 30 minutes', async () => {
     const redis = (await import('@/lib/redis')).redis as any
     await callAuth(me, 'v=3')
-    expect(redis.set).toHaveBeenCalledWith(`graph:map:me:3:r2:${SESSION.user.id}`, expect.any(String), 1800)
-    expect(redisStore.has(`graph:map:me:3:r2:${SESSION.user.id}`)).toBe(true)
+    expect(redis.set).toHaveBeenCalledWith(`graph:map:me:3:r3:${SESSION.user.id}:fp1`, expect.any(String), 1800)
+    expect(redisStore.has(`graph:map:me:3:r3:${SESSION.user.id}:fp1`)).toBe(true)
     await callAuth(me, 'v=3', { user: { id: 'autre' } })
-    expect(redisStore.has('graph:map:me:3:r2:autre')).toBe(true)
+    expect(redisStore.has('graph:map:me:3:r3:autre:fp1')).toBe(true)
   })
 
-  it('la sous-communauté de mon nœud X (04/12) : avec source node seulement, jamais dans Redis', async () => {
-    mockQueryGraph.mockImplementation(async (text: string) =>
-      String(text).includes('identity.identities') ? { rows: [{ community: 4, sub: '4.2' }] } : { rows: [VERSION_ROW] },
-    )
+  it('une synchro ou un import qui finit change l’empreinte : la position est relue', async () => {
+    await callAuth(me, 'v=3')
+    const reads = () => mockClientQuery.mock.calls.filter((c) => String(c[0]).includes('network.map_me')).length
+    expect(reads()).toBe(1)
+    await callAuth(me, 'v=3')
+    expect(reads()).toBe(1)
+    mockFingerprint.mockResolvedValue('fp2')
+    await callAuth(me, 'v=3')
+    expect(reads()).toBe(2)
+  })
+
+  it('empreinte illisible : ni lecture ni écriture dans Redis, la position est lue', async () => {
+    const redis = (await import('@/lib/redis')).redis as any
+    mockFingerprint.mockRejectedValue(new Error('jobs down'))
+    const reply = await callAuth(me, 'v=3')
+    expect(reply.data.position).toEqual({ x: 0.5, y: 0.5, community: 4, source: 'node' })
+    expect([...redisStore.keys()].some((k) => k.startsWith('graph:map:me:'))).toBe(false)
+    expect(redis.set).not.toHaveBeenCalledWith(expect.stringMatching(/^graph:map:me:/), expect.anything(), expect.anything())
+  })
+
+  it('la sous-communauté de mon nœud (04/12, 185 : lue dans member_place) : avec source node seulement, jamais dans Redis', async () => {
     const reply = await callAuth(me, 'v=3')
     expect(reply.data.sub).toBe('4.2')
-    expect(redisStore.get(`graph:map:me:3:r2:${SESSION.user.id}`)).not.toContain('4.2')
+    expect(redisStore.get(`graph:map:me:3:r3:${SESSION.user.id}:fp1`)).not.toContain('4.2')
     // Relue depuis Redis : toujours là.
     expect((await callAuth(me, 'v=3')).data.sub).toBe('4.2')
+    // La personne morale dont j'ai lié le compte : son nœud, sa sous-communauté.
+    placeRows = [{ source: 'public_account', community: 4, sub_community: '4.7' }]
+    expect((await callAuth(me, 'v=3')).data.sub).toBe('4.7')
     // Une autre communauté que celle de « Vous » : rien.
-    mockQueryGraph.mockImplementation(async (text: string) =>
-      String(text).includes('identity.identities') ? { rows: [{ community: 1, sub: '1.0' }] } : { rows: [VERSION_ROW] },
-    )
+    placeRows = [{ source: 'node', community: 1, sub_community: '1.0' }]
+    expect((await callAuth(me, 'v=3')).data.sub).toBeNull()
+    // Une place d'après mes abonnements : rien, même si la base en donnait une.
+    placeRows = [{ source: 'median', community: 4, sub_community: '4.2' }]
     expect((await callAuth(me, 'v=3')).data.sub).toBeNull()
   })
 
   it('posé d’après mes abonnements (median) : pas de sous-communauté', async () => {
     rows = [{ ...VERSION_ROW, kind: 'median', x: '0.3', y: '0.4', community: 4, found: null }]
-    mockQueryGraph.mockImplementation(async (text: string) =>
-      String(text).includes('identity.identities') ? { rows: [{ community: 4, sub: '4.2' }] } : { rows: [VERSION_ROW] },
-    )
     expect((await callAuth(me, 'v=3')).data.sub).toBeUndefined()
+    expect(mockClientQuery.mock.calls.some((c) => String(c[0]).includes('network.member_place'))).toBe(false)
   })
 
   it('401 sans session, 400 sans version', async () => {

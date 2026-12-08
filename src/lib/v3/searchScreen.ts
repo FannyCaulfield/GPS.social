@@ -4,10 +4,11 @@
  */
 import type { FeedPlatform } from '@/lib/types/feedActions'
 import type { ProfileItem } from '@/lib/types/feedAuthor'
-import { SEARCH_MAX_LIMIT, SEARCH_QUERY_MIN, type SearchAccount, type SearchCommunity, type SearchList, type SearchProfile, type SearchResponse } from '@/lib/types/search'
+import { SEARCH_QUERY_MIN, type SearchAccount, type SearchCommunity, type SearchList, type SearchProfile, type SearchResponse } from '@/lib/types/search'
+import type { GraphMapClustersResponse, GraphMapCommunitiesResponse, GraphMapMeResponse } from '@/lib/types/graphMap'
 import { V3_APP_COMMUNITY_PATH, V3_COMMUNITY_PARAM, V3_FROM_ONBOARDING_PARAM, V3_FROM_SEARCH_VALUE, V3_SUB_COMMUNITY_PARAM } from './routes'
 import { feedProfileAction, type ProfileAction } from './feedAuthor'
-import { communityName } from './communities'
+import { communityName, type CommunityLookup } from './communities'
 import { parseSearchQuery } from './search'
 
 /**
@@ -82,10 +83,12 @@ export function isSearchInputTooShort(input: string): boolean {
  * filtres. L'ordre de « Tous » est fixé par le serveur (S6) : l'écran n'envoie plus de graine.
  * `cursor` : le `nextCursor` de la page précédente (« Tous » à champ vide seulement).
  */
-export function searchRequestUrl(list: SearchList, query: string, cursor: string | null = null, options: { positions?: boolean } = {}): string {
+export function searchRequestUrl(list: SearchList, query: string, cursor: string | null = null, options: { positions?: boolean; limit?: number } = {}): string {
   const params = new URLSearchParams({ list })
   if (query !== '') params.set('q', query)
   if (cursor) params.set('cursor', cursor)
+  // La page du champ vide (07/12) : 3 lignes par section, pas les 20 de la route.
+  if (options.limit !== undefined) params.set('limit', String(options.limit))
   // Desktop (DK7) : la place des comptes de la page sur la carte, servie avec elle.
   if (options.positions) params.set('positions', '1')
   return `/api/search?${params.toString()}`
@@ -113,14 +116,93 @@ function mergedPositions(current: SearchResponse['positions'], next: SearchRespo
   return { positions: { version: next.version, authors: { ...current.authors, ...next.authors } } }
 }
 
-/**
- * La fin de « Tous » à champ vide : plus de suite après au moins une page pleine (le plafond du
- * jour, ou toute la liste). L'écran dit alors de chercher par un nom. Une liste plus courte
- * qu'une page n'a pas de fin à annoncer.
+/* ── Le champ vide : la page de découverte (Fanny, 07/12) ──────────────────────────────────────
+ *
+ * Plus de « Tous » au hasard à champ vide : des sections courtes, empilées. Mobile, de haut en bas :
+ * (Mes veilles, plus tard) → Votre communauté → (On en parle en ce moment, sur `semantics`) → À découvrir.
+ * « Les plus suivis » prend la place d'une section qui n'a rien à montrer, dans ce cas seulement.
+ * Cadrage : docs/notes/cadrages/CADRAGE_recherche_champ_vide_2026-12-07.md (dossier de travail).
  */
-export function showsSearchListEnd(response: Pick<SearchResponse, 'list' | 'query' | 'accounts' | 'nextCursor'>): boolean {
-  return response.list === 'all' && response.query === '' && response.nextCursor === null
-    && response.accounts.length >= SEARCH_MAX_LIMIT
+
+/** Les lignes d'« À découvrir » et du repli : 3, demandées telles quelles à la route (`limit=3`). */
+export const SEARCH_HOME_ROWS = 3
+/** Desktop : les sous-communautés en pastilles avant « + N ». */
+export const SEARCH_HOME_SUB_PILLS = 4
+
+/**
+ * Ma communauté pour la page, telle que les routes la donnent (avant les noms) : son numéro, ma
+ * sous-communauté (`sub` de `map/me`, mon nœud X seulement), sa taille, et la taille de chacune de ses
+ * sous-communautés (`map/clusters`). Les noms se posent au rendu, dans la langue de l'écran.
+ */
+export type SearchHomeCommunityData = {
+  community: number
+  sub: string | null
+  size: number | null
+  subs: ReadonlyArray<{ key: string; size: number }>
+}
+
+/**
+ * Ma communauté, depuis `map/me` et les tailles déjà publiques de la carte. null : pas de communauté —
+ * aucun abonnement placé (`position` null), ou une communauté hors du catalogue de l'onglet (la
+ * communauté masquée, 159). Les tailles sont facultatives : sans elles, la carte part sans chiffre.
+ */
+export function searchHomeCommunityData(
+  me: Pick<GraphMapMeResponse, 'position' | 'sub'>,
+  has: (community: number) => boolean,
+  communities: Pick<GraphMapCommunitiesResponse, 'communities'> | null,
+  clusters: Pick<GraphMapClustersResponse, 'clusters'> | null,
+): SearchHomeCommunityData | null {
+  const community = me.position?.community
+  if (typeof community !== 'number' || !has(community)) return null
+  const sub = me.position?.source === 'node' && typeof me.sub === 'string' && me.sub.startsWith(`${community}.`) ? me.sub : null
+  return {
+    community,
+    sub,
+    size: communities?.communities.find((entry) => entry.id === community)?.size ?? null,
+    subs: (clusters?.clusters ?? []).filter((cluster) => cluster.community === community).map((cluster) => ({ key: cluster.key, size: cluster.size })),
+  }
+}
+
+/**
+ * Les cartes de « Votre communauté » : la communauté, puis ses sous-communautés NOMMÉES du catalogue de
+ * l'onglet — la mienne d'abord si je la connais, les autres de la plus grosse à la plus petite. Les noms
+ * sont ceux de l'onglet, dans sa langue (posés en fr et en à l'identique, comme l'aperçu de /admin) ; une
+ * sous-communauté sans nom n'a rien à montrer ici.
+ */
+export function searchHomeCommunities(data: SearchHomeCommunityData, lookup: Pick<CommunityLookup, 'name' | 'subName'>): SearchCommunity[] {
+  const label = lookup.name(data.community)
+  if (label === null) return []
+  const communityNames = { fr: label, en: label }
+  const subs = [...data.subs]
+    .sort((a, b) => Number(b.key === data.sub) - Number(a.key === data.sub) || b.size - a.size)
+    .flatMap((sub): SearchCommunity[] => {
+      const name = lookup.subName(sub.key)
+      return name ? [{ kind: 'sub_community', id: data.community, sub: sub.key, parentId: data.community, size: sub.size, name: { fr: name, en: name }, communityName: communityNames }] : []
+    })
+  return [{ kind: 'community', id: data.community, sub: null, parentId: null, size: data.size, name: communityNames, communityName: communityNames }, ...subs]
+}
+
+/** Où en est une section : en lecture, rien à montrer, des lignes, ou illisible. */
+export type SearchHomeStatus = 'loading' | 'empty' | 'shown' | 'error'
+
+export type SearchHomeSections = {
+  community: boolean
+  discover: boolean
+  /** « Les plus suivis » : seulement quand « Votre communauté » ou « À découvrir » n'a rien à montrer. */
+  popular: boolean
+}
+
+/**
+ * Les sections de la page. « Les plus suivis » remplace une section VIDE — pas de communauté, ou aucun
+ * compte à découvrir (aucun suivi connu compris) —, jamais une section en lecture ni en échec (une
+ * communauté illisible n'est pas « pas de communauté »).
+ */
+export function searchHomeSections(state: { community: SearchHomeStatus; discover: SearchHomeStatus }): SearchHomeSections {
+  return {
+    community: state.community === 'shown',
+    discover: state.discover !== 'empty',
+    popular: state.community === 'empty' || state.discover === 'empty',
+  }
 }
 
 export function searchCacheKey(list: SearchList, query: string): string {
@@ -181,8 +263,12 @@ export function searchProfilePlaceholder(account: SearchAccount): ProfileItem {
     id: account.id,
     name: searchAccountLabel(account),
     avatarUrl: account.avatarUrl,
+    // Le badge de la ligne (07/12), le temps que la carte soit lue.
+    ...(account.badge ? { badge: account.badge } : {}),
     community: account.community,
     relation: account.relation,
+    // L'étiquette « Organisation » (08/12), le temps que la carte soit lue.
+    level: account.level,
     accounts: account.networks.map((network) => ({ network, accountId: null, handle: null, instance: null, followedViaGps: false })),
     follow: null,
     becameFollowableAt: null,

@@ -13,12 +13,11 @@ import { HISTORY_CONSENT_TYPES } from '../../v3/history'
  *   transaction) ; une ligne active modifiée sur place plus tard (`upsertConsent`, ancien chemin)
  *   est datée de sa modification ; et consent.consent_names (visibilité du nom) ;
  * - follows : jobs.follow_jobs (un job = une entrée, comptée par réseau), jobs.unfollow_jobs, et
- *   les suivis d'avant les jobs du v3 (network.sources_targets de la personne et
- *   network.sources_followers où elle est le follower), regroupés par réseau et par jour de Paris,
- *   sans ce qu'un job du v3 a déjà fait (même cible, même réseau), sans doublon entre les deux
- *   tables, et SANS les lignes de sources_followers écrites à l'envers par l'ancien worker (une
- *   ligne de sources_targets à la même paire, au même réseau, à moins d'une minute : douteux, on ne
- *   montre pas) ;
+ *   les suivis d'avant les jobs du v3 (network.legacy_follows, 183 : copiés une fois des archives X,
+ *   sources_targets de la personne et sources_followers où elle est le follower, sans les lignes
+ *   écrites à l'envers par l'ancien worker ; supprimer une archive n'y touche pas), regroupés par
+ *   réseau et par jour de Paris, sans ce qu'un job du v3 a déjà fait (même cible, même réseau) ni
+ *   doublon entre contact de l'archive et membre suivi ;
  * - posts : network.member_history (♡ ↻, 136), network.feed_published_posts (une entrée par
  *   rédaction, un lien par réseau) ;
  * - accounts : network.member_history (comptes liés / déliés, Mon nom et ma photo, connexions — 139,
@@ -32,8 +31,6 @@ import { HISTORY_CONSENT_TYPES } from '../../v3/history'
  */
 
 export const HISTORY_TIMEOUT_MS = 5_000
-/** Une ligne de sources_followers à moins de cette durée de sa paire de sources_targets : l'ancien worker. */
-export const LEGACY_INVERTED_WINDOW = '1 minute'
 
 export type HistoryRow = {
   at: string
@@ -45,15 +42,6 @@ export type HistoryRow = {
 
 const AT = (column: string) => `to_char((${column}) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`
 
-/** L'id X de la personne (`social_accounts`, compte twitter) : la clé de network.sources_followers. */
-const PERSON_X_ID = `(
-  SELECT CASE WHEN sa.provider_account_id ~ '^[0-9]{1,19}$' THEN sa.provider_account_id::bigint END
-  FROM "next-auth".social_accounts sa
-  WHERE sa.user_id = $1::uuid AND sa.provider = 'twitter'
-  ORDER BY sa.created_at
-  LIMIT 1
-)`
-
 /** Ce que les jobs du v3 ont suivi pour la personne : (id X de la cible, réseau). */
 const V3_FOLLOWED = `
   SELECT DISTINCT i.node_id, i.network
@@ -63,52 +51,14 @@ const V3_FOLLOWED = `
 
 /**
  * Les suivis d'avant les jobs du v3, un compte par ligne : (réseau, date, clé de la cible, compte).
- * `x:<id X>` pour une cible de l'archive (sources_targets), `u:<membre>` pour un membre suivi sans
- * archive (sources_followers côté follower). Partagé par la page (regroupée) et le dépli d'un groupe.
+ * `x:<id X>` pour un contact de l'archive, `u:<membre>` pour un membre suivi sans archive
+ * (network.legacy_follows, 183). Partagé par la page (regroupée) et le dépli d'un groupe.
  */
 export const LEGACY_FOLLOWS = `
   legacy_raw AS (
-    SELECT 'bluesky'::text AS network, st.followed_at_bluesky AS at, 'x:' || st.node_id AS target, st.node_id AS x_id,
-           st.bluesky_handle AS handle, NULL::text AS instance
-    FROM network.sources_targets st
-    WHERE st.source_id = $1::uuid AND st.has_follow_bluesky AND st.followed_at_bluesky IS NOT NULL
-    UNION ALL
-    SELECT 'mastodon', st.followed_at_mastodon, 'x:' || st.node_id, st.node_id, st.mastodon_username, st.mastodon_instance
-    FROM network.sources_targets st
-    WHERE st.source_id = $1::uuid AND st.has_follow_mastodon AND st.followed_at_mastodon IS NOT NULL
-    UNION ALL
-    SELECT f.network, f.at, 'u:' || f.source_id, mx.x_id, ms.username, ms.instance
-    FROM (
-      SELECT 'bluesky'::text AS network, sf.followed_at_bluesky AS at, sf.source_id, sf.node_id
-      FROM network.sources_followers sf
-      WHERE sf.node_id = (SELECT x_id FROM me) AND sf.has_been_followed_on_bluesky AND sf.followed_at_bluesky IS NOT NULL
-        AND NOT EXISTS (
-          SELECT 1 FROM network.sources_targets inv
-          WHERE inv.source_id = sf.source_id AND inv.node_id = sf.node_id AND inv.followed_at_bluesky IS NOT NULL
-            AND inv.followed_at_bluesky BETWEEN sf.followed_at_bluesky - interval '${LEGACY_INVERTED_WINDOW}'
-                                            AND sf.followed_at_bluesky + interval '${LEGACY_INVERTED_WINDOW}')
-      UNION ALL
-      SELECT 'mastodon', sf.followed_at_mastodon, sf.source_id, sf.node_id
-      FROM network.sources_followers sf
-      WHERE sf.node_id = (SELECT x_id FROM me) AND sf.has_been_followed_on_mastodon AND sf.followed_at_mastodon IS NOT NULL
-        AND NOT EXISTS (
-          SELECT 1 FROM network.sources_targets inv
-          WHERE inv.source_id = sf.source_id AND inv.node_id = sf.node_id AND inv.followed_at_mastodon IS NOT NULL
-            AND inv.followed_at_mastodon BETWEEN sf.followed_at_mastodon - interval '${LEGACY_INVERTED_WINDOW}'
-                                             AND sf.followed_at_mastodon + interval '${LEGACY_INVERTED_WINDOW}')
-    ) f
-    LEFT JOIN LATERAL (
-      SELECT CASE WHEN sa.provider_account_id ~ '^[0-9]{1,19}$' THEN sa.provider_account_id::bigint END AS x_id
-      FROM "next-auth".social_accounts sa
-      WHERE sa.user_id = f.source_id AND sa.provider = 'twitter'
-      ORDER BY sa.created_at LIMIT 1
-    ) mx ON true
-    LEFT JOIN LATERAL (
-      SELECT sa.username, NULLIF(sa.instance, '') AS instance
-      FROM "next-auth".social_accounts sa
-      WHERE sa.user_id = f.source_id AND sa.provider = f.network
-      ORDER BY sa.created_at LIMIT 1
-    ) ms ON true
+    SELECT lf.network, lf.followed_at AS at, lf.target_key AS target, lf.target_x_id AS x_id, lf.handle, lf.instance
+    FROM network.legacy_follows lf
+    WHERE lf.user_id = $1::uuid
   ),
   legacy AS (
     SELECT r.network, r.at, r.target, r.handle, r.instance
@@ -122,8 +72,7 @@ export const LEGACY_FOLLOWS = `
 const PARIS_DAY = (column: string) => `to_char((${column}) AT TIME ZONE 'Europe/Paris', 'YYYY-MM-DD')`
 
 const PAGE_SQL = `
-WITH me AS (SELECT ${PERSON_X_ID} AS x_id),
-v3_followed AS (${V3_FOLLOWED}),
+WITH v3_followed AS (${V3_FOLLOWED}),
 ${LEGACY_FOLLOWS},
 entries AS (
   -- Consentements
@@ -284,8 +233,7 @@ export const pgHistoryRepository = {
   async legacyAccounts(userId: string, network: 'bluesky' | 'mastodon', day: string, limit: number, afterKey: string | null): Promise<HistoryGroupRow[]> {
     return capped(async (client) => {
       const result = await client.query<HistoryGroupRow>(
-        `WITH me AS (SELECT ${PERSON_X_ID} AS x_id),
-         v3_followed AS (${V3_FOLLOWED}),
+        `WITH v3_followed AS (${V3_FOLLOWED}),
          ${LEGACY_FOLLOWS}
          SELECT l.target AS key, l.network, max(l.handle) AS handle, max(l.instance) AS instance,
                 'followed'::text AS status, NULL::text AS error_code

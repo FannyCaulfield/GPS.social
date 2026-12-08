@@ -55,8 +55,13 @@ const SCREEN_ROWS = [
   { ...VERSION_ROW, identity_id: ID_A, name: ' CNRS ', handle: 'cnrs.fr', handle_network: 'bluesky', avatar_url: 'https://cdn/a.jpg',
     community: 3, x: 0.4123456789, y: 0.3, picked: 'top', followable_total: '340' },
   { ...VERSION_ROW, identity_id: ID_B, name: null, handle: 'marie@piaille.fr', handle_network: 'mastodon', avatar_url: '',
-    community: null, x: 0.45, y: 0.26, picked: 'random', followable_total: 340 },
-  // Illisibles : sautées.
+    community: null, x: 0.45, y: 0.26, picked: 'random', followable_total: 340, person_key: `i:${ID_B}`, level: 'graph' },
+  // 181 : une personne morale sans identité — clé x:, identityId null, niveau legal.
+  { ...VERSION_ROW, identity_id: null, person_key: 'x:1234567', level: 'legal', name: 'Radio France', handle: 'radiofrance.fr',
+    handle_network: 'bluesky', avatar_url: null, community: 2, x: 0.5, y: 0.3, picked: 'top', followable_total: 340 },
+  // Illisibles : sautées (une clé x: qui n'est pas un id X, une ligne sans identité ni clé).
+  { ...VERSION_ROW, identity_id: null, person_key: 'x:abc', level: 'legal', name: 'W', handle: 'w', handle_network: 'bluesky', avatar_url: null, community: 1, x: 0.4, y: 0.3, picked: 'top', followable_total: 340 },
+  { ...VERSION_ROW, identity_id: null, person_key: null, level: 'legal', name: 'V', handle: 'v', handle_network: 'bluesky', avatar_url: null, community: 1, x: 0.4, y: 0.3, picked: 'top', followable_total: 340 },
   { ...VERSION_ROW, identity_id: 'pas-un-uuid', name: 'X', handle: 'x', handle_network: 'bluesky', avatar_url: null, community: 1, x: 0.4, y: 0.3, picked: 'top', followable_total: 340 },
   { ...VERSION_ROW, identity_id: ID_A.replace('2', '4'), name: 'Y', handle: 'y', handle_network: 'twitter', avatar_url: null, community: 1, x: 0.4, y: 0.3, picked: 'top', followable_total: 340 },
   { ...VERSION_ROW, identity_id: ID_A.replace('2', '5'), name: 'Z', handle: '', handle_network: 'bluesky', avatar_url: null, community: 1, x: 0.4, y: 0.3, picked: 'top', followable_total: 340 },
@@ -79,6 +84,8 @@ describe('GET /api/graph/v3/map/screen', () => {
     expect(mockClientQuery.mock.calls[0][0]).toBe('SET LOCAL statement_timeout = 10000')
     const [sql, params] = mockClientQuery.mock.calls.at(-1) as [string, unknown[]]
     expect(sql).toContain('network.map_screen_accounts($1::uuid')
+    // 181 : la clé de la carte et le niveau.
+    expect(sql).toContain('s.person_key, s.level')
     expect(sql).toContain('graph.versions WHERE is_current')
     expect(params).toEqual([SESSION.user.id, 0.4, 0.53, 0.25, 0.32, MAP_SCREEN_TOP, MAP_SCREEN_RANDOM])
     expect(MAP_SCREEN_TOP + MAP_SCREEN_RANDOM).toBe(100)
@@ -90,13 +97,16 @@ describe('GET /api/graph/v3/map/screen', () => {
     expect(reply.data.version).toEqual({ id: 3, calculatedAt: '2025-11-02T23:00:00.000Z' })
     expect(reply.data.total).toBe(340)
     expect(reply.data.accounts).toEqual([
-      { key: `i:${ID_A}`, identityId: ID_A, name: 'CNRS', handle: 'cnrs.fr', handleNetwork: 'bluesky', avatarUrl: 'https://cdn/a.jpg',
+      // Une base sans `level` (lignes de 075) : une identité est `graph`.
+      { key: `i:${ID_A}`, identityId: ID_A, level: 'graph', name: 'CNRS', handle: 'cnrs.fr', handleNetwork: 'bluesky', avatarUrl: 'https://cdn/a.jpg',
         community: 3, x: 0.412346, y: 0.3, picked: 'top' },
       // Sans nom : le pseudo ; avatar vide : null ; communauté absente : null.
-      { key: `i:${ID_B}`, identityId: ID_B, name: 'marie@piaille.fr', handle: 'marie@piaille.fr', handleNetwork: 'mastodon', avatarUrl: null,
+      { key: `i:${ID_B}`, identityId: ID_B, level: 'graph', name: 'marie@piaille.fr', handle: 'marie@piaille.fr', handleNetwork: 'mastodon', avatarUrl: null,
         community: null, x: 0.45, y: 0.26, picked: 'random' },
+      // Une personne morale sans identité (181) : montrée, sans identité à suivre.
+      { key: 'x:1234567', identityId: null, level: 'legal', name: 'Radio France', handle: 'radiofrance.fr', handleNetwork: 'bluesky', avatarUrl: null,
+        community: 2, x: 0.5, y: 0.3, picked: 'top' },
     ])
-    // Ni id X ni label : la route ne connaît que des identités.
     expect(JSON.stringify(reply.data)).not.toMatch(/twitter|label/)
   })
 

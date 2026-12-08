@@ -43,7 +43,7 @@ async function group(params: Record<string, string>, session: any = SESSION) {
 }
 
 /** La requête de la page (la seule qui n'est ni le SET ni la vérification d'un job). */
-const pageCall = () => mockClientQuery.mock.calls.find(([sql]) => String(sql).includes('WITH me AS'))!
+const pageCall = () => mockClientQuery.mock.calls.find(([sql]) => String(sql).includes('WITH v3_followed AS'))!
 
 let pageRows: unknown[] = []
 
@@ -106,7 +106,8 @@ describe('GET /api/users/history', () => {
     }
     expect(sql).toContain("n.consent_origin <> 'default'")
     expect(sql).toContain('r.reporter_user_id = $1::uuid')
-    expect(sql).toContain('st.source_id = $1::uuid')
+    expect(sql).toContain('lf.user_id = $1::uuid')
+    expect(sql).not.toMatch(/sources_targets|sources_followers/)
     expect(sql).toContain('s.user_id = $1::uuid')
   })
 
@@ -123,6 +124,8 @@ describe('GET /api/users/history', () => {
       { at: '2026-11-13T02:00:00.000000Z', key: 'r:6', category: 'reports', type: 'report', data: { platform: 'mastodon', url: 'https://m.fr/@x/1', author: 'x@m.fr', reason: 'spam', handled: true, handled_action: 'suspended' } },
       { at: '2026-11-13T01:00:00.000000Z', key: 'i:7', category: 'accounts', type: 'import', data: { jobType: null, status: 'completed', followers: 10, following: '20' } },
       { at: '2026-11-12T23:00:00.000000Z', key: 'h:9', category: 'accounts', type: 'journal', data: { kind: 'sign_in', platform: 'mastodon', detail: { browser: 'Safari', device: 'iPhone' } } },
+      { at: '2026-11-12T22:30:00.000000Z', key: 'h:10', category: 'accounts', type: 'journal', data: { kind: 'archive_delete', platform: 'linkedin', detail: null } },
+      { at: '2026-11-12T22:20:00.000000Z', key: 'h:11', category: 'accounts', type: 'journal', data: { kind: 'archive_delete', platform: 'bluesky', detail: null } },
       { at: '2026-11-12T22:00:00.000000Z', key: 's:bluesky:2026-11-12', category: 'accounts', type: 'network_sync', data: { network: 'bluesky', status: 'reauth' } },
       { at: '2026-11-12T21:00:00.000000Z', key: 's:x', category: 'accounts', type: 'network_sync', data: { network: 'twitter', status: 'done' } },
       { at: '2026-11-13T00:00:00.000000Z', key: 'x:8', category: 'consents', type: 'consent', data: { consent: 'inconnu', value: true } },
@@ -132,10 +135,11 @@ describe('GET /api/users/history', () => {
     const entries = res.data.entries
 
     expect(entries.map((entry: { type: string }) => entry.type)).toEqual([
-      'consent', 'graph_visibility', 'follow_job', 'legacy_follow', 'unfollow_job', 'feed_action', 'identity', 'published', 'report', 'import', 'sign_in', 'network_sync',
+      'consent', 'graph_visibility', 'follow_job', 'legacy_follow', 'unfollow_job', 'feed_action', 'identity', 'published', 'report', 'import', 'sign_in', 'archive_delete', 'network_sync',
     ])
     expect(entries[10]).toMatchObject({ type: 'sign_in', network: 'mastodon', device: { browser: 'Safari', device: 'iPhone' } })
-    expect(entries[11]).toMatchObject({ type: 'network_sync', network: 'bluesky', status: 'reauth' })
+    expect(entries[11]).toEqual({ key: 'h:10', at: '2026-11-12T22:30:00.000000Z', type: 'archive_delete', network: 'linkedin' })
+    expect(entries[12]).toMatchObject({ type: 'network_sync', network: 'bluesky', status: 'reauth' })
     expect(entries[0]).toEqual({ key: 'c:1', at: '2026-11-13T10:00:00.000000Z', type: 'consent', consent: 'feed', value: false, device: { browser: 'Firefox', device: 'Mac' } })
     expect(entries[1]).toMatchObject({ visible: true, device: null })
     expect(entries[2]).toMatchObject({ groupId: `job:${JOB}`, by: 'app', counts: [{ network: 'bluesky', followed: 340, failed: 5, pending: 0 }] })

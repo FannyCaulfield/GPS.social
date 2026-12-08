@@ -72,7 +72,12 @@ const JOB_TYPES = Object.keys(ARCHIVE_JOB_TYPES) as ArchiveJobType[];
  * Le jobId n'est jamais stocké côté client. Le SSE ne s'ouvre qu'après la première lecture, et
  * seulement si un import tourne (le layout de l'app le monte à chaque arrivée, 04/11).
  */
-export function useArchiveImportProgress(): { archives: ArchiveImport[]; loaded: boolean } {
+export function useArchiveImportProgress(): {
+  archives: ArchiveImport[];
+  loaded: boolean;
+  /** Relire tout de suite (après « Supprimer mon archive » : la ligne revient à « à importer »). */
+  refresh: () => Promise<void>;
+} {
   const [jobs, setJobs] = useState<Partial<Record<ArchiveJobType, LatestJob>>>({});
   const [loaded, setLoaded] = useState(false);
   // Le pendant de `active`, en état : c'est lui qui ouvre et ferme le SSE.
@@ -144,5 +149,5 @@ export function useArchiveImportProgress(): { archives: ArchiveImport[]; loaded:
     if (!job) continue;
     archives.push({ jobId: job.jobId, network: ARCHIVE_JOB_TYPES[jobType], createdAt: job.createdAt ?? null, progress: importJobProgress(job) });
   }
-  return { archives, loaded };
+  return { archives, loaded, refresh };
 }

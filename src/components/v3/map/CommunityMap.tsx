@@ -57,7 +57,7 @@ import { CommunityList, type CommunityCardsState, type CommunityMosaicControls }
 import { ActionDegreeSelector, ActionSwitchView, CommunityPill, MapNotice, MapOptions, type MapScale } from './MapControls';
 import { MapErrorPanel } from './MapErrorPanel';
 import { RelationsMapModal, type RelationsModalCounts } from './RelationsMapModal';
-import { MapSelectionBar, MapSelectionPanel, MapSelectionSheet, type MapSelectionState } from './MapSelectionSheet';
+import { MapSelectionBar, MapSelectionPanel, MapSelectionSheet, mapScreenFollowableIds, type MapSelectionState } from './MapSelectionSheet';
 import { MeCardSheet, type MeCardCommunityFrom, type MeCardData } from './MeCardSheet';
 import { meCardFollowers, meCardFollowing } from '@/lib/v3/map/meCard';
 import { useClusterShapes } from './useClusterShapes';
@@ -737,8 +737,8 @@ export function CommunityMap({
         if (accounts.length === 0) trackUmami('map_lasso_empty');
         setSelectionVersion(result.data.version?.id ?? null);
         setSelection({ status: 'ready', accounts, total: result.data.total ?? accounts.length });
-        // Tous cochés par défaut (15/10).
-        setSelected(new Set(accounts.map((a) => a.identityId)));
+        // Tous cochés par défaut (15/10) ; jamais une personne morale sans identité (181, 08/12).
+        setSelected(new Set(mapScreenFollowableIds(accounts)));
       });
     },
     [versionId],
@@ -843,7 +843,8 @@ export function CommunityMap({
         avatarUrl: a.avatarUrl,
         community: a.community,
         relation: null,
-        level: 'graph',
+        // `legal` : la carte d'une personne morale, sans cible de suivi (08/12).
+        level: a.level,
         networks: [a.handleNetwork],
       });
     },
@@ -851,7 +852,8 @@ export function CommunityMap({
   );
   const openScreenAccount = useCallback(
     (a: GraphMapScreenAccount) => {
-      trackUmami('map_lasso_account_open');
+      // Une ligne « Organisation » (Fanny, 08/12) : son propre nom, à la place de map_lasso_account_open.
+      trackUmami(a.level === 'legal' ? 'map_lasso_organisation_open' : 'map_lasso_account_open');
       openSelectionAccount(a);
     },
     [openSelectionAccount],
@@ -859,9 +861,11 @@ export function CommunityMap({
   const followMany = account.followMany;
   const followSelection = useCallback(() => {
     if (selection.status !== 'ready') return;
-    const ids = selection.accounts.map((a) => a.identityId).filter((id) => selected.has(id));
+    const followable = mapScreenFollowableIds(selection.accounts);
+    const ids = followable.filter((id) => selected.has(id));
     if (ids.length === 0) return;
-    const total = selection.accounts.length;
+    // Les comptes proposés au suivi : pas les personnes morales sans identité (181).
+    const total = followable.length;
     trackUmami(ids.length === total ? 'map_lasso_follow_all_click' : 'map_lasso_follow_some_click', { contacts: ids.length, total });
     closeSelection();
     void followMany(ids);
@@ -877,9 +881,10 @@ export function CommunityMap({
   }, [selected]);
   const toggleAllSelected = useCallback(() => {
     if (selection.status !== 'ready') return;
-    const allSelected = selection.accounts.every((a) => selected.has(a.identityId));
+    const followable = mapScreenFollowableIds(selection.accounts);
+    const allSelected = followable.every((id) => selected.has(id));
     trackUmami(allSelected ? 'map_lasso_deselect_all' : 'map_lasso_select_all');
-    setSelected(allSelected ? new Set() : new Set(selection.accounts.map((a) => a.identityId)));
+    setSelected(allSelected ? new Set() : new Set(followable));
   }, [selection, selected]);
 
   // ── La vue Liste (C4) : préchargée en un appel, dès que la carte est dessinée ──
@@ -1530,7 +1535,7 @@ export function CommunityMap({
           {/* La sheet du « @ » baissée : la barre en bas, les contrôles remontent au-dessus d'elle. */}
           {selectionBar && !isDesktop ? (
             <MapSelectionBar
-              count={selection.accounts.filter((a) => selected.has(a.identityId)).length}
+              count={mapScreenFollowableIds(selection.accounts).filter((id) => selected.has(id)).length}
               onExpand={expandSelection}
               onClose={cancelSelection}
               className="pointer-events-auto absolute inset-x-3 bottom-3 z-20"
@@ -1643,7 +1648,7 @@ export function CommunityMap({
       {isDesktop && home.slot && selectionBar
         ? createPortal(
             <MapSelectionBar
-              count={selection.accounts.filter((a) => selected.has(a.identityId)).length}
+              count={mapScreenFollowableIds(selection.accounts).filter((id) => selected.has(id)).length}
               onExpand={expandSelection}
               onClose={cancelSelection}
               className="mt-auto"

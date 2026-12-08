@@ -4,6 +4,9 @@ import { BookmarkSimple, ChatCircleText, Compass, DeviceRotate, Heart, PlayCircl
 import clsx from 'clsx';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
+import { MemberBadge } from '@/components/v3/MemberBadge';
+import { OrganisationTag } from '@/components/v3/OrganisationTag';
+import { feedPostIsOrganisation } from '@/lib/v3/feed';
 import { ContactAvatar } from '@/components/v3/relations/ContactAvatar';
 import { NetworkBadges } from '@/components/v3/relations/NetworkBadges';
 import type { FeedMedia, FeedNetworkPost, FeedReplyPreview } from '@/lib/types/feed';
@@ -335,12 +338,17 @@ export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onRep
     <>
       <ContactAvatar name={name} avatarUrl={safeHttpUrl(post.avatarUrl)} community={null} backdrop="surface" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 truncate font-display text-body leading-[normal] text-title">{name}</span>
+        <div className="flex items-center justify-between gap-3">
+          <span className="flex min-w-0 items-center gap-1">
+            <span className="min-w-0 truncate font-display text-body leading-[normal] text-title">{name}</span>
+            {post.badge ? <MemberBadge badge={post.badge} name={name} source="feed" className="pointer-events-auto" /> : null}
+          </span>
           <PostAge createdAt={post.createdAt} now={now} />
         </div>
         <div className="flex min-w-0 items-center gap-2">
           <NetworkBadges networks={platforms} />
+          {/* Une personne morale (08/12) : l'étiquette « Organisation », entre les réseaux et le pseudo. */}
+          {feedPostIsOrganisation(post) ? <OrganisationTag compact backdrop="surface" /> : null}
           {handle && handle !== name ? <span className="min-w-0 truncate font-body text-micro leading-[normal] font-medium text-subtle">{handle}</span> : null}
         </div>
       </div>
@@ -362,14 +370,19 @@ export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onRep
 
       <header className={clsx(ABOVE_LINK, 'flex')}>
         {onOpenAuthor ? (
-          <button
-            type="button"
-            onClick={onOpenAuthor}
-            aria-label={t('post.openAuthor', { name })}
-            className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-tile p-1 text-left transition-opacity duration-150 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none"
-          >
-            {authorBlock}
-          </button>
+          // Le bouton de l'auteur s'étire sous l'en-tête (le badge, un bouton à lui, ne peut pas être dedans) ;
+          // l'en-tête laisse passer le tap jusqu'à lui, sauf sur le badge (07/12).
+          <>
+            <button
+              type="button"
+              onClick={onOpenAuthor}
+              aria-label={t('post.openAuthor', { name })}
+              className="peer absolute -inset-1 rounded-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive"
+            />
+            <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-3 transition-opacity duration-150 peer-hover:opacity-80 motion-reduce:transition-none">
+              {authorBlock}
+            </div>
+          </>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-3">{authorBlock}</div>
         )}

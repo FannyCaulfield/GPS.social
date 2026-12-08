@@ -42,10 +42,12 @@ import {
 } from '@/lib/v3/commonRelations';
 import { CommonRelationsList } from './CommonRelationsList';
 import { SupporterTag } from '@/components/v3/donate/SupporterTag';
+import { OrganisationTag } from '@/components/v3/OrganisationTag';
 import { CommunityTag, SubCommunityTag } from './CommunityTag';
 import { DeveloperTag, type DeveloperTagLook } from './DeveloperTag';
 import { ContactAvatar } from './ContactAvatar';
 import { contactDisplayName } from './ContactRow';
+import { MemberBadge } from '@/components/v3/MemberBadge';
 import { NetworkBadges } from './NetworkBadges';
 import { ProfileChannelAbout } from './ProfileChannelAbout';
 import { ProfilePostCard } from './ProfilePostCard';
@@ -239,7 +241,16 @@ export function ProfileSheetContent({
       <div className="flex items-center gap-4">
         <ContactAvatar name={name} avatarUrl={item.avatarUrl} community={item.community} size="lg" backdrop="surface" />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <h2 className="font-display text-number leading-[normal] break-words text-title">{name}</h2>
+          <h2 className="font-display text-number leading-[normal] break-words text-title">
+            {name}
+            {/* Le badge (07/12), dans le flux du titre : il suit le dernier mot d'un nom sur deux lignes. */}
+            {item.badge ? (
+              <>
+                {'\u00a0'}
+                <MemberBadge badge={item.badge} name={name} source="profile" size="md" className="align-middle" />
+              </>
+            ) : null}
+          </h2>
           <div className="flex flex-wrap items-center gap-2">
             {appDeveloper ? (
               <DeveloperTag look={appDeveloper} />
@@ -259,6 +270,8 @@ export function ProfileSheetContent({
               </>
             )}
             {supporter ? <SupporterTag /> : null}
+            {/* Une personne morale (08/12) : « Organisation », après les étiquettes de communauté. */}
+            {item.level === 'legal' ? <OrganisationTag backdrop="surface" /> : null}
             <NetworkBadges networks={item.accounts.map((account) => account.network)} />
           </div>
           {relationVisible ? (
@@ -652,7 +665,13 @@ export function ProfileSheet({
   return (
     <>
       <BottomSheet open={item !== null && !inPanel} onOpenChange={onOpenChange} label={t('profile.label', { name })}>
-        {inPanel ? null : body}
+        {inPanel ? null : (
+          <>
+            {/* Une vue empilée a sa propre flèche (« ← <nom> ») : une seule à la fois. */}
+            {top ? null : <SheetCloseBack label={t('profile.back')} onClick={() => onOpenChange(false)} />}
+            {body}
+          </>
+        )}
       </BottomSheet>
       {panelProfile && home.profileSlot
         ? createPortal(
@@ -677,6 +696,33 @@ export function ProfileSheet({
         />
       ) : null}
     </>
+  );
+}
+
+/**
+ * La flèche ← de la carte de profil en sheet (Fanny, 07/12, sur la beta : « pas de ✕ ni de ← pour revenir en
+ * arrière » ; puis « mets plutôt ← de l'autre côté », le ✕ à droite tombait sur l'arobase de « Mentionner ») :
+ * une carte haute couvre tout l'écran, il ne restait rien à toucher au-dessus d'elle pour la fermer. En haut à
+ * gauche, le rond gris du ✕ des sheets Publier / Signaler / Contacter (`SheetHeader`) ; il reste visible quand
+ * la carte défile et ferme la carte. Pas sur une vue empilée, qui a déjà sa flèche. Non dessiné. Sans événement
+ * (la carte qui se ferme n'en a jamais eu).
+ */
+function SheetCloseBack({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <div className="sticky top-0 z-10 -mt-4 -ml-4 flex justify-start">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={label}
+        className={clsx(
+          'flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-soft text-title',
+          'transition-opacity duration-150 hover:opacity-80 motion-reduce:transition-none',
+          'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive',
+        )}
+      >
+        <ArrowLeft size={16} weight="bold" aria-hidden focusable="false" />
+      </button>
+    </div>
   );
 }
 

@@ -55,6 +55,14 @@
       "body": "This action goes through an account you haven't connected yet. Nothing was changed.",
       "action": "Connect an account"
     },
+    "ERR_AUTH_TRANSFER_EXPIRED": {
+      "title": "The request has expired",
+      "body": "Moving the account must be confirmed within 10 minutes of signing in. Connect the account again to start over. Nothing has been changed."
+    },
+    "ERR_AUTH_TRANSFER_JOB_RUNNING": {
+      "title": "The other profile is still busy",
+      "body": "An import or a follow is still running on the other profile. Try again in a few minutes. Nothing has been changed."
+    },
     "ERR_AUTH_LAST_ACCOUNT": {
       "title": "You can't unlink your last account",
       "body": "It's the only way left for you to sign in. Add another one before removing this one. Nothing was changed.",
@@ -126,6 +134,11 @@
       "title": "Too many actions in a short time",
       "body": "The network limits the number of actions per hour. Your account isn't at fault: try again a little later.",
       "action": "Try again later"
+    },
+    "ERR_FEED_FILTER_UNAVAILABLE": {
+      "title": "The “Verified” filter is not available yet",
+      "body": "The service that prepares the feeds cannot keep verified accounts only yet. Try again later, or see all posts.",
+      "action": "Try again"
     },
     "ERR_FEED_SERVICE_UNAVAILABLE": {
       "title": "Feeds are temporarily unavailable",
@@ -239,6 +252,10 @@
     "ERR_UPLOAD_CONTENT_REJECTED": {
       "title": "This file was rejected",
       "body": "Its content doesn't look like an archive, or contains patterns we don't accept. Nothing was changed. If that's a mistake, write to support with the code below."
+    },
+    "ERR_UPLOAD_ARCHIVE_BUSY": {
+      "title": "Your archive is in use",
+      "body": "An import or a follow job is still reading your archive. Try again in a few minutes. Nothing was deleted."
     },
     "ERR_JOB_NOT_FOUND": {
       "title": "This import can't be found",
@@ -658,7 +675,19 @@
         "importedAgain": "Imported ✓ · import again",
         "failed": "The import didn’t work: upload it again"
       },
-      "open": "Import my {network} archive"
+      "open": "Import my {network} archive",
+      "delete": {
+        "row": "Delete my {network} archive",
+        "title": "Delete your {network} archive?",
+        "gone": {
+          "twitter": "Your X contacts, their place in “To follow”, the automatic reconnection of these contacts and the history of your X imports are gone for good.",
+          "linkedin": "Your LinkedIn connections and the history of your LinkedIn imports are gone for good."
+        },
+        "stays": "Follows you have already made stay on Bluesky and Mastodon, and so do your linked accounts.",
+        "again": "You can upload a new {network} archive whenever you like.",
+        "confirm": "Delete",
+        "pending": "Deleting"
+      }
     },
     "metaTitle": "GPS.social — Settings",
     "title": "Settings",
@@ -695,7 +724,8 @@
       "body": "You will no longer be able to sign in with this account. You can reconnect it at any time from Settings. Follows already made to this account remain.",
       "confirm": "Unlink",
       "pending": "Unlinking",
-      "account": "Connected account: {handle}"
+      "account": "Connected account: {handle}",
+      "archiveStays": "Your X archive stays: it helps you find your contacts. You can delete it in My archives."
     },
     "data": {
       "title": "My data",
@@ -985,6 +1015,9 @@
         "title": "{network, select, linkedin {LinkedIn archive} other {X archive}}{status, select, done { imported} failed { not imported} other { being imported}}",
         "counts": "{following, plural, one {# following} other {# following}} · {followers, plural, one {# follower} other {# followers}}"
       },
+      "archiveDelete": {
+        "title": "{network, select, linkedin {LinkedIn archive deleted} other {X archive deleted}}"
+      },
       "newTab": "(opens in a new tab)",
       "signIn": {
         "title": "Signed in to GPS.social",
@@ -1251,6 +1284,31 @@
     "offline": "Your message couldn’t be sent. Check your connection and try again.",
     "contact": "Contact support"
   },
+  "v3Badge": {
+    "openCertified": "{name}: certified account, see by whom",
+    "openVerified": "{name}: verified domain, see which",
+    "openBoth": "{name}: certified account and verified address, see details",
+    "certifiedTitle": "Certified account",
+    "verifiedTitle": "Verified domain",
+    "bothTitle": "Certified account, verified address",
+    "certifiedIntro": "Bluesky says this account is authentic: it really is {name}.",
+    "verifiedIntro": "This account has proved it controls {count, plural, one {this address} other {these addresses}}. That doesn’t say who it is: no organisation has certified it.",
+    "certifiedBy": "Certified by",
+    "unknownIssuer": "A verifier trusted by Bluesky",
+    "onDate": "on {date}",
+    "domainsTitle": "{count, plural, one {Their address} other {Their addresses}}",
+    "verifiedDomainsTitle": "{count, plural, one {Verified address} other {Verified addresses}}",
+    "viaHandle": "Their Bluesky handle is this domain name: only the domain’s owner can choose it.",
+    "viaLink": "This address links back to their Mastodon account (verified link).",
+    "viaHandleShort": "Bluesky handle · verified by Bluesky",
+    "viaLinkShort": "link on their Mastodon profile · verified by {verifier}",
+    "viaLinkShortNoInstance": "link on their Mastodon profile · verified by their instance",
+    "certifiedNote": "A certification is given by Bluesky or by an organisation Bluesky trusts (news outlets, for example). GPS.social shows it as is, and reads it again each time the person signs in and every night.",
+    "verifiedNote": "On Mastodon, each instance checks its accounts’ links. On Bluesky, a handle that is a domain name is the same proof. GPS.social reads it again each time the person signs in and every night.",
+    "certifiedNoteOrganisation": "A certification is given by Bluesky or by an organisation Bluesky trusts (news outlets, for example). GPS.social shows it as is and reads it again every night.",
+    "verifiedNoteOrganisation": "On Mastodon, each instance checks its accounts’ links. On Bluesky, a handle that is a domain name is the same proof. GPS.social reads it again every night.",
+    "close": "Close"
+  },
   "v3Relations": {
     "archiveBanner": {
       "text": {
@@ -1450,6 +1508,7 @@
       "label": "{name}’s profile",
       "follow": "Follow",
       "close": "Close",
+      "back": "Back",
       "common": "In common",
       "commonOpen": "{count, plural, one {mutual connection} other {mutual connections}}",
       "commonOpenLabel": "{count, plural, one {See the mutual connection with {name}} other {See the # mutual connections with {name}}}",
@@ -1550,7 +1609,8 @@
     "loading": "Loading the feed…",
     "header": {
       "label": "Feed activity",
-      "windowPosts": "{count, plural, one {<n>#</n> <b>new post</b> in 48h} other {<n>#</n> <b>new posts</b> in 48h}}"
+      "windowPosts": "{count, plural, one {<n>#</n> <b>new post</b> in 48h} other {<n>#</n> <b>new posts</b> in 48h}}",
+      "windowPostsVerified": "{count, plural, one {<n>#</n> <b>new post</b> from a verified account in 48h} other {<n>#</n> <b>new posts</b> from verified accounts in 48h}}"
     },
     "timeline": {
       "now": "Now",
@@ -1565,7 +1625,9 @@
       "global": "Global",
       "mine": "your community",
       "globalTooltipTitle": "Global",
-      "globalTooltip": "Posts shared by all gps.social members, across every community."
+      "globalTooltip": "Posts shared by all gps.social members, across every community.",
+      "verified": "Verified",
+      "verifiedLabel": "Verified or certified accounts only"
     },
     "networks": {
       "bluesky": "Bluesky",
@@ -1602,8 +1664,14 @@
         "body": "Nothing posted in the last 48h.",
         "global": "See the Global feed"
       },
+      "noVerified": {
+        "title": "No recent post from a verified account here",
+        "body": "No certified or verified account has posted here in the last 48h.",
+        "showAll": "See all posts"
+      },
       "retry": "Try again",
-      "retrying": "Trying again"
+      "retrying": "Trying again",
+      "showAll": "See all posts"
     },
     "post": {
       "open": "Open {name}’s post on {network}",
@@ -1869,12 +1937,31 @@
     "community": {
       "size": "{count, plural, one {{size} account} other {{size} accounts}}",
       "see": "See on the map →",
-      "inCommunity": "in {name}"
+      "inCommunity": "in {name}",
+      "seeSheet": "See the page →"
     },
     "footer": "Refine your search or <link>explore the map</link> →",
+    "home": {
+      "community": "Your community",
+      "subCommunities": "Its sub-communities",
+      "sizeAndSheet": "{count, plural, one {{size} account} other {{size} accounts}} · see its page",
+      "seeSheet": "See its page",
+      "subPill": "{name} · {size}",
+      "openSub": "Open the page of the sub-community {name}",
+      "moreSubs": "+ {count, number}",
+      "moreSubsLabel": "{count, plural, one {Show # more sub-community} other {Show # more sub-communities}}",
+      "discover": "To discover",
+      "discoverHint": "Followed by people you follow",
+      "seeAll": "See all ›",
+      "seeAllLabel": "See all: accounts relevant to you",
+      "seeAllTitle": "Relevant to you ({count, number})",
+      "back": "Back to search",
+      "popular": "Most followed",
+      "popularHint": "The accounts most followed by GPS.social members",
+      "footer": "All communities: <link>explore the map</link> →"
+    },
     "loadMoreError": "The rest of the list could not be loaded.",
     "retry": "Try again",
-    "listEnd": "You have seen today’s suggested accounts. To find someone, type their name or handle.",
     "empty": {
       "noResult": {
         "title": "No results",
@@ -2008,8 +2095,10 @@
       "sheetLabel": "Accounts to follow on screen",
       "loading": "Looking for the accounts on screen…",
       "title": "{count, plural, one {# account to follow} other {# accounts to follow}}",
+      "titleWithOrganisations": "{count, plural, one {# account} other {# accounts}}, including {organisations, plural, one {# organisation} other {# organisations}}",
       "subtitle": "People shown on the map, right here, whom you can follow on Bluesky or Mastodon.",
-      "sample": "The most followed on screen and a random share, out of {total, number} accounts to follow here. Zoom in to narrow it down, or tap @ again to see others.",
+      "subtitleWithOrganisations": "People and organisations shown on the map, right here. Organisations can’t be followed from GPS.social: tap a row to see their profile.",
+      "sample": "The most followed on screen and a random share, out of {total, number} accounts here. Zoom in to narrow it down, or tap @ again to see others.",
       "selectAll": "Select all",
       "selectNone": "Deselect all",
       "select": "Select {name}",
@@ -2082,5 +2171,50 @@
       "join": "Join to discover",
       "openCommunity": "Open the {name} card"
     }
+  },
+  "accountTransfer": {
+    "back": "Back",
+    "title": "This account belongs to another GPS.social profile",
+    "question": "You have just proved it is yours. Move it to this profile?",
+    "accountLine": "{handle} · {network}",
+    "confirm": "Move it here",
+    "confirming": "Moving the account…",
+    "cancel": "Cancel",
+    "moves": {
+      "archiveAndFollows": "Its archive and its follows move to this profile.",
+      "follows": "Its follows move to this profile.",
+      "otherDeleted": "The other profile will have no account left: it will be deleted.",
+      "otherKept": "The other profile keeps its other accounts and its archive; only this account moves here."
+    },
+    "networks": {
+      "twitter": "X",
+      "bluesky": "Bluesky",
+      "mastodon": "Mastodon",
+      "youtube": "YouTube",
+      "linkedin": "LinkedIn"
+    },
+    "choices": {
+      "title": "Bring back your choices?",
+      "body": "Your former profile had made different choices. Nothing changes without your consent: set each switch, then confirm.",
+      "previousOn": "On in your former profile",
+      "previousOff": "Off in your former profile",
+      "validate": "Confirm these choices",
+      "saving": "Saving…",
+      "later": "Later",
+      "labels": {
+        "automatic_reconnect": "Automatic reconnection",
+        "feed": "My posts in the feeds",
+        "graph_name": "My name on the graph",
+        "research_participation": "CNRS consent",
+        "bluesky_dm": "Private messages on Bluesky",
+        "mastodon_dm": "Private messages on Mastodon",
+        "email_newsletter": "GPS Social newsletter",
+        "oep_newsletter": "On Est Prêts newsletter"
+      }
+    }
+  },
+  "v3Organisation": {
+    "tag": "Organisation",
+    "label": "Organisation (a legal entity: media outlet, institution, association…)"
   }
 }

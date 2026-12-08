@@ -115,7 +115,8 @@ async function syncSocialAccountFromProfile(userId: string, provider: SocialProv
     }
     // Le nom et la photo du compte, pour l'identité de la personne (102). Jamais bloquant.
     await recordAccountProfile(userId, 'mastodon', { id: mastodonData.id, instance: getMastodonInstance(mastodonData) },
-      { displayName: mastodonData.display_name, avatar: mastodonData.avatar, username: mastodonData.username })
+      { displayName: mastodonData.display_name, avatar: mastodonData.avatar, username: mastodonData.username,
+        fields: Array.isArray(mastodonData.fields) ? mastodonData.fields : undefined })
     return
   }
 
@@ -148,7 +149,8 @@ async function syncSocialAccountFromProfile(userId: string, provider: SocialProv
     last_seen_at: new Date(),
   })
   await recordAccountProfile(userId, 'bluesky', { id: blueskyData.did || blueskyData.id },
-    { displayName: blueskyData.displayName, avatar: blueskyData.avatar, username: blueskyData.handle || blueskyData.username })
+    { displayName: blueskyData.displayName, avatar: blueskyData.avatar, username: blueskyData.handle || blueskyData.username,
+      verification: blueskyData.verification })
 }
 
 export interface MastodonProfile extends Profile {

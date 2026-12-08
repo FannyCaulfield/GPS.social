@@ -1,4 +1,5 @@
 import { queryNetwork, queryNextAuth } from '../../database'
+import type { MemberProofsRow } from '../../v3/memberBadge'
 import type {
   AccountOwnerRow,
   IdentityChoiceChange,
@@ -32,10 +33,16 @@ export const pgMemberIdentityRepository = {
     accountId: string,
     instance: string,
     profile: StoredAccountProfile,
+    keepProofs = false,
   ): Promise<boolean> {
+    // `keepProofs` : la connexion n'a pas dit si le compte est certifié (profil lu sans la
+    // donnée) — les preuves déjà gardées restent ; sinon le profil écrit les remplace (badge, 07/12).
     const result = await queryNextAuth(
       `UPDATE identity.platform_accounts a
-       SET metadata = jsonb_set(a.metadata, '{profile}', $5::jsonb)
+       SET metadata = jsonb_set(a.metadata, '{profile}',
+         CASE WHEN $6::boolean AND a.metadata -> 'profile' ? 'proofs'
+              THEN $5::jsonb || jsonb_build_object('proofs', a.metadata -> 'profile' -> 'proofs')
+              ELSE $5::jsonb END)
        FROM identity.identities i
        WHERE i.id = a.identity_id
          AND i.app_user_id = $1::uuid
@@ -43,7 +50,7 @@ export const pgMemberIdentityRepository = {
          AND a.platform_account_id = $3
          AND a.platform_instance = $4`,
       [userId, network, accountId, network === 'mastodon' ? instance : '',
-        JSON.stringify({ ...profile, recorded_at: new Date().toISOString() })]
+        JSON.stringify({ ...profile, recorded_at: new Date().toISOString() }), keepProofs]
     )
     return (result.rowCount ?? 0) > 0
   },
@@ -73,6 +80,26 @@ export const pgMemberIdentityRepository = {
          SELECT i.app_user_id FROM identity.identities i
          WHERE i.id = ANY ($1::uuid[]) AND i.app_user_id IS NOT NULL)) m`,
       [identityIds]
+    )
+    return result.rows
+  },
+
+  /**
+   * Les preuves gardées des comptes Bluesky et Mastodon de ces membres (badge, 07/12 :
+   * `metadata.profile.proofs`, écrites à la connexion). Un compte délié supprime sa ligne, et ses
+   * preuves avec. Lu avec le rôle de l'app, comme l'écriture : pas de migration.
+   */
+  async findProofs(userIds: readonly string[]): Promise<MemberProofsRow[]> {
+    if (userIds.length === 0) return []
+    const result = await queryNextAuth<MemberProofsRow>(
+      `SELECT i.app_user_id AS user_id, a.platform AS network, a.platform_instance AS instance,
+              a.metadata -> 'profile' -> 'proofs' AS proofs
+       FROM identity.identities i
+       JOIN identity.platform_accounts a ON a.identity_id = i.id
+       WHERE i.app_user_id = ANY ($1::uuid[])
+         AND a.platform IN ('bluesky', 'mastodon')
+         AND a.metadata -> 'profile' ? 'proofs'`,
+      [userIds]
     )
     return result.rows
   },

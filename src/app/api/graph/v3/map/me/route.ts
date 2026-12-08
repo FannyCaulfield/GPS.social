@@ -20,7 +20,7 @@ import type { GraphMapMeResponse } from '@/lib/types/graphMap'
  *   « Vous êtes ici ») ; relue à chaque appel, hors de Redis.
  *
  * Données personnelles : authentifiée, `no-store` (jamais dans un cache HTTP), 30 minutes dans
- * Redis par personne et par règle (`graph:map:me:<version>:r2:<user>`).
+ * Redis par personne, par règle et par empreinte des jobs (`graph:map:me:<version>:r3:<user>:<empreinte>`, 185).
  *
  * 200 GraphMapMeResponse · 400 ERR_SRV_VALIDATION · 401 ERR_AUTH_REQUIRED
  * 429 (60 / 5 min) · 503 ERR_SRV_UNAVAILABLE · 500 ERR_SRV_INTERNAL

@@ -236,7 +236,7 @@ async function relationTabNames(userId: string, tab: GraphMapRelationTab): Promi
     return []
   }
   if (rows.length === 0) return []
-  const identities = await memberIdentitiesByIdentityOf(userId, rows.map((row) => row.identityId), 'mapRelationsService.tabPoints')
+  const identities = await memberIdentitiesByIdentityOf(userId, rows.map((row) => row.identityId), 'mapRelationsService.tabPoints', { badges: false })
   return rows.map(({ identityId, name, avatarUrl, x, y, community }) => {
     const member = shownIdentity(identities.get(identityId))
     return member

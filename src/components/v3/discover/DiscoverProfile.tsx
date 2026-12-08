@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { useCommunities } from '@/components/v3/CommunitiesProvider';
 import { MapErrorPanel } from '@/components/v3/map/MapErrorPanel';
+import { MemberBadge } from '@/components/v3/MemberBadge';
 import { ContactAvatar } from '@/components/v3/relations/ContactAvatar';
 import { NetworkBadges } from '@/components/v3/relations/NetworkBadges';
 import { PrimaryButton } from '@/components/v3/ui/PrimaryButton';
@@ -101,7 +102,16 @@ export function DiscoverProfileCard({
         <X aria-hidden="true" focusable="false" size={22} />
       </button>
       <ContactAvatar name={name} avatarUrl={profile?.avatarUrl ?? target.avatarUrl} community={community} size="lg" backdrop={onPanel ? 'page' : 'surface'} />
-      <h2 className={clsx('max-w-full font-display text-heading leading-[normal] break-words', strong)}>{name}</h2>
+      <h2 className={clsx('max-w-full font-display text-heading leading-[normal] break-words', strong)}>
+        {name}
+        {/* Le badge d'une personne morale (08/12), dans le flux du titre comme sur la carte de profil de l'app. */}
+        {profile?.badge ? (
+          <>
+            {'\u00a0'}
+            <MemberBadge badge={profile.badge} name={name} source="discover" size="md" className="align-middle" />
+          </>
+        ) : null}
+      </h2>
       {communityName ? (
         <p className="flex flex-wrap items-center justify-center gap-2">
           {onOpenCommunity && community !== null ? (

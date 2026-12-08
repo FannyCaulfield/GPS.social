@@ -8,13 +8,15 @@ import { pgHistoryRepository } from '@/lib/repositories/network/pg-history-repos
  * « Votre historique » (H1) sur une vraie base : la requête de la page, par le rôle de
  * l'application (ses droits sont ainsi vérifiés, 137 comprise), sur une personne de test écrite
  * par TEST_DB_FIXTURE_USER / TEST_DB_FIXTURE_PASSWORD. Sauté sans le rôle de fixture, sans 136
- * (journal) ou sans 137 (lecture des jobs). Écrit le 13/11/2026, pas lancé (pas de base locale).
+ * (journal), sans 137 (lecture des jobs) ou sans 183 (les suivis d'avant le v3). Écrit le 13/11/2026,
+ * pas lancé (pas de base locale).
  */
 
 const fixtureUser = process.env.TEST_DB_FIXTURE_USER
 const canRun = process.env.TEST_SKIP_DB !== '1' && !!fixtureUser && (
   await queryNetwork<{ ok: boolean }>(
-    `SELECT to_regclass('network.member_history') IS NOT NULL AND has_table_privilege('jobs.follow_jobs', 'SELECT') AS ok`
+    `SELECT to_regclass('network.member_history') IS NOT NULL AND to_regclass('network.legacy_follows') IS NOT NULL
+            AND has_table_privilege('jobs.follow_jobs', 'SELECT') AS ok`
   ).catch(() => ({ rows: [{ ok: false }] }))
 ).rows[0]?.ok === true
 
@@ -43,10 +45,14 @@ describe.skipIf(!canRun)('« Votre historique » : la page sur vraie base', () =
     await q(`INSERT INTO consent.newsletter_consents (user_id, consent_type, consent_value, is_active, consent_origin, created_at) VALUES ($1, 'personalized_support', false, true, 'settings', '2026-11-01T10:00:00Z')`, [me])
     await q(`INSERT INTO consent.newsletter_consents (user_id, consent_type, consent_value, is_active, consent_origin, created_at) VALUES ($1, 'bluesky_dm', false, true, 'settings', '2026-11-01T10:00:00Z')`, [me])
 
-    // Un job de suivi de la reconnexion automatique (deux cibles), et la même cible dans l'archive.
+    // Un job de suivi de la reconnexion automatique (deux cibles), et la même cible dans les suivis
+    // d'avant le v3 (183) ; un membre suivi sans archive qui est aussi dans l'archive (compté une fois).
     job = (await q(`INSERT INTO jobs.follow_jobs (user_id, status, triggered_by) VALUES ($1, 'partial', 'automatic_reconnect') RETURNING id`, [me])).rows[0].id
     await q(`INSERT INTO jobs.follow_job_items (job_id, user_id, node_id, network, target_handle, status) VALUES ($1, $2, 101, 'bluesky', 'a.bsky.social', 'followed'), ($1, $2, 102, 'bluesky', 'b.bsky.social', 'unavailable')`, [job, me])
-    await q(`INSERT INTO network.sources_targets (source_id, node_id, bluesky_handle, has_follow_bluesky, followed_at_bluesky) VALUES ($1, 101, 'a.bsky.social', true, now() - interval '1 day'), ($1, 103, 'c.bsky.social', true, '2026-06-03T10:00:00Z')`, [me])
+    await q(`INSERT INTO network.legacy_follows (user_id, network, followed_at, target_key, target_x_id, handle) VALUES
+               ($1, 'bluesky', now() - interval '1 day', 'x:101', 101, 'a.bsky.social'),
+               ($1, 'bluesky', '2026-06-03T10:00:00Z', 'x:103', 103, 'c.bsky.social'),
+               ($1, 'bluesky', '2026-06-03T11:00:00Z', 'u:' || $2::text, 103, 'c.bsky.social')`, [me, other])
 
     // Le journal (136), un signalement, l'activité d'une autre personne.
     await q(`INSERT INTO network.member_history (user_id, kind, platform, uri, url, author) VALUES ($1, 'like', 'bluesky', 'at://did:plc:x/app.bsky.feed.post/1', 'https://bsky.app/profile/x/post/1', 'x.bsky.social')`, [me])
@@ -58,7 +64,7 @@ describe.skipIf(!canRun)('« Votre historique » : la page sur vraie base', () =
     const failures: unknown[] = []
     for (const sql of [
       `DELETE FROM network.feed_reports WHERE reporter_user_id = ANY($1::uuid[])`,
-      `DELETE FROM network.sources_targets WHERE source_id = ANY($1::uuid[])`,
+      `DELETE FROM network.legacy_follows WHERE user_id = ANY($1::uuid[])`,
       `DELETE FROM consent.newsletter_consents WHERE user_id = ANY($1::uuid[])`,
       `DELETE FROM "next-auth".users WHERE id = ANY($1::uuid[])`,
     ]) {

@@ -16,6 +16,8 @@ import { memberYoutubeAccountsOf } from './memberYoutubeService'
 import { memberIdentitiesByIdentityOf } from './memberIdentityService'
 import { withMemberIdentity } from '../v3/memberIdentity'
 import { toSearchAccountsWithNetworks } from './searchRowNetworks'
+import { publicAccountBadgesOf } from './publicAccountBadgeService'
+import { mergeBadges, type MemberBadge } from '../v3/memberBadge'
 import {
   matchCatalog,
   orderByKeys,
@@ -240,6 +242,18 @@ async function withIdentity(userId: string, card: SearchProfile): Promise<Search
 }
 
 /**
+ * Le badge Certifié / Vérifié d'une personne morale (08/12, par son id X), réuni à celui du membre
+ * qu'elle est aussi. Jamais bloquant.
+ */
+async function withOrganisationBadge(userId: string, card: SearchProfile): Promise<SearchProfile> {
+  const twitterIds = legalProfileTwitterIds(card)
+  if (twitterIds.length === 0) return card
+  const badges = await publicAccountBadgesOf(userId, { twitterIds }, 'searchService.profile')
+  const organisation = twitterIds.reduce<MemberBadge | null>((badge, id) => mergeBadges(badge, badges.byTwitterId.get(id)), null)
+  return organisation ? { ...card, badge: mergeBadges(card.badge, organisation) } : card
+}
+
+/**
  * La carte d'une personne (S8) : ses comptes, ses cibles de suivi, « Communs ». La seule lecture
  * de la recherche qui les rend ; null si la personne n'a pas de carte. Une personne morale : aussi
  * sa chaîne YouTube ; un membre : aussi son LinkedIn.
@@ -247,7 +261,7 @@ async function withIdentity(userId: string, card: SearchProfile): Promise<Search
 async function profile(userId: string, key: string): Promise<SearchProfile | null> {
   try {
     const row = await pgSearchRepository.searchAccountCard(userId, key)
-    return row ? await withIdentity(userId, await withLinkedin(userId, await withChannels(userId, toSearchProfile(row)))) : null
+    return row ? await withOrganisationBadge(userId, await withIdentity(userId, await withLinkedin(userId, await withChannels(userId, toSearchProfile(row))))) : null
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code
     if (code === PG_INVALID_PARAMETER_VALUE) {

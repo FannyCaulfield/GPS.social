@@ -26,6 +26,7 @@ import { DISCOVER_SEARCH_CANDIDATES } from '@/lib/types/discover'
 import { rankDiscoverAccounts } from '@/lib/v3/discover'
 import type { GraphMapAccountResponse } from '@/lib/types/graphMap'
 import { COMMUNITY_CARDS_CONCURRENCY, COMMUNITY_INFLUENCERS_LIMIT, mapWithConcurrency } from '@/lib/v3/communityCard'
+import { publicAccountBadgesOf } from '@/lib/services/publicAccountBadgeService'
 
 /** Requête annulée par statement_timeout. */
 const PG_QUERY_CANCELED = '57014'
@@ -47,14 +48,29 @@ function parseInfluencers(raw: string | null): DiscoverInfluencer[] | null {
   }
 }
 
-/** Les comptes influents d'une cible, en cache 5 min ; jamais bloquant. */
+/**
+ * Le badge Certifié / Vérifié des personnes morales (clé `x:`) d'une liste publique (Fanny, 08/12 : sur
+ * /discover aussi, sheet comprise ; des preuves publiques). Pas celui des membres. Jamais bloquant.
+ */
+async function withOrganisationBadges<T extends { key: string }>(items: T[], caller: string): Promise<(T & { badge?: DiscoverInfluencer['badge'] })[]> {
+  const twitterIds = items.flatMap((item) => (item.key.startsWith('x:') ? [item.key.slice(2)] : []))
+  if (twitterIds.length === 0) return items
+  const badges = await publicAccountBadgesOf('anonymous', { twitterIds }, caller)
+  if (badges.byTwitterId.size === 0) return items
+  return items.map((item) => {
+    const badge = item.key.startsWith('x:') ? badges.byTwitterId.get(item.key.slice(2)) : undefined
+    return badge ? { ...item, badge } : item
+  })
+}
+
+/** Les comptes influents d'une cible, en cache 5 min (badges compris) ; jamais bloquant. */
 async function influencers(version: number | null, community: number, sub: string | null): Promise<DiscoverInfluencer[]> {
   const key = discoverInfluencersKey(version, sub ?? String(community))
   const cached = parseInfluencers(await redis.get(key).catch(() => null))
   if (cached) return cached
   let rows: DiscoverInfluencer[]
   try {
-    rows = await withMemberNames(await pgDiscoverRepository.topAccounts(community, sub, COMMUNITY_INFLUENCERS_LIMIT))
+    rows = await withOrganisationBadges(await withMemberNames(await pgDiscoverRepository.topAccounts(community, sub, COMMUNITY_INFLUENCERS_LIMIT)), 'discoverService.influencers')
   } catch (error) {
     const reason = codeOf(error) === PG_UNDEFINED_FUNCTION
       ? 'network.public_top_accounts missing (142 not applied)'
@@ -108,7 +124,7 @@ export const discoverService = {
     try {
       const [found, hidden] = await Promise.all([pgDiscoverRepository.search(query, DISCOVER_SEARCH_CANDIDATES), hiddenCommunities()])
       const shown = found.filter((account) => !hidden.has(account.community))
-      return rankDiscoverAccounts(await withMemberNames(shown))
+      return withOrganisationBadges(rankDiscoverAccounts(await withMemberNames(shown)), 'discoverService.search')
     } catch (error) {
       const code = codeOf(error)
       if (code === PG_INVALID_PARAMETER_VALUE) throw new ApiError(400, 'ERR_SRV_VALIDATION', 'Search query refused')
@@ -136,7 +152,7 @@ export const discoverService = {
       throw error
     }
     if (!read || (await hiddenCommunities()).has(read.community)) return null
-    const [profile] = await withMemberNames([read])
+    const [profile] = await withOrganisationBadges(await withMemberNames([read]), 'discoverService.profile')
     return profile
   },
 

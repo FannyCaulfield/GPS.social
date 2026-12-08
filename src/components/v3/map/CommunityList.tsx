@@ -122,6 +122,7 @@ function CommunityColumn({ state, unsupported = false, onSeeMap, onSeeFeed, onOp
                   rank={card.rank}
                   listCard
                   onOpenInfluencer={onOpenInfluencer}
+                  badgeSource={publicList ? 'discover' : 'community'}
                   onSeeFeed={onSeeFeed ? () => onSeeFeed(card.community) : undefined}
                   onSeeMap={onSeeMap ? () => onSeeMap(card.community) : undefined}
                 />

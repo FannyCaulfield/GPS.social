@@ -7,6 +7,8 @@ import { memberYoutubeAccountsOf } from './memberYoutubeService'
 import { memberIdentitiesByIdentityOf } from './memberIdentityService'
 import { withMemberIdentity } from '../v3/memberIdentity'
 import { youtubeChannelsOf } from './publicAccountChannelsService'
+import { publicAccountBadgesOf } from './publicAccountBadgeService'
+import { mergeBadges, type MemberBadge } from '../v3/memberBadge'
 
 /** Les id X de personne morale d'une ligne (sa clé `x:` ou ses comptes X). */
 function legalTwitterIds(row: SearchAccountRow): string[] {
@@ -25,21 +27,25 @@ async function rowsWithChannel(userId: string, rows: readonly SearchAccountRow[]
  * elle a des vidéos, 03/11) — comme sur leur
  * carte (28/10). Le réseau seul : le nom LinkedIn, la chaîne et leur lien restent dans la
  * carte, sous son quota. Et, pour un membre qui n'a pas demandé « séparément », son identité : son
- * nom et sa photo à la place du pseudo qui a matché (29/10 ; 102). Jamais bloquant.
+ * nom et sa photo à la place du pseudo qui a matché (29/10 ; 102). Le badge Certifié / Vérifié d'une
+ * personne morale (08/12, par son id X), réuni à celui du membre qu'elle est aussi. Jamais bloquant.
  */
 export async function toSearchAccountsWithNetworks(userId: string, rows: readonly SearchAccountRow[], caller: string): Promise<SearchAccount[]> {
   if (rows.length === 0) return []
-  const [linkedin, youtube, memberYoutube, identities] = await Promise.all([
+  const [linkedin, youtube, memberYoutube, identities, publicBadges] = await Promise.all([
     linkedinAccountsOf(userId, rows.map(row => row.identity_id), caller),
     rowsWithChannel(userId, rows, caller),
     memberYoutubeAccountsOf(userId, rows.map(row => row.identity_id), caller),
     memberIdentitiesByIdentityOf(userId, rows.map(row => row.identity_id), caller),
+    publicAccountBadgesOf(userId, { twitterIds: rows.flatMap(legalTwitterIds) }, caller),
   ])
   return rows.map(row => {
     const extra: MyNetworkNetwork[] = []
     if (youtube.has(row.person_key) || (row.identity_id && memberYoutube.has(row.identity_id))) extra.push('youtube')
     if (row.identity_id && linkedin.has(row.identity_id)) extra.push('linkedin')
     const account = withRowNetworks(toSearchAccount(row), extra)
-    return row.identity_id ? withMemberIdentity(account, identities.get(row.identity_id)) : account
+    const shown = row.identity_id ? withMemberIdentity(account, identities.get(row.identity_id)) : account
+    const organisation = legalTwitterIds(row).reduce<MemberBadge | null>((badge, id) => mergeBadges(badge, publicBadges.byTwitterId.get(id)), null)
+    return organisation ? { ...shown, badge: mergeBadges(shown.badge, organisation) } : shown
   })
 }

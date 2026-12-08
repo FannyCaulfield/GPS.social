@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useCommunities } from '@/components/v3/CommunitiesProvider';
 import { MapErrorPanel } from '@/components/v3/map/MapErrorPanel';
+import { MemberBadge } from '@/components/v3/MemberBadge';
 import type { ErrorCode } from '@/lib/client-errors';
 import type { CommunityCatalog } from '@/lib/v3/communities';
 import { DISCOVER_API, discoverQuery, rankDiscoverCatalog, type DiscoverCatalogMatch } from '@/lib/v3/discover';
@@ -203,11 +204,21 @@ export function DiscoverSearch({
             <h3 className={heading}>{t('accounts')}</h3>
             <ul className="flex flex-col">
               {foundAccounts.map((account) => (
-                <li key={account.key}>
-                  <button type="button" className={row} onClick={() => onPick({ kind: 'account', account })}>
+                <li key={account.key} className="relative">
+                  {/* Le badge (08/12) est un bouton à part : le bouton de la ligne est étiré sous le contenu. */}
+                  <button
+                    type="button"
+                    aria-label={t('openAccount', { name: account.name })}
+                    className={clsx(row, 'absolute inset-0')}
+                    onClick={() => onPick({ kind: 'account', account })}
+                  />
+                  <div className={clsx(row, 'pointer-events-none relative')}>
                     <AccountAvatar account={account} />
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className={clsx('min-w-0 truncate font-body text-field leading-[normal] font-medium', strong)}>{account.name}</span>
+                      <span className="flex min-w-0 items-center gap-1">
+                        <span className={clsx('min-w-0 truncate font-body text-field leading-[normal] font-medium', strong)}>{account.name}</span>
+                        {account.badge ? <MemberBadge badge={account.badge} name={account.name} source="discover" className="pointer-events-auto" /> : null}
+                      </span>
                       {account.handle ? (
                         <span className={clsx('min-w-0 truncate font-display text-caption leading-[normal]', muted)}>@{account.handle.replace(/^@+/, '')}</span>
                       ) : null}
@@ -217,8 +228,7 @@ export function DiscoverSearch({
                         {communities.name(account.community)}
                       </span>
                     ) : null}
-                    <span className="sr-only">{t('openAccount', { name: account.name })}</span>
-                  </button>
+                  </div>
                 </li>
               ))}
             </ul>

@@ -12,6 +12,8 @@ import { useViewerAccounts } from '@/components/v3/ViewerAccountsProvider';
 import { PostAge } from '@/components/v3/feed/FeedPostCard';
 import { AccountCardSheets, useAccountCard, type AccountCardLinked, type AccountCardReconnectTargets } from '@/components/v3/relations/AccountCard';
 import { NetworkBadges } from '@/components/v3/relations/NetworkBadges';
+import { MemberBadge } from '@/components/v3/MemberBadge';
+import { OrganisationTag } from '@/components/v3/OrganisationTag';
 import { useRouter } from '@/i18n/navigation';
 import type { CommunityCardResponse, CommunityInfluencer } from '@/lib/types/community';
 import type { FeedPost } from '@/lib/types/feed';
@@ -22,7 +24,7 @@ import { hueColorCss } from '@/lib/v3/map/colors';
 import { safeHttpUrl } from '@/lib/v3/feedScreen';
 import { V3_APP_FEED_PATH, V3_COMMUNITY_PARAM, V3_FROM_ONBOARDING_PARAM, V3_FROM_SEARCH_VALUE, V3_SUB_COMMUNITY_PARAM } from '@/lib/v3/routes';
 import { searchAccountLabel } from '@/lib/v3/searchScreen';
-import { trackUmami } from '@/lib/v3/umami';
+import { trackUmami, type BadgeSource } from '@/lib/v3/umami';
 
 /**
  * D'où s'ouvre la prochaine fiche (Umami, `community_sheet_open {from}`) : la carte (tap sur une
@@ -109,6 +111,8 @@ export type CommunitySheetProps = {
   onOpenCommunity?: () => void;
   influencers?: readonly CommunityInfluencer[];
   onOpenInfluencer?: (influencer: CommunityInfluencer) => void;
+  /** La source de l'événement du badge d'un compte influent (08/12) : `community`, `discover` sur /discover. */
+  badgeSource?: BadgeSource;
   onSeeFeed?: () => void;
   /**
    * `/discover` (16/11) : le texte du bouton de la fiche à la place de « Voir le feed → » —
@@ -179,6 +183,7 @@ export function CommunitySheetContent({
   onOpenCommunity,
   influencers = [],
   onOpenInfluencer,
+  badgeSource = 'community',
   onSeeFeed,
   ctaLabel,
   onClose,
@@ -711,22 +716,26 @@ export function CommunitySheetContent({
                 {influencers.slice(0, COMMUNITY_INFLUENCERS_MOBILE).map((entry) => {
                   const handle = searchAccountLabel(entry) ?? tRelations('row.unnamed');
                   return (
-                    <li key={entry.id}>
+                    <li key={entry.id} className="relative">
                       {/* influencer-row de la maquette : capsule de 52px, rayon 8 ; fond --color-interactive-faint.
-                          Sans `onOpenInfluencer` (`/discover`, sans compte) : la même capsule, qui n'ouvre rien. */}
+                          Sans `onOpenInfluencer` : la même capsule, qui n'ouvre rien. Le badge (08/12) est un bouton à
+                          part : le bouton de la ligne est étiré sous le contenu (comme `SearchAccountRow`). */}
                       {onOpenInfluencer ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenInfluencer(entry)}
-                          className="flex h-13 w-full items-center gap-2.5 rounded-tile bg-interactive-faint px-3 py-2 text-left transition-colors duration-150 hover:bg-interactive-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none"
-                        >
-                          <InfluencerRowBody entry={entry} handle={handle} community={community} compact={compact} />
-                          <CaretRight aria-hidden="true" focusable="false" size={16} className="shrink-0 text-interactive" />
-                          <span className="sr-only">{t('openAccount', { name: handle })}</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onOpenInfluencer(entry)}
+                            aria-label={t('openAccount', { name: handle })}
+                            className="absolute inset-0 rounded-tile bg-interactive-faint transition-colors duration-150 hover:bg-interactive-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none"
+                          />
+                          <div className="pointer-events-none relative flex h-13 w-full items-center gap-2.5 px-3 py-2">
+                            <InfluencerRowBody entry={entry} handle={handle} community={community} compact={compact} badgeSource={badgeSource} />
+                            <CaretRight aria-hidden="true" focusable="false" size={16} className="shrink-0 text-interactive" />
+                          </div>
+                        </>
                       ) : (
                         <div className="flex h-13 w-full items-center gap-2.5 rounded-tile bg-interactive-faint px-3 py-2">
-                          <InfluencerRowBody entry={entry} handle={handle} community={community} compact={compact} />
+                          <InfluencerRowBody entry={entry} handle={handle} community={community} compact={compact} badgeSource={badgeSource} />
                         </div>
                       )}
                     </li>
@@ -811,13 +820,30 @@ export function CommunitySheetContent({
 }
 
 /** Le pseudo (ou le nom), « • » et le nombre de membres qui suivent : le corps d'une ligne de compte influent. */
-function InfluencerRowBody({ entry, handle, community, compact }: { entry: CommunityInfluencer; handle: string; community: number; compact: (value: number) => string }) {
+function InfluencerRowBody({
+  entry,
+  handle,
+  community,
+  compact,
+  badgeSource,
+}: {
+  entry: CommunityInfluencer;
+  handle: string;
+  community: number;
+  compact: (value: number) => string;
+  badgeSource: BadgeSource;
+}) {
   const t = useTranslations('v3Community');
   return (
     <>
       <MiniAvatar name={entry.name?.trim() || handle} avatarUrl={entry.avatarUrl} community={community} size="influencer" />
       <span className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap">
         <span className="min-w-0 truncate font-display text-field leading-[normal] text-default">{handle}</span>
+        {entry.badge ? (
+          <MemberBadge badge={entry.badge} name={entry.name?.trim() || handle} source={badgeSource} className="pointer-events-auto" />
+        ) : null}
+        {/* Une personne morale (08/12) : l'étiquette « Organisation », compacte, avant le nombre de suiveurs. */}
+        {entry.level === 'legal' ? <OrganisationTag compact backdrop="surface" /> : null}
         <span aria-hidden="true" className="shrink-0 font-body text-micro leading-[normal] text-strong">
           •
         </span>

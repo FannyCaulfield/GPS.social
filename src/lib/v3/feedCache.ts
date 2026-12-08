@@ -1,5 +1,5 @@
 import type { FeedCommunitiesResponse, FeedResponse } from '@/lib/types/feed'
-import { pillKey, type FeedPill } from './feedScreen'
+import { feedListKey, type FeedPill } from './feedScreen'
 
 /**
  * F12 — retrouver son feed en revenant d'un autre onglet (07/10 et 05/11).
@@ -16,6 +16,8 @@ export const FEED_CACHE_MAX_AGE_MS = 15 * 60 * 1000
 /** Ce que l'écran laisse en partant (`recordFeedDeparture`). */
 export type FeedDeparture = {
   pill: FeedPill
+  /** L'interrupteur « Vérifiés » (08/12) : gardé avec la pastille, 15 min ; un rechargement l'éteint. */
+  verified: boolean
   leftAt: number
   /** Position de défilement de `<main>` au départ. */
   scrollTop: number
@@ -27,7 +29,7 @@ export type FeedDeparture = {
 
 export type FeedCache = {
   viewerId: string | null
-  /** La dernière liste affichée de chaque pastille (`pillKey`) ; aussi le secours d'une lecture en échec. */
+  /** La dernière liste affichée de chaque pastille, filtrée ou non (`feedListKey`) ; aussi le secours d'une lecture en échec. */
   lists: Map<string, FeedResponse>
   /** Les pastilles des communautés (`GET /api/contents/communities`), pour ne pas les voir arriver après coup. */
   communities: FeedCommunitiesResponse | null
@@ -68,6 +70,8 @@ export function clearFeedCache(cache: FeedCache): void {
 /** L'arrivée sur l'écran : ce qu'on reprend de la mémoire. */
 export type FeedArrival = {
   pill: FeedPill
+  /** L'interrupteur « Vérifiés » laissé allumé (08/12). */
+  verified: boolean
   /** La liste gardée de cette pastille, affichée sans squelette ; null : lecture comme d'habitude. */
   response: FeedResponse | null
   scrollTop: number
@@ -80,7 +84,8 @@ export type FeedArrival = {
  * vidée) : l'ouverture d'aujourd'hui. `?community=<n>` l'emporte sur la pastille quittée : cette
  * pastille, en haut, avec sa liste si elle est gardée — **sauf si c'est la pastille quittée** (04/12,
  * P3 de la navigation : le feed d'une communauté retrouvé au retour d'un post, mobile `/app/feed?community=`
- * et panneau desktop) : elle revient comme les autres, au même endroit.
+ * et panneau desktop) : elle revient comme les autres, au même endroit. L'interrupteur « Vérifiés »
+ * (08/12) reste comme on l'a laissé, sur la pastille rendue.
  */
 export function feedArrival(cache: FeedCache, now: number, initialCommunity: number | null): FeedArrival | null {
   const departure = cache.departure
@@ -90,13 +95,15 @@ export function feedArrival(cache: FeedCache, now: number, initialCommunity: num
     return null
   }
   const leftThisCommunity = departure.pill.kind === 'community' && departure.pill.id === initialCommunity
+  const verified = departure.verified === true
   if (initialCommunity !== null && !leftThisCommunity) {
     const pill: FeedPill = { kind: 'community', id: initialCommunity }
-    return { pill, response: cache.lists.get(pillKey(pill)) ?? null, scrollTop: 0, endReached: null, depth: null }
+    return { pill, verified, response: cache.lists.get(feedListKey(pill, verified)) ?? null, scrollTop: 0, endReached: null, depth: null }
   }
-  const response = cache.lists.get(pillKey(departure.pill)) ?? null
+  const response = cache.lists.get(feedListKey(departure.pill, verified)) ?? null
   return {
     pill: departure.pill,
+    verified,
     response,
     scrollTop: response ? Math.max(departure.scrollTop, 0) : 0,
     endReached: response ? departure.endReached : null,

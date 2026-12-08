@@ -17,7 +17,7 @@ import { MapErrorPanel } from '@/components/v3/map/MapErrorPanel';
 import { MeCardContent, type MeCardData } from '@/components/v3/map/MeCardSheet';
 import type { CommunityListCard } from '@/lib/types/community';
 import { COMMUNITY_POST, INFLUENCERS, NOW } from './SearchShowcase';
-import { MapSelectionBar, MapSelectionContent, mapSelectionIsList, type MapSelectionState } from '@/components/v3/map/MapSelectionSheet';
+import { MapSelectionBar, MapSelectionContent, mapScreenFollowableIds, mapSelectionIsList, type MapSelectionState } from '@/components/v3/map/MapSelectionSheet';
 import type { GraphMapScreenAccount } from '@/lib/types/graphMap';
 import { useCommunities } from '@/components/v3/CommunitiesProvider';
 import { BUBBLE_FILL_ALPHA, BUBBLE_RINGS, BUBBLE_STROKE_ALPHA, BUBBLE_STROKE_PX } from '@/lib/v3/map/bubbles';
@@ -210,6 +210,7 @@ export const SCREEN_ACCOUNTS: GraphMapScreenAccount[] = [
 ].map(([name, handle, handleNetwork, community], i) => ({
   key: `i:0000000${i}-0000-0000-0000-000000000000`,
   identityId: `0000000${i}-0000-0000-0000-000000000000`,
+  level: 'graph' as const,
   name: name as string,
   handle: handle as string,
   handleNetwork: handleNetwork as 'bluesky' | 'mastodon',
@@ -219,6 +220,33 @@ export const SCREEN_ACCOUNTS: GraphMapScreenAccount[] = [
   y: 0.4,
   picked: i < 3 ? 'top' : 'random',
 }));
+
+/** Des personnes morales sans identité (181, 08/12) : clé `x:`, sans case, l'étiquette « Organisation ». */
+export const ORGANISATION_SCREEN_ACCOUNTS: GraphMapScreenAccount[] = [
+  ['Radio France', 'radiofrance.fr', 'bluesky', 0],
+  ['Médiapart', 'mediapart@mastodon.social', 'mastodon', 6],
+].map(([name, handle, handleNetwork, community], i) => ({
+  key: `x:10000000${i}`,
+  identityId: null,
+  level: 'legal' as const,
+  name: name as string,
+  handle: handle as string,
+  handleNetwork: handleNetwork as 'bluesky' | 'mastodon',
+  avatarUrl: null,
+  community: community as number,
+  x: 0.5,
+  y: 0.4,
+  picked: 'top' as const,
+}));
+
+/** Le « @ » avec des organisations, dans le même tri que les autres (les plus gros degrés d'abord). */
+export const MIXED_SCREEN_ACCOUNTS: GraphMapScreenAccount[] = [
+  SCREEN_ACCOUNTS[0],
+  ORGANISATION_SCREEN_ACCOUNTS[0],
+  SCREEN_ACCOUNTS[1],
+  SCREEN_ACCOUNTS[2],
+  ORGANISATION_SCREEN_ACCOUNTS[1],
+];
 
 /** Une liste plus haute que le plafond de la sheet : la liste défile, l'en-tête et le pied restent. */
 export const MANY_SCREEN_ACCOUNTS: GraphMapScreenAccount[] = [0, 1, 2, 3].flatMap((round) =>
@@ -232,7 +260,7 @@ export const MANY_SCREEN_ACCOUNTS: GraphMapScreenAccount[] = [0, 1, 2, 3].flatMa
  */
 export function SelectionPanel({ state }: { state: MapSelectionState }) {
   const accounts = state.status === 'ready' ? state.accounts : [];
-  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(accounts.map((a) => a.identityId)));
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(mapScreenFollowableIds(accounts)));
   const toggle = (id: string) =>
     setSelected((previous) => {
       const next = new Set(previous);
@@ -252,7 +280,10 @@ export function SelectionPanel({ state }: { state: MapSelectionState }) {
         selected={selected}
         onToggle={toggle}
         onToggleAll={() =>
-          setSelected((previous) => (accounts.every((a) => previous.has(a.identityId)) ? new Set() : new Set(accounts.map((a) => a.identityId))))
+          setSelected((previous) => {
+            const followable = mapScreenFollowableIds(accounts);
+            return followable.every((id) => previous.has(id)) ? new Set() : new Set(followable);
+          })
         }
         onOpen={noop}
         onFollow={noop}
@@ -568,6 +599,14 @@ export function MapParts() {
         <SelectionPanel state={{ status: 'ready', accounts: SCREEN_ACCOUNTS.slice(0, 3), total: 3 }} />
         <SelectionPanel state={{ status: 'ready', accounts: SCREEN_ACCOUNTS, total: SCREEN_ACCOUNTS.length }} />
         <SelectionPanel state={{ status: 'ready', accounts: MANY_SCREEN_ACCOUNTS, total: 340 }} />
+      </Demo>
+
+      <Demo
+        label="Le « @ » — des organisations dans la liste (181, 08/12) : trois personnes et deux organisations ; puis des organisations seules"
+        note="Non dessiné (proposition de la session, 08/12). Une personne morale sans identité : l’étiquette « Organisation » après le nom, pas de case (elle ne se suit pas depuis l’app), jamais dans « Tout sélectionner » ni « Suivre (n) » ; l’en-tête « 5 comptes, dont 2 organisations ». Organisations seules : ni « Tout sélectionner » ni barre « Suivre ». Un tap ouvre sa carte de profil (map_lasso_organisation_open)."
+      >
+        <SelectionPanel state={{ status: 'ready', accounts: MIXED_SCREEN_ACCOUNTS, total: MIXED_SCREEN_ACCOUNTS.length }} />
+        <SelectionPanel state={{ status: 'ready', accounts: ORGANISATION_SCREEN_ACCOUNTS, total: ORGANISATION_SCREEN_ACCOUNTS.length }} />
       </Demo>
 
       <Demo

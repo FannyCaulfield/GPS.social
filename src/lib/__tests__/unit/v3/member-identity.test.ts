@@ -77,6 +77,7 @@ describe('Identité : la ligne de network.member_identity', () => {
       nameIsHandle: false,
       nameNetwork: 'bluesky',
       avatarUrl: 'https://cdn.bsky.app/img/avatar/plain/did:plc:abc/x@jpeg',
+      badge: null,
     })
   })
 

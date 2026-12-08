@@ -49,9 +49,9 @@ describe('pgConsentRepository.setAutomaticReconnect', () => {
     expect(queries[1].params).toEqual(['user-1', true])
     expect(queries[2].text).toContain("consent_type = 'automatic_reconnect' AND is_active = true")
     expect(queries[3].text).toContain("'automatic_reconnect'")
-    expect(queries[3].text).toContain("'settings'")
     expect(queries[3].text).toContain('CURRENT_TIMESTAMP')
-    expect(queries[3].params).toEqual(['user-1', true, '203.0.113.7', 'UA', '203.0.113.7'])
+    // L'origine : `settings` par défaut ; `transfer` pour l'écran « reprendre vos choix » (178).
+    expect(queries[3].params).toEqual(['user-1', true, '203.0.113.7', 'UA', '203.0.113.7', 'settings'])
     // Jamais un même paramètre pour `ip_address` (inet) et `ip_address_full` (text) : Postgres refuse (42P08).
     const placeholders = queries[3].text.match(/\$\d+/g) ?? []
     expect(new Set(placeholders).size).toBe(placeholders.length)
@@ -104,14 +104,14 @@ describe('POST /api/users/automatic-reconnect : ce qui part avec la ligne', () =
 
   it('l’adresse vue par nginx (x-real-ip) et le user agent ; jamais le début de x-forwarded-for', async () => {
     await call({ 'x-real-ip': '198.51.100.4', 'x-forwarded-for': '6.6.6.6, 198.51.100.4', 'user-agent': 'Firefox' })
-    expect(mockSet).toHaveBeenCalledWith('user-1', true, { ip_address: '198.51.100.4', user_agent: 'Firefox' })
+    expect(mockSet).toHaveBeenCalledWith('user-1', true, { ip_address: '198.51.100.4', user_agent: 'Firefox' }, 'settings')
   })
 
   it('sans x-real-ip ou avec une valeur qui n’est pas une adresse : pas d’adresse (colonne inet)', async () => {
     await call({ 'x-forwarded-for': '6.6.6.6' }, false)
-    expect(mockSet).toHaveBeenLastCalledWith('user-1', false, { ip_address: null, user_agent: null })
+    expect(mockSet).toHaveBeenLastCalledWith('user-1', false, { ip_address: null, user_agent: null }, 'settings')
     await call({ 'x-real-ip': "1.2.3.4'; DROP" })
-    expect(mockSet).toHaveBeenLastCalledWith('user-1', true, { ip_address: null, user_agent: null })
+    expect(mockSet).toHaveBeenLastCalledWith('user-1', true, { ip_address: null, user_agent: null }, 'settings')
   })
 
   it('l’écriture échoue : 500, pas de « succès »', async () => {

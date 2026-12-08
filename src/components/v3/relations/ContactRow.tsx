@@ -9,6 +9,7 @@ import { Spinner } from '@/components/v3/ui/Spinner';
 import type { MyNetworkItem } from '@/lib/types/myNetwork';
 import { targetInstanceWithStatus, type RowFollowState } from '@/lib/v3/relations';
 import { CommunityTag } from './CommunityTag';
+import { MemberBadge } from '@/components/v3/MemberBadge';
 import { ContactAvatar } from './ContactAvatar';
 import { NetworkBadges } from './NetworkBadges';
 
@@ -100,10 +101,15 @@ export function ContactRow(props: ContactRowProps) {
   const viaGps = item.relation !== 'follows_you' && item.accounts.some((account) => account.followedViaGps);
 
   const avatar = <ContactAvatar name={name} avatarUrl={item.avatarUrl} community={item.community} />;
-  const nameLine = (extra?: ReactNode) => (
+  // Le badge (07/12) : un bouton à lui, posé au-dessus du bouton étiré de la ligne ; sur une ligne à
+  // cocher, l'icône seule (le tap coche).
+  const nameLine = (extra?: ReactNode, badgeInert = false) => (
     <span className="flex min-w-0 items-center gap-4">
-      <span style={{ fontSize: NAME_SIZE }} className="min-w-0 truncate font-body leading-[normal] font-semibold text-on-bg">
-        {name}
+      <span className="flex min-w-0 items-center gap-1">
+        <span style={{ fontSize: NAME_SIZE }} className="min-w-0 truncate font-body leading-[normal] font-semibold text-on-bg">
+          {name}
+        </span>
+        {item.badge ? <MemberBadge badge={item.badge} name={name} source="relations" inert={badgeInert} className="pointer-events-auto" /> : null}
       </span>
       {extra}
     </span>
@@ -114,20 +120,23 @@ export function ContactRow(props: ContactRowProps) {
 
   if (props.mode === 'added') {
     return (
-      <button type="button" onClick={props.onOpen} className={clsx(ADDED_ROW_CLASSES, INTERACTIVE_CLASSES, className)}>
-        <ContactAvatar name={name} avatarUrl={item.avatarUrl} community={item.community} gpsLabel={viaGps ? t('viaGps') : undefined} />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          {nameLine()}
-          {subLine(
-            <>
-              <CommunityTag community={item.community} variant="text" />
-              <NetworkBadges networks={networks} />
-            </>,
-          )}
+      // Le bouton qui ouvre la carte s'étire sous la ligne : le badge, un bouton à lui, ne peut pas être dedans (07/12).
+      <div className={clsx(ADDED_ROW_CLASSES, 'relative', className)}>
+        <button type="button" onClick={props.onOpen} aria-label={t('row.open', { name })} className={clsx('absolute inset-0', INTERACTIVE_CLASSES)} />
+        <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-3">
+          <ContactAvatar name={name} avatarUrl={item.avatarUrl} community={item.community} gpsLabel={viaGps ? t('viaGps') : undefined} />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            {nameLine()}
+            {subLine(
+              <>
+                <CommunityTag community={item.community} variant="text" />
+                <NetworkBadges networks={networks} />
+              </>,
+            )}
+          </span>
+          <CaretRight aria-hidden="true" focusable="false" size={20} className="shrink-0 text-on-bg-muted" />
         </span>
-        <CaretRight aria-hidden="true" focusable="false" size={20} className="shrink-0 text-on-bg-muted" />
-        <span className="sr-only">{t('row.open', { name })}</span>
-      </button>
+      </div>
     );
   }
 
@@ -173,7 +182,7 @@ export function ContactRow(props: ContactRowProps) {
       >
         {avatar}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          {nameLine()}
+          {nameLine(undefined, true)}
           {addSubLine(false)}
         </span>
         <Box aria-hidden="true" focusable="false" size={24} className="shrink-0 text-on-bg" />
@@ -253,16 +262,18 @@ export function ContactRow(props: ContactRowProps) {
 
   return (
     <div className={clsx('flex w-full items-center gap-2 pr-4', className)}>
-      <button type="button" onClick={props.onOpen} className={clsx(ROW_CLASSES, INTERACTIVE_CLASSES, 'min-w-0 flex-1 pr-0')}>
-        <span className={clsx('flex min-w-0 flex-1 items-center gap-4', dimmed && 'opacity-40')}>
-          {avatar}
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            {nameLine()}
-            {addSubLine(followState === 'failed_retry')}
+      <div className="relative min-w-0 flex-1">
+        <button type="button" onClick={props.onOpen} aria-label={t('row.open', { name })} className={clsx('absolute inset-0', INTERACTIVE_CLASSES)} />
+        <span className={clsx(ROW_CLASSES, 'pointer-events-none relative pr-0')}>
+          <span className={clsx('flex min-w-0 flex-1 items-center gap-4', dimmed && 'opacity-40')}>
+            {avatar}
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              {nameLine()}
+              {addSubLine(followState === 'failed_retry')}
+            </span>
           </span>
         </span>
-        <span className="sr-only">{t('row.open', { name })}</span>
-      </button>
+      </div>
       {trailing}
     </div>
   );

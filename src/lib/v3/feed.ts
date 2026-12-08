@@ -17,6 +17,7 @@ import type {
 } from '@/lib/types/feed'
 import { SEARCH_PERSON_KEY_PATTERN } from '@/lib/types/search'
 import { mediaPlayUrl } from '@/lib/v3/feedVideo'
+import type { PublicAccountBadges } from '@/lib/v3/memberBadge'
 
 /** Fin de liste : pas de pagination, le service plafonne à 200. */
 export const FEED_LIMIT = 200
@@ -29,6 +30,8 @@ export interface FeedApiHeaders {
   computedAt: string | null
   windowPosts: string | null
   source: string | null
+  /** `X-Feed-Verified` : `1` quand le service a appliqué le filtre « vérifiés ». */
+  verified?: string | null
 }
 
 const NO_ACTION: FeedActionState = { liked: false, reposted: false }
@@ -272,6 +275,41 @@ export function withPublicAccountAuthorKeys(
   })
 }
 
+/** Les pseudos X des personnes morales derrière les vidéos (celles d'un membre ont un `author`). */
+export function videoAuthorUsernames(posts: readonly FeedPost[]): string[] {
+  return [
+    ...new Set(
+      posts
+        .flatMap(post => (post.platform === 'youtube' && !post.author ? [videoAuthorUsername(post.handle)] : []))
+        .filter((u): u is string => u !== null),
+    ),
+  ]
+}
+
+/**
+ * Le badge « Certifié » / « Vérifié » d'une personne morale (08/12) sur ses posts Bluesky et Mastodon
+ * (par son id, `idsByUri`) et sur ses vidéos (par son pseudo X). Le badge d'un auteur membre se pose
+ * ensuite (`withPostIdentities`), réuni à celui-ci.
+ */
+export function withPublicAccountBadges<T extends FeedPost>(
+  posts: readonly T[],
+  idsByUri: ReadonlyMap<string, string>,
+  badges: PublicAccountBadges,
+): T[] {
+  if (badges.byId.size === 0 && badges.byUsername.size === 0) return [...posts]
+  return posts.map(post => {
+    let badge = null
+    if (post.platform === 'youtube') {
+      const username = post.author ? null : videoAuthorUsername(post.handle)
+      badge = username ? badges.byUsername.get(username) ?? null : null
+    } else {
+      const id = idsByUri.get(post.uri)
+      badge = id ? badges.byId.get(id) ?? null : null
+    }
+    return badge ? { ...post, badge } : post
+  })
+}
+
 /**
  * Un post du service → un post de la route, sans l'état des actions (posé ensuite). Null si le
  * post n'est pas affichable : réseau inconnu, pas d'`uri`, pas de date. `score` n'est pas repris
@@ -310,7 +348,18 @@ export function toFeedPost(raw: unknown): FeedPost | null {
     twin: twin ? { ...twin, actions: { ...NO_ACTION } } : null,
     ...(quote ? { quote } : {}),
     ...(replyPreview ? { replyPreview } : {}),
+    // Une personne morale (08/12) : l'étiquette « Organisation ».
+    ...(publicAccountIdOf(post) ? { organisation: true } : {}),
   }
+}
+
+/**
+ * L'auteur du post est une personne morale (08/12, l'étiquette « Organisation ») : une vidéo sans compte
+ * auteur membre (`author` null : la chaîne d'une personne morale), ou un post Bluesky / Mastodon que le
+ * service rend avec son `public_account_id`.
+ */
+export function feedPostIsOrganisation(post: FeedPost): boolean {
+  return post.platform === 'youtube' ? post.author === null : post.organisation === true
 }
 
 /** L'avant-goût des réponses (`reply_preview` du service), ou null s'il est mal formé. */
@@ -386,6 +435,8 @@ export function buildFeedMeta(request: FeedRequestKind, headers: FeedApiHeaders,
     computedAt: isoOrNull(headers.computedAt),
     windowPosts: intOrNull(headers.windowPosts),
     snapshot: headers.source === 'snapshot',
+    // Le feed « vérifiés » (08/12) : seulement quand le service dit l'avoir filtré.
+    ...(headers.verified === '1' ? { verified: true } : {}),
   }
 
   if (request.mode === 'personal') {
@@ -410,14 +461,22 @@ export function buildFeedMeta(request: FeedRequestKind, headers: FeedApiHeaders,
   return { served: 'community', fallbackReason: null, community: { id: request.community, state }, ...common }
 }
 
-/** Ce que la route envoie au service pour un mode donné. `viewer` ne vient QUE de la session. */
+/**
+ * Ce que la route envoie au service pour un mode donné. `viewer` ne vient QUE de la session.
+ *
+ * `verified` (le feed « vérifiés », 08/12) : le service ne garde que les auteurs Certifiés ou
+ * Vérifiés. « Mes abonnements » filtré ne retombe JAMAIS sur le Global : sans post d'un compte
+ * vérifié parmi mes abonnements, la liste est vide et l'écran le dit (pas de `fallback`).
+ */
 export function feedApiParams(
   request: FeedRequestKind,
   userId: string,
-): { limit: number; viewer?: string; community?: number; fallback?: boolean } {
-  if (request.mode === 'personal') return { limit: FEED_LIMIT, viewer: userId, fallback: true }
+  verified = false,
+): { limit: number; viewer?: string; community?: number; fallback?: boolean; verified?: boolean } {
+  const filter = verified ? { verified: true } : {}
+  if (request.mode === 'personal') return { limit: FEED_LIMIT, viewer: userId, ...(verified ? filter : { fallback: true }) }
   if (request.mode === 'community' && request.community !== null) {
-    return { limit: FEED_LIMIT, community: request.community }
+    return { limit: FEED_LIMIT, community: request.community, ...filter }
   }
-  return { limit: FEED_LIMIT }
+  return { limit: FEED_LIMIT, ...filter }
 }

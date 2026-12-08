@@ -14,11 +14,13 @@ import { SearchAccountRow } from '@/components/v3/search/SearchAccountRow';
 import { SearchCommunityCard } from '@/components/v3/search/SearchCommunityCard';
 import { SearchEmptyState } from '@/components/v3/search/SearchEmptyState';
 import { SearchField } from '@/components/v3/search/SearchField';
+import { SearchHome, type SearchHomeList } from '@/components/v3/search/SearchHome';
+import { useCommunities } from '@/components/v3/CommunitiesProvider';
 import { SearchTabs } from '@/components/v3/search/SearchTabs';
 import { TextLink } from '@/components/v3/ui/TextLink';
 import type { FeedNetworkPost } from '@/lib/types/feed';
-import type { SearchAccount, SearchProfile } from '@/lib/types/search';
-import { isSearchInputTooShort, searchProfilePlaceholder, selectSearchFilter, type SearchFilter } from '@/lib/v3/searchScreen';
+import type { SearchAccount, SearchCommunity, SearchProfile, SearchResponse } from '@/lib/types/search';
+import { isSearchInputTooShort, searchHomeCommunities, searchProfilePlaceholder, selectSearchFilter, type SearchFilter } from '@/lib/v3/searchScreen';
 
 /*
  * Recherche v3 (/app/search, S5) : tous les états des composants de src/components/v3/search,
@@ -138,6 +140,115 @@ const PROFILES: { label: string; item: SearchProfile }[] = [
 ];
 
 export const ROWS: { label: string; item: SearchAccount }[] = PROFILES.map(({ label, item }) => ({ label, item: toRow(item) }));
+
+/* ── La page du champ vide (07/12) : données fictives ─────────────────────────────────────────── */
+
+const homeList = (list: 'relevant' | 'popular', accounts: SearchAccount[]): SearchHomeList => ({
+  status: accounts.length > 0 ? 'shown' : 'empty',
+  data: { list, query: '', accounts, communities: [], followingKnown: true, nextCursor: null } satisfies SearchResponse,
+  code: null,
+});
+/** « À découvrir » : des comptes que je ne suis pas (il me suit, sans relation, consentement feed seul). */
+export const HOME_DISCOVER = homeList('relevant', [ROWS[0].item, ROWS[2].item, ROWS[3].item]);
+/** « Les plus suivis » : une personne morale sans identité d'abord. */
+export const HOME_POPULAR = homeList('popular', [ROWS[5].item, ROWS[2].item, ROWS[0].item]);
+export const HOME_EMPTY = homeList('relevant', []);
+export const HOME_LOADING: SearchHomeList = { status: 'loading', data: null, code: null };
+
+/**
+ * « Votre communauté » : la communauté `community` du catalogue de la page, sa sous-communauté `.2` à moi,
+ * ses sous-communautés du graphe du 22/07 (DEV_CLUSTERS : celles que le catalogue nomme).
+ */
+export function useHomeCommunities(community?: number): SearchCommunity[] {
+  const lookup = useCommunities();
+  const id = community ?? lookup.ids[1] ?? lookup.ids[0];
+  if (id === undefined) return [];
+  const subs = DEV_CLUSTERS.filter((cluster) => cluster.community === id).map((cluster) => ({ key: cluster.key, size: cluster.size }));
+  return searchHomeCommunities({ community: id, sub: `${id}.2`, size: 74_212, subs }, lookup);
+}
+
+/** La page, telle que l'écran la pose (le pied « explorez la carte → » sur mobile). */
+export function SearchHomeDemo({
+  desktop = false,
+  communities,
+  discover = HOME_DISCOVER,
+  popular = HOME_POPULAR,
+}: {
+  desktop?: boolean;
+  communities: readonly SearchCommunity[];
+  discover?: SearchHomeList;
+  popular?: SearchHomeList;
+}) {
+  const t = useTranslations('v3Search');
+  const showPopular = communities.length === 0 || discover.status === 'empty';
+  return (
+    <SearchHome
+      communities={communities}
+      discover={discover}
+      popular={popular}
+      showDiscover={discover.status !== 'empty'}
+      showPopular={showPopular}
+      desktop={desktop}
+      onOpenCommunity={(event) => event.preventDefault()}
+      onOpenAccount={noop}
+      onSeeAll={noop}
+      onRetry={noop}
+      footer={
+        desktop ? null : (
+          <p className="px-6 pt-6 pb-4 text-center font-body text-body leading-copy text-on-bg">
+            {t.rich('home.footer', { link: (chunks) => <span className="font-bold text-brand">{chunks}</span> })}
+          </p>
+        )
+      }
+    />
+  );
+}
+
+function SearchHomeDemos() {
+  const communities = useHomeCommunities();
+  return (
+    <>
+      <Demo
+        label="Champ vide, la page de découverte (07/12) — NON DESSINÉE : mobile, la page complète"
+        note="Esquisse « À voir avec David » 257:32. Votre communauté (ma communauté puis ses sous-communautés nommées, la mienne d'abord, en bande qui défile ; « Voir la fiche → »), À découvrir (3 lignes de « Pertinent pour vous », « Tout voir › »), le pied. « On en parle en ce moment » : sur semantics ; « Mes veilles » : avec la veille."
+      >
+        <Screen>
+          <SearchField value="" onChange={noop} onClear={noop} hint={null} className="px-6 pt-3" />
+          <SearchHomeDemo communities={communities} />
+        </Screen>
+      </Demo>
+      <Demo label="Champ vide — sans communauté (aucun abonnement placé, ou la communauté masquée) : « Les plus suivis » à sa place">
+        <Screen>
+          <SearchHomeDemo communities={[]} />
+        </Screen>
+      </Demo>
+      <Demo label="Champ vide — sans suivi connu (« À découvrir » vide) : « Les plus suivis » à sa place, la communauté reste">
+        <Screen>
+          <SearchHomeDemo communities={communities} discover={HOME_EMPTY} />
+        </Screen>
+      </Demo>
+      <Demo label="Champ vide — lecture en cours (les lignes fantômes), « À découvrir » illisible (la carte d'erreur, son code, « Réessayer »)">
+        <Screen className="flex flex-col gap-6">
+          <SearchHomeDemo communities={[]} discover={HOME_LOADING} popular={HOME_LOADING} />
+          <SearchHomeDemo communities={communities} discover={{ status: 'error', data: null, code: 'ERR_SRV_UNAVAILABLE' }} />
+        </Screen>
+      </Demo>
+      <Demo
+        label="Champ vide — desktop, dans le panneau (412 px) : ma communauté en ligne, ses sous-communautés en pastilles, « + N »"
+        note="Esquisse D12 252:9144 (fichier des maquettes). Pas de bande qui défile à la souris ; la carte du layout ne change pas (survoler une ligne allume sa balise)."
+      >
+        <Screen>
+          <SearchHomeDemo desktop communities={communities} />
+        </Screen>
+      </Demo>
+      <Demo label="Champ vide — desktop, sans communauté">
+        <Screen>
+          <SearchHomeDemo desktop communities={[]} />
+        </Screen>
+      </Demo>
+    </>
+  );
+}
 const NOT_SHOWABLE = PROFILES[PROFILES.length - 1].item;
 const LEGAL = PROFILES[PROFILES.length - 2].item;
 
@@ -361,6 +472,8 @@ export function SearchParts() {
         </CommunitySheetFrame>
       </Demo>
 
+      <SearchHomeDemos />
+
       <Demo label="Pied — « Affinez votre recherche ou explorez la carte → » (seulement avec une saisie)">
         <Screen className="py-4">
           <p className="px-6 text-center font-body text-body leading-copy text-on-bg">
@@ -387,7 +500,7 @@ export function SearchParts() {
           <SearchEmptyState kind="following_unknown" />
         </Screen>
       </Demo>
-      <Demo label="Liste vide — NON DESSINÉ : « Tous » vide, champ vide">
+      <Demo label="Liste vide — NON DESSINÉ : « Tout voir » de la page du champ vide (« Pertinent pour vous ») vide">
         <Screen>
           <SearchEmptyState kind="empty_list" />
         </Screen>
@@ -405,13 +518,13 @@ export function SearchParts() {
       </Demo>
       <Demo
         label="Quota de recherches atteint — NON DESSINÉ (S6) : ERR_SEARCH_DAILY_QUOTA, pas de « Réessayer »"
-        note="100 recherches avec une saisie par jour et par personne ; le quota se lève à minuit UTC. Vider le champ ramène à « Tous », qui reste parcourable."
+        note="100 recherches avec une saisie par jour et par personne ; le quota se lève à minuit UTC. Vider le champ ramène à la page du champ vide, qui ne compte pas."
       >
         <Screen className="p-6">
           <EndFeedError code="ERR_SEARCH_DAILY_QUOTA" onRetry={noop} />
         </Screen>
       </Demo>
-      <Demo label="« Tous » au défilement — NON DESSINÉ (S6) : page suivante en cours, page en échec (avec son code), fin de la liste du jour">
+      <Demo label="La suite d'une liste — NON DESSINÉ (S6) : page suivante en cours, page en échec (avec son code) ; plus demandée depuis la page du champ vide (07/12)">
         <Screen>
           <ContactRowSkeleton />
           <div className="flex flex-col items-center gap-1 px-6 py-4">
@@ -421,7 +534,6 @@ export function SearchParts() {
             </p>
             <p className="font-body text-caption text-on-bg-muted">ERR_SRV_UNAVAILABLE</p>
           </div>
-          <p className="px-6 pt-6 pb-6 text-center font-body text-body leading-copy text-on-bg">{t('listEnd')}</p>
         </Screen>
       </Demo>
 

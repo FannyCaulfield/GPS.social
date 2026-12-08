@@ -26,7 +26,8 @@ export function SheetHeader({
   closeDisabled = false,
 }: {
   icon: Icon;
-  tone?: 'default' | 'error';
+  /** `certified` (07/12) : la tuile au bleu de Bluesky, icône pleine — la sheet du badge « Certifié ». */
+  tone?: 'default' | 'error' | 'certified';
   title: string;
   intro?: ReactNode;
   closeLabel: string;
@@ -38,9 +39,12 @@ export function SheetHeader({
       <div className="flex items-center gap-3.5">
         <span
           aria-hidden="true"
-          className={clsx('flex size-10 shrink-0 items-center justify-center rounded-field', tone === 'error' ? 'bg-error-soft text-error' : 'bg-interactive-faint text-interactive')}
+          className={clsx(
+            'flex size-10 shrink-0 items-center justify-center rounded-field',
+            tone === 'error' ? 'bg-error-soft text-error' : tone === 'certified' ? 'bg-platform-bluesky/10 text-platform-bluesky' : 'bg-interactive-faint text-interactive',
+          )}
         >
-          <Glyph size={20} weight="bold" focusable="false" />
+          <Glyph size={20} weight={tone === 'certified' ? 'fill' : 'bold'} focusable="false" />
         </span>
         <p className="min-w-0 flex-1 font-display text-heading leading-[normal] text-title">{title}</p>
         <button

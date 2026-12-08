@@ -17,6 +17,10 @@ const mockDeleteNetworkEdgesByUserId = vi.fn()
 const mockNotifyFeed = vi.fn()
 const mockToFeedAccount = vi.fn()
 const mockHistoryRecord = vi.fn()
+const mockClearPlace = vi.fn()
+
+// « Ma communauté » (185) : ma place est relue après la déliaison.
+vi.mock('@/lib/services/memberPlaceCache', () => ({ clearMemberPlaceCaches: mockClearPlace }))
 
 vi.mock('@/lib/repositories/network/pg-member-history-repository', () => ({
   pgMemberHistoryRepository: { record: mockHistoryRecord },
@@ -66,6 +70,8 @@ describe('POST /api/auth/unlink', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.resetModules()
+    mockClearPlace.mockReset()
+    mockClearPlace.mockResolvedValue(undefined)
     mockGetSocialAccountsByUserId.mockResolvedValue([BLUESKY, MASTODON])
     mockGetProviderAccount.mockResolvedValue({ provider_account_id: 'did:plc:alice' })
     mockCancelQueuedNetworkSyncJobs.mockResolvedValue(undefined)
@@ -156,9 +162,12 @@ describe('POST /api/auth/unlink', () => {
       mockDeleteSocialAccount.mockImplementation(async () => { order.push('delete') })
       mockHistoryRecord.mockImplementation(async () => { order.push('history') })
 
+      mockClearPlace.mockImplementation(async () => { order.push('place') })
+
       await appeler('mastodon')
 
-      expect(order).toEqual(['delete', 'history'])
+      expect(order).toEqual(['delete', 'place', 'history'])
+      expect(mockClearPlace).toHaveBeenCalledWith('user-1', 'unlink')
       expect(mockHistoryRecord).toHaveBeenCalledWith({
         userId: 'user-1', kind: 'account_unlink', platform: 'mastodon', detail: { account: 'alice@piaille.fr' },
       })

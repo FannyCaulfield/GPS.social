@@ -394,7 +394,7 @@ describe('DK2 : mobile inchangé', () => {
 
   it('desktop, une communauté choisie : sa pastille, avec ✕ (09/11, « A » ; avant, le 05/11 : aucune) ; retirée, le feed d’avant', () => {
     const feed = read('src/app/[locale]/(app)/app/feed/FeedScreen.tsx')
-    expect(feed).toContain('<FeedTabs pills={pills} active={pill} onChange={clickTab} panelId={panelId} onRemoveCommunity={communityPill ? onCloseCommunity : undefined} />')
+    expect(feed).toContain('onRemoveCommunity={communityPill ? onCloseCommunity : undefined}')
     expect(feed).toContain('const communityPill = chosenCommunity !== null && onCloseCommunity !== undefined;')
     expect(read('src/components/v3/HomePanel.tsx')).toContain('onCloseCommunity={closeFiche}')
     expect(feed).toContain("pill.kind === 'community' ? lastOpenPillRef.current : null")
@@ -536,7 +536,7 @@ describe('« Ne plus suivre » sur desktop : un lien discret (06/11 : B)', () =>
     const sheet = read('src/components/v3/relations/ProfileSheet.tsx')
     expect(sheet).toContain("unfollowLook = 'button',")
     expect(sheet).toContain("unfollowLook={inPanel ? 'link' : 'button'}")
-    expect(sheet).toContain('{inPanel ? null : body}')
+    expect(sheet).toMatch(/\{inPanel \? null : \([\s\S]*?\{body\}/)
     expect(sheet).not.toMatch(/'compact'|'header'/)
   })
 })

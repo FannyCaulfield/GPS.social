@@ -42,6 +42,14 @@ export function samePill(a: FeedPill, b: FeedPill): boolean {
 }
 
 /**
+ * La clé d'une liste : la pastille, et l'interrupteur « Vérifiés » (08/12). La liste filtrée d'une
+ * pastille est une autre liste que la sienne : `useFeed`, la mémoire des 15 min (F12), Umami.
+ */
+export function feedListKey(pill: FeedPill, verified: boolean): string {
+  return verified ? `${pillKey(pill)}:verified` : pillKey(pill)
+}
+
+/**
  * « Mes abonnements » · Global · ma communauté d'abord (punaise), puis les autres — l'ordre est
  * celui de GET /api/contents/communities. Liste des communautés inconnue (pas encore lue, route en
  * échec) : les deux premières pastilles seulement.
@@ -59,13 +67,18 @@ export function feedPills(communities: FeedCommunitiesResponse | null): FeedPill
   return [...fixed, ...rest]
 }
 
-/** L'appel de GET /api/contents/feed pour une pastille. L'id est toujours envoyé en mode Communauté. */
-export function feedRequestUrl(pill: FeedPill, options: { positions?: boolean } = {}): string {
+/**
+ * L'appel de GET /api/contents/feed pour une pastille. L'id est toujours envoyé en mode Communauté.
+ * `verified` : l'interrupteur « Vérifiés » (08/12), la pastille aux seuls comptes Certifiés ou Vérifiés.
+ */
+export function feedRequestUrl(pill: FeedPill, options: { positions?: boolean; verified?: boolean } = {}): string {
+  const params: string[] = []
+  if (pill.kind === 'global') params.push('mode=global')
+  if (pill.kind === 'community') params.push('mode=community', `community=${pill.id}`)
   // Desktop (DK4) : le panneau de l'accueil demande aussi la place des auteurs sur la carte.
-  const positions = options.positions ? 'positions=1' : null
-  if (pill.kind === 'personal') return positions ? `/api/contents/feed?${positions}` : '/api/contents/feed'
-  const base = pill.kind === 'global' ? '/api/contents/feed?mode=global' : `/api/contents/feed?mode=community&community=${pill.id}`
-  return positions ? `${base}&${positions}` : base
+  if (options.positions) params.push('positions=1')
+  if (options.verified) params.push('verified=1')
+  return params.length ? `/api/contents/feed?${params.join('&')}` : '/api/contents/feed'
 }
 
 /**
@@ -85,6 +98,11 @@ export type FeedBody =
   | { kind: 'error'; code: ErrorCode }
   /** Communauté sans post récent (ou liste vide) : EndFeed No-Post, on reste sur la pastille. */
   | { kind: 'noPost'; community: boolean }
+  /**
+   * L'interrupteur « Vérifiés » allumé, et aucun post récent d'un compte vérifié sur cette pastille
+   * (08/12) : un texte à lui, et « Voir tous les posts » qui l'éteint — jamais le Global à la place.
+   */
+  | { kind: 'noVerified' }
   | { kind: 'list' }
 
 /**
@@ -97,6 +115,7 @@ export function feedBody(state: { loading: boolean; response: FeedResponse | nul
   if (response && response.posts.length > 0) return { kind: 'list' }
   if (state.loading) return { kind: 'loading' }
   if (state.code) return { kind: 'error', code: state.code }
+  if (response?.meta.verified) return { kind: 'noVerified' }
   if (response) return { kind: 'noPost', community: response.meta.served === 'community' }
   return { kind: 'loading' }
 }
@@ -345,7 +364,7 @@ export function videoAuthorName(post: Pick<FeedVideoPost, 'displayName' | 'handl
  * elle s'ouvre aussitôt sur ce que la vidéo dit, puis lit GET /api/search/profile. null : personne
  * morale pas retrouvée par la route (`authorKey` null), pas de carte.
  */
-export function videoAuthorAccount(post: Pick<FeedVideoPost, 'authorKey' | 'handle' | 'displayName'>): SearchAccount | null {
+export function videoAuthorAccount(post: Pick<FeedVideoPost, 'authorKey' | 'handle' | 'displayName' | 'badge'>): SearchAccount | null {
   const key = post.authorKey
   if (!key) return null
   const handle = post.handle.trim().replace(/^@/, '')
@@ -360,6 +379,8 @@ export function videoAuthorAccount(post: Pick<FeedVideoPost, 'authorKey' | 'hand
     relation: null,
     level: 'legal',
     networks: ['twitter', 'youtube'],
+    // Le badge du post (08/12), le temps que la carte soit lue.
+    ...(post.badge ? { badge: post.badge } : {}),
   }
 }
 
@@ -369,7 +390,7 @@ export function videoAuthorAccount(post: Pick<FeedVideoPost, 'authorKey' | 'hand
  * compte), puis lit GET /api/search/profile. null : post d'un membre (pas d'`authorKey`).
  */
 export function publicAccountPostAccount(
-  post: Pick<FeedNetworkPost, 'authorKey' | 'platform' | 'handle' | 'displayName' | 'avatarUrl'>,
+  post: Pick<FeedNetworkPost, 'authorKey' | 'platform' | 'handle' | 'displayName' | 'avatarUrl' | 'badge'>,
 ): SearchAccount | null {
   const key = post.authorKey
   if (!key) return null
@@ -385,6 +406,7 @@ export function publicAccountPostAccount(
     relation: null,
     level: 'legal',
     networks: [post.platform],
+    ...(post.badge ? { badge: post.badge } : {}),
   }
 }
 

@@ -13,6 +13,7 @@ import { seedFeedConsentForNewMember } from '@/lib/consent/seedFeedConsent'
 import { recordAccountProfile } from '@/lib/services/memberIdentityService'
 import { ApiError, type ApiErrorCode } from '@/lib/api-errors'
 import { connectionErrorPath, onboardingErrorResponse, unexpectedApiError } from '@/lib/auth/onboarding-error-redirect'
+import { withTransferOffer } from '@/lib/auth/accountTransferOffer'
 import { assertSafeMastodonHost } from '@/lib/validation/mastodon-host'
 import { readResponseJson, readResponseTextPrefix } from '@/lib/security/boundedResponse'
 
@@ -169,6 +170,8 @@ async function fetchProfile(options: {
     displayName: data.display_name ? String(data.display_name) : (data.username ? String(data.username) : String(data.id)),
     avatar: data.avatar ? String(data.avatar) : null,
     url: data.url ? String(data.url) : `https://${options.host}/@${data.username}`,
+    // Les liens du profil, dont ceux que l'instance a vérifiés (badge, 07/12) ; [] : aucun.
+    fields: Array.isArray(data.fields) ? data.fields : [],
   }
 }
 
@@ -199,6 +202,10 @@ async function callbackHandler(request: NextRequest) {
 
   const baseUrl = process.env.NEXTAUTH_URL || request.nextUrl.origin
   const redirectUri = `${baseUrl}/api/auth/fediverse/callback`
+
+  // La course (une autre liaison du même compte entre la vérification et l'écriture) : la même
+  // proposition, avec le profil qui a le compte, relu après coup.
+  let offerOnRace: (() => Promise<NextResponse>) | undefined
 
   try {
     const instance = await pgFediverseInstanceRepository.getInstance(cookiePayload.host)
@@ -244,19 +251,43 @@ async function callbackHandler(request: NextRequest) {
 
     const existingUser = await pgUserRepository.getUserByProviderId('mastodon', profile.id, socialInstance)
 
-    // Droit sur la page de retour de la connexion, sinon l'aiguillage /auth/error.
-    const alreadyLinked = () =>
-      NextResponse.redirect(new URL(connectionErrorPath('FediverseAccountAlreadyLinked', cookiePayload.redirectTo), baseUrl))
+    // Droit sur la page de retour de la connexion, sinon l'aiguillage /auth/error. Avec une session
+    // ouverte et le profil qui a le compte : la proposition de le rattacher ici (ETAT_transfert_compte.md).
+    const alreadyLinked = (otherUserId?: string) => {
+      const response = NextResponse.redirect(new URL(connectionErrorPath('FediverseAccountAlreadyLinked', cookiePayload.redirectTo), baseUrl))
+      if (!userId || !otherUserId || otherUserId === userId) return response
+      return withTransferOffer(response, {
+        provider: 'mastodon',
+        providerAccountId: profile.id,
+        instance: socialInstance,
+        keptUserId: userId,
+        otherUserId,
+        tokens: {
+          access_token: accessToken,
+          refresh_token: tokenResponse.refresh_token ?? null,
+          scope: tokenResponse.scope ?? cookiePayload.scopes.join(' '),
+          token_type: tokenResponse.token_type ?? null,
+        },
+        display: { name: profile.displayName || null, handle: profile.username || null, avatar: profile.avatar || null },
+      })
+    }
+
+    offerOnRace = async () => {
+      const owner =
+        (await pgUserRepository.getUserByProviderId('mastodon', profile.id, socialInstance))?.id ??
+        (await pgAccountRepository.getAccount('mastodon', profile.id, socialInstance))?.user_id
+      return alreadyLinked(owner)
+    }
 
     if (existingUser && userId && existingUser.id !== userId) {
-      return alreadyLinked()
+      return alreadyLinked(existingUser.id)
     }
 
     // La ligne de jetons de CE compte : même id, même instance (160, 161). Le même id sur une autre
     // instance est un autre compte et ne bloque plus. Refus avant toute écriture.
     const tokenRow = await pgAccountRepository.getAccount('mastodon', profile.id, socialInstance)
     if (tokenRow && tokenRow.user_id !== (existingUser?.id ?? userId)) {
-      return alreadyLinked()
+      return alreadyLinked(tokenRow.user_id)
     }
 
     if (existingUser) {
@@ -299,7 +330,7 @@ async function callbackHandler(request: NextRequest) {
     })
     // Le nom et la photo du compte, pour l'identité de la personne (102). Jamais bloquant.
     await recordAccountProfile(userId!, 'mastodon', { id: profile.id, instance: socialInstance },
-      { displayName: profile.displayName, avatar: profile.avatar, username: profile.username })
+      { displayName: profile.displayName, avatar: profile.avatar, username: profile.username, fields: 'fields' in profile ? profile.fields : undefined })
 
     await pgAccountRepository.upsertAccount({
       user_id: userId!,
@@ -355,6 +386,13 @@ async function callbackHandler(request: NextRequest) {
 
     if (error instanceof AccountLinkedToAnotherUserError) {
       // Course avec une autre liaison du même id entre la vérification et l'écriture.
+      if (offerOnRace) {
+        try {
+          return await offerOnRace()
+        } catch {
+          // La relecture a échoué : l'erreur seule, ci-dessous.
+        }
+      }
       return NextResponse.redirect(new URL(connectionErrorPath('FediverseAccountAlreadyLinked', cookiePayload.redirectTo), baseUrl))
     }
     if (error instanceof FediverseExchangeError) {

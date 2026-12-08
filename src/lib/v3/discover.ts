@@ -68,6 +68,8 @@ export function discoverInfluencerRow(influencer: DiscoverInfluencer, community:
     level: null,
     networks: [],
     followers: influencer.followers,
+    // Le badge d'une personne morale (08/12).
+    ...(influencer.badge ? { badge: influencer.badge } : {}),
   };
 }
 

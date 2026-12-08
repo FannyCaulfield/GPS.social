@@ -20,7 +20,6 @@ import {
   searchRequestUrl,
   selectSearchFilter,
   showsSearchCommunities,
-  showsSearchListEnd,
 } from '@/lib/v3/searchScreen'
 
 const IDENTITY = '00000000-0000-4000-8000-000000000001'
@@ -91,15 +90,6 @@ describe('écran de recherche : l’appel', () => {
     expect(appendSearchPage(merged, response({ accounts: [], nextCursor: null })).nextCursor).toBeNull()
     // La liste gardée n'est pas modifiée en place.
     expect(first.accounts).toHaveLength(2)
-  })
-
-  it('la fin de « Tous » à champ vide : plus de suite après une page pleine, jamais avec une saisie ni sous un filtre', () => {
-    const full = Array.from({ length: 20 }, (_, index) => account({ id: `i:${index}` }))
-    expect(showsSearchListEnd(response({ accounts: full, nextCursor: null }))).toBe(true)
-    expect(showsSearchListEnd(response({ accounts: full, nextCursor: 'c1' }))).toBe(false)
-    expect(showsSearchListEnd(response({ accounts: full.slice(0, 5), nextCursor: null }))).toBe(false)
-    expect(showsSearchListEnd(response({ accounts: full, nextCursor: null, query: 'martin' }))).toBe(false)
-    expect(showsSearchListEnd(response({ accounts: full, nextCursor: null, list: 'popular' }))).toBe(false)
   })
 
   it('saisie encodée, jamais telle quelle dans l’URL', () => {
@@ -275,6 +265,8 @@ describe('écran de recherche : la carte avant et sans le profil (S8)', () => {
     const shown = searchProfilePlaceholder(account({ relation: 'follows_you', avatarUrl: 'https://a.test/p.png' }))
     expect(shown).toEqual({
       id: `i:${IDENTITY}`, name: '@helene.bsky.social', avatarUrl: 'https://a.test/p.png', community: 7, relation: 'follows_you',
+      // Le niveau de la ligne (08/12) : `legal` donne l'étiquette « Organisation » à la carte.
+      level: 'graph',
       accounts: [
         { network: 'bluesky', accountId: null, handle: null, instance: null, followedViaGps: false },
         { network: 'twitter', accountId: null, handle: null, instance: null, followedViaGps: false },

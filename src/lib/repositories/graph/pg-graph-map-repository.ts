@@ -187,6 +187,19 @@ async function readNodes(
   })
 }
 
+/** Une clé `x:<id X>` (les comptes X de test ont un id négatif ; un bigint, comme 114). */
+const X_PERSON_KEY = /^x:-?([0-9]{1,18}|[1-8][0-9]{18})$/
+
+/**
+ * La clé d'une ligne du « @ » (181) : une identité (`i:<uuid>`, suivable), sinon une personne morale
+ * sans identité (`x:<id X>`, `identityId` null). null : ligne illisible, écartée.
+ */
+export function mapScreenKey(identityId: string | null, personKey: string | null): { key: string; identityId: string | null } | null {
+  if (identityId && IDENTITY_UUID.test(identityId)) return { key: `i:${identityId}`, identityId }
+  if (!identityId && personKey && X_PERSON_KEY.test(personKey)) return { key: personKey, identityId: null }
+  return null
+}
+
 function toVersion(row: VersionRow): GraphVersion {
   const date = row.calculated_at instanceof Date ? row.calculated_at : new Date(row.calculated_at)
   return { id: Number(row.id), calculatedAt: date.toISOString() }
@@ -931,9 +944,11 @@ export const pgGraphMapRepository = {
   },
 
   /**
-   * Le « @ » (C3) : les personnes suivables par moi dont le nœud est dans la fenêtre
-   * (network.map_screen_accounts, 075) — MAP_SCREEN_TOP plus gros degrés + MAP_SCREEN_RANDOM au
-   * hasard parmi les autres. null : aucune version.
+   * Le « @ » (C3) : les personnes suivables par moi dont le nœud est dans la fenêtre, et les
+   * personnes morales sans identité qui y sont (network.map_screen_accounts, 075 ; 181, 08/12 : clé
+   * `x:`, `identityId` null, jamais suivies) — MAP_SCREEN_TOP plus gros degrés + MAP_SCREEN_RANDOM au
+   * hasard parmi les autres. null : aucune version. Sans 181, la colonne `person_key` manque : l'erreur
+   * remonte (500).
    */
   async screenAccounts(userId: string, window: { minX: number; maxX: number; minY: number; maxY: number }): Promise<{
     version: GraphVersion
@@ -951,6 +966,8 @@ export const pgGraphMapRepository = {
       y: number | string | null
       picked: string | null
       followable_total: number | string | null
+      person_key: string | null
+      level: string | null
     }
     try {
       return await transactionGraph(async (client) => {
@@ -958,7 +975,7 @@ export const pgGraphMapRepository = {
         const res = await client.query<Row>(
           `WITH v AS (SELECT id, calculated_at FROM graph.versions WHERE is_current)
            SELECT v.id, v.calculated_at, s.identity_id, s.name, s.handle, s.handle_network, s.avatar_url,
-                  s.community, s.x, s.y, s.picked, s.followable_total
+                  s.community, s.x, s.y, s.picked, s.followable_total, s.person_key, s.level
            FROM v
            LEFT JOIN LATERAL network.map_screen_accounts($1::uuid, $2::double precision, $3::double precision,
              $4::double precision, $5::double precision, $6::integer, $7::integer) s ON true`,
@@ -972,13 +989,16 @@ export const pgGraphMapRepository = {
           const y = toNumber(row.y)
           const community = toNumber(row.community)
           const handle = row.handle?.trim()
-          if (!row.identity_id || !/^[0-9a-f-]{36}$/.test(row.identity_id)) continue
+          const screenKey = mapScreenKey(row.identity_id, row.person_key)
+          if (!screenKey) continue
           if (!handle || (row.handle_network !== 'bluesky' && row.handle_network !== 'mastodon')) continue
           if (!Number.isFinite(x) || !Number.isFinite(y)) continue
           total = Math.max(total, toNumber(row.followable_total) || 0)
           accounts.push({
-            key: `i:${row.identity_id}`,
-            identityId: row.identity_id,
+            key: screenKey.key,
+            identityId: screenKey.identityId,
+            // Une ligne sans identité est toujours une personne morale.
+            level: row.level === 'legal' || screenKey.identityId === null ? 'legal' : 'graph',
             name: row.name?.trim() || handle,
             handle,
             handleNetwork: row.handle_network,

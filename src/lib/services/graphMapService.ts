@@ -30,6 +30,7 @@ import logger from '@/lib/log_utils'
 import { redis } from '@/lib/redis'
 import { pgGraphMapRepository } from '@/lib/repositories/graph/pg-graph-map-repository'
 import { pgViewerCommunityRepository } from '@/lib/repositories/graph/pg-viewer-community-repository'
+import { mapMeKey, memberJobsFingerprint } from '@/lib/services/memberPlaceCache'
 import { memberIdentitiesByIdentityOf } from '@/lib/services/memberIdentityService'
 import { shownIdentity } from '@/lib/v3/memberIdentity'
 import { feedPositionRequests, searchPositionRequests, toFeedAuthorPositions, type FeedPositionRequest } from '@/lib/v3/feedAuthorPositions'
@@ -87,13 +88,7 @@ const baseKey = (version: number) => `graph:map:base:${version}:r${MAP_NODES_REV
 const NAMES_TTL_SECONDS = 300
 const namesKey = (version: number) => `graph:map:names:${version}`
 const ME_TTL_SECONDS = 1800
-/**
- * La règle de ma position, dans la clé : la changer sans changer la clé garderait l'ancienne
- * position 30 minutes. 2 = migration 132 (sans nœud X : le compte central de ma sous-communauté
- * majoritaire, plus la médiane x / y de 074).
- */
-const MAP_ME_REVISION = 2
-const meKey = (version: number, userId: string) => `graph:map:me:${version}:r${MAP_ME_REVISION}:${userId}`
+// Ma position : clé, révision de la règle (r3 = 185) et empreinte des jobs dans `memberPlaceCache`.
 
 /** Requête annulée par statement_timeout. */
 const PG_QUERY_CANCELED = '57014'
@@ -166,7 +161,7 @@ async function writeCache(key: string, value: unknown, ttl: number): Promise<voi
  */
 export async function withMemberNames<T extends { key: string; name: string | null; avatarUrl?: string | null }>(names: T[]): Promise<T[]> {
   const identityOf = (key: string) => (key.startsWith('i:') ? key.slice(2) : null)
-  const identities = await memberIdentitiesByIdentityOf('system', names.map(name => identityOf(name.key)), 'graphMapService.names')
+  const identities = await memberIdentitiesByIdentityOf('system', names.map(name => identityOf(name.key)), 'graphMapService.names', { badges: false })
   if (identities.size === 0) return names
   return names.map(name => {
     const id = identityOf(name.key)
@@ -176,17 +171,19 @@ export async function withMemberNames<T extends { key: string; name: string | nu
 }
 
 /**
- * La carte « Vous êtes ici » (04/12) : la sous-communauté de mon nœud X, seulement quand « Vous » EST
- * ce nœud (`source: node`) — celle que ma carte de profil montre (`ownProfileCommunity`), gardée si
- * elle est de la communauté de « Vous ». Un membre posé d'après ses abonnements (`median`) n'en a pas
- * (Fanny, 04/12). Une lecture en échec : sans sous-communauté, la réponse part quand même.
+ * La carte « Vous êtes ici » (04/12) : la sous-communauté de mon nœud, seulement quand « Vous » EST
+ * ce nœud (`source: node`) — mon compte X lié, ou la personne morale dont j'ai lié le compte (185,
+ * `network.member_place`, la même lecture que la position), gardée si elle est de la communauté de
+ * « Vous ». Un membre posé d'après ses abonnements (`median`) n'en a pas (Fanny, 04/12 et 08/12).
+ * Une lecture en échec : sans sous-communauté, la réponse part quand même.
  */
 async function withOwnSub(userId: string, response: GraphMapMeResponse): Promise<GraphMapMeResponse> {
   const position = response.position
   if (position?.source !== 'node' || position.community === null) return response
   try {
-    const own = await pgViewerCommunityRepository.ownProfileCommunity(userId)
-    const sub = own && own.community === position.community && own.sub?.split('.')[0] === String(own.community) ? own.sub : null
+    const place = await pgViewerCommunityRepository.memberPlace(userId)
+    const sub = place && place.source !== 'median' && place.community === position.community
+      && place.sub?.split('.')[0] === String(place.community) ? place.sub : null
     return { ...response, sub }
   } catch {
     // Déjà au journal par le dépôt.
@@ -350,13 +347,15 @@ export const graphMapService = {
    * `sub` (04/12, la carte « Vous êtes ici ») : relu à chaque appel, jamais dans Redis.
    */
   async me(userId: string): Promise<GraphMapMeResponse | null> {
-    const version = await this.currentVersion()
-    if (version) {
-      const cached = parseCached<GraphMapMeResponse>(await readCache(meKey(version.id, userId)), 'relations')
+    // L'empreinte de mes jobs dans la clé (185) : une synchro ou un import fini, une archive
+    // supprimée changent ma place ; un lien ou une déliaison vident la clé (`memberPlaceCache`).
+    const [version, fingerprint] = await Promise.all([this.currentVersion(), memberJobsFingerprint(userId)])
+    if (version && fingerprint !== null) {
+      const cached = parseCached<GraphMapMeResponse>(await readCache(mapMeKey(version.id, userId, fingerprint)), 'relations')
       if (cached) return withOwnSub(userId, cached)
     }
     const response = await capped('Graph map me', () => pgGraphMapRepository.me(userId))
-    if (response) await writeCache(meKey(response.version.id, userId), response, ME_TTL_SECONDS)
+    if (response && fingerprint !== null) await writeCache(mapMeKey(response.version.id, userId, fingerprint), response, ME_TTL_SECONDS)
     return response ? withOwnSub(userId, response) : null
   },
 

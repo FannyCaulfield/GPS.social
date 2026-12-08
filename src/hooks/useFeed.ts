@@ -6,9 +6,7 @@ import type { ErrorCode } from '@/lib/client-errors';
 import type { FeedPost, FeedResponse } from '@/lib/types/feed';
 import { apiRequest } from '@/lib/v3/apiRequest';
 import { withoutReportedPosts } from '@/lib/v3/feedReport';
-import { FEED_POLL_INTERVAL_MS, PERSONAL_PILL, countAddedPosts, countNewPosts, feedRequestUrl, pillKey, type FeedPill } from '@/lib/v3/feedScreen';
-
-const PERSONAL_KEY = pillKey(PERSONAL_PILL);
+import { FEED_POLL_INTERVAL_MS, countAddedPosts, countNewPosts, feedListKey, feedRequestUrl, type FeedPill } from '@/lib/v3/feedScreen';
 
 /**
  * Le fil d'une pastille — GET /api/contents/feed (contrat : NOTE_feeds_F6_2026-10-06.md). 200
@@ -36,7 +34,7 @@ const PERSONAL_KEY = pillKey(PERSONAL_PILL);
  *   le dit (`followsChanged`).
  */
 export type FeedState = {
-  /** La pastille à laquelle cet état appartient (`pillKey`) ; '' avant la première lecture. */
+  /** La liste à laquelle cet état appartient (`feedListKey` : pastille et interrupteur « Vérifiés ») ; '' avant la première lecture. */
   pillKey: string;
   response: FeedResponse | null;
   loading: boolean;
@@ -62,10 +60,14 @@ function dropPost(response: FeedResponse | null, uri: string): FeedResponse | nu
   return posts.length === response.posts.length ? response : { ...response, posts };
 }
 
-export function useFeed(pill: FeedPill, restored: FeedResponse | null = null, options: { positions?: boolean } = {}) {
+export function useFeed(pill: FeedPill, restored: FeedResponse | null = null, options: { positions?: boolean; verified?: boolean } = {}) {
   /** Desktop (DK4) : la place des auteurs sur la carte, servie avec les posts (`positions=1`). */
   const positions = options.positions === true;
-  const key = pillKey(pill);
+  /** L'interrupteur « Vérifiés » (08/12) : une autre liste, filtrée par le service (`verified=1`). */
+  const verified = options.verified === true;
+  const key = feedListKey(pill, verified);
+  /** « Mes abonnements », filtré ou non : relu post par post après un suivi. */
+  const personal = pill.kind === 'personal';
   const [state, setState] = useState<FeedState>(() =>
     restored ? { ...EMPTY, pillKey: key, response: restored, loading: false } : EMPTY,
   );
@@ -83,8 +85,8 @@ export function useFeed(pill: FeedPill, restored: FeedResponse | null = null, op
 
   const read = useCallback(async () => {
     lastReadAt.current = Date.now();
-    return apiRequest<FeedResponse>(feedRequestUrl(pill, { positions }), { cache: 'no-store' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` résume la pastille.
+    return apiRequest<FeedResponse>(feedRequestUrl(pill, { positions, verified }), { cache: 'no-store' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` résume la pastille et le filtre.
   }, [key, positions]);
 
   /** Lecture qui remplace la liste : ouverture d'une pastille, « Réessayer ». */
@@ -103,8 +105,8 @@ export function useFeed(pill: FeedPill, restored: FeedResponse | null = null, op
 
   useEffect(() => {
     // Une lecture complète de « Mes abonnements » a tout : plus rien à comparer post par post.
-    if (key === PERSONAL_KEY && !state.loading && state.response && !state.refreshFailed) cache.followsChanged = false;
-  }, [key, state.loading, state.response, state.refreshFailed, cache]);
+    if (personal && !state.loading && state.response && !state.refreshFailed) cache.followsChanged = false;
+  }, [personal, state.loading, state.response, state.refreshFailed, cache]);
 
   /**
    * Relecture discrète : ne touche pas à la liste affichée. `added` (après un suivi) : compte les
@@ -145,14 +147,14 @@ export function useFeed(pill: FeedPill, restored: FeedResponse | null = null, op
       }
       return { ...previous, response: { ...shown, ...places, meta: fresh.meta }, code: null, refreshFailed: false, pending: null, newCount: 0 };
     });
-    if (mode === 'added' && key === PERSONAL_KEY) cache.followsChanged = false;
+    if (mode === 'added' && personal) cache.followsChanged = false;
     return waiting;
-  }, [read, load, key, cache]);
+  }, [read, load, key, personal, cache]);
 
   // Ouverture de la pastille : la liste gardée (F12) est relue sans squelette ; sinon, chargée.
   useEffect(() => {
     if (restoredKey.current === key) {
-      void check(key === PERSONAL_KEY && cache.followsChanged ? 'added' : 'newer');
+      void check(personal && cache.followsChanged ? 'added' : 'newer');
       return;
     }
     restoredKey.current = null;
@@ -210,6 +212,6 @@ export function useFeed(pill: FeedPill, restored: FeedResponse | null = null, op
   // on ne le montre pas sous la nouvelle.
   const view = state.pillKey === key ? state : EMPTY;
   /** Après un suivi lancé depuis le feed : « Mes abonnements » relu post par post (0 sur une autre pastille). */
-  const refreshAfterFollow = useCallback(() => (key === PERSONAL_KEY ? check('added') : Promise.resolve(0)), [key, check]);
+  const refreshAfterFollow = useCallback(() => (personal ? check('added') : Promise.resolve(0)), [personal, check]);
   return { ...view, reload: load, showNewPosts, updatePost, removePost, refreshAfterFollow };
 }

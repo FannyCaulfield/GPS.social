@@ -111,6 +111,7 @@ export function DiscoverFiche({
           onOpen(null);
         }}
         onOpenInfluencer={onOpenInfluencer}
+        badgeSource="discover"
         onSeeFeed={onComputePosition}
         ctaLabel={t('computePositionCta')}
         onClose={onClose}

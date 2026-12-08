@@ -37,6 +37,9 @@ import { offersSupport } from '@/lib/v3/supportMessage';
  * - lecture, personne à suivre, aucun réseau lié, erreur : la sheet ordinaire (fond des sheets,
  *   marges de 32 px), comme les sheets d'état de FollowJobSheet ; l'erreur avec son code
  *   (BottomCardError), quota du jour compris.
+ * Les personnes morales sans identité (181, Fanny, 08/12) : dans la liste, avec l'étiquette « Organisation »
+ * de la ligne, SANS case (elles ne se suivent pas depuis l'app, règle du 12/10) ; jamais dans « Suivre »
+ * ni dans « Tout sélectionner » ; l'en-tête les compte à part (« N comptes, dont M organisations »).
  * Pas de voile : la carte reste visible au-dessus, avec les comptes de la liste entourés ; un tap
  * dessus ferme la sheet, comme ✕ et Échap. ⌄ à côté de ✕ (05/11 : baisser la sheet en
  * gardant la sélection, pour regarder la carte) : la sheet se baisse, les comptes restent
@@ -67,6 +70,11 @@ export type MapSelectionContentProps = {
   /** Desktop (DK2) : dans le panneau de l'accueil — la liste prend la hauteur du panneau, pas 80 % de l'écran. */
   inPanel?: boolean;
 };
+
+/** Les identités suivables de la liste (une personne morale sans identité n'en est pas : 181). */
+export function mapScreenFollowableIds(accounts: readonly GraphMapScreenAccount[]): string[] {
+  return accounts.flatMap((account) => (account.identityId ? [account.identityId] : []));
+}
 
 /** La liste a des comptes : le panneau de Relations, sinon la sheet ordinaire. */
 export function mapSelectionIsList(state: MapSelectionState): boolean {
@@ -103,7 +111,8 @@ export function mapScreenSearchAccount(account: GraphMapScreenAccount): SearchAc
     avatarUrl: account.avatarUrl,
     community: account.community,
     relation: null,
-    level: 'graph',
+    // `legal` : l'étiquette « Organisation » de la ligne, et la carte d'une personne morale (08/12).
+    level: account.level,
     networks: [account.handleNetwork],
   };
 }
@@ -121,6 +130,15 @@ export function MapSelectionRow({
 }) {
   const t = useTranslations('v3Map.screen');
   const Box = selected ? CheckSquare : Square;
+  // Une personne morale sans identité (181) : pas de case ; la ligne prend sa place (l'étiquette « Organisation »
+  // de la deuxième ligne n'y tenait pas à côté d'un long nom de communauté, vitrine du 08/12).
+  if (!account.identityId) {
+    return (
+      <li className="flex items-stretch">
+        <SearchAccountRow account={mapScreenSearchAccount(account)} onOpen={onOpen} className="min-w-0 flex-1" />
+      </li>
+    );
+  }
   return (
     <li className="flex items-stretch">
       <SearchAccountRow account={mapScreenSearchAccount(account)} onOpen={onOpen} className="min-w-0 flex-1 pr-2" />
@@ -161,15 +179,19 @@ function SelectionList({
   inPanel = false,
 }: Omit<MapSelectionContentProps, 'state' | 'onRetry' | 'onConnect'> & { accounts: GraphMapScreenAccount[]; total: number }) {
   const t = useTranslations('v3Map.screen');
-  const allSelected = accounts.every((account) => selected.has(account.identityId));
-  const count = accounts.filter((account) => selected.has(account.identityId)).length;
+  const followable = mapScreenFollowableIds(accounts);
+  const allSelected = followable.every((id) => selected.has(id));
+  const count = followable.filter((id) => selected.has(id)).length;
+  const organisations = accounts.filter((account) => account.level === 'legal' && !account.identityId).length;
   return (
     <div className={clsx('flex min-h-0 flex-col bg-page text-on-bg', !inPanel && 'max-h-[80svh]', PANEL_ON_WHITE)}>
       <div className="flex shrink-0 items-start gap-2 pt-5 pr-3 pl-6">
         <div className="flex min-w-0 flex-1 flex-col gap-1 pt-2">
-          <h2 className="font-display text-label leading-flat text-on-bg-muted uppercase">{t('title', { count: accounts.length })}</h2>
+          <h2 className="font-display text-label leading-flat text-on-bg-muted uppercase">
+            {organisations > 0 ? t('titleWithOrganisations', { count: accounts.length, organisations }) : t('title', { count: accounts.length })}
+          </h2>
           <p role="status" className="m-0 font-body text-caption leading-copy text-on-bg-muted">
-            {total > accounts.length ? t('sample', { total }) : t('subtitle')}
+            {total > accounts.length ? t('sample', { total }) : organisations > 0 ? t('subtitleWithOrganisations') : t('subtitle')}
           </p>
         </div>
         {onCollapse ? (
@@ -186,27 +208,36 @@ function SelectionList({
           <X aria-hidden="true" focusable="false" size={24} />
         </button>
       </div>
-      <div className="flex shrink-0 px-6 py-3">
-        <button
-          type="button"
-          onClick={onToggleAll}
-          className={clsx(LINK_CLASSES, 'font-display text-label leading-[normal] text-brand underline underline-offset-4')}
-        >
-          {allSelected ? t('selectNone') : t('selectAll')}
-        </button>
-      </div>
+      {followable.length > 0 ? (
+        <div className="flex shrink-0 px-6 py-3">
+          <button
+            type="button"
+            onClick={onToggleAll}
+            className={clsx(LINK_CLASSES, 'font-display text-label leading-[normal] text-brand underline underline-offset-4')}
+          >
+            {allSelected ? t('selectNone') : t('selectAll')}
+          </button>
+        </div>
+      ) : null}
       <ul className="scrollbar-fine m-0 min-h-0 flex-initial list-none overflow-y-auto overscroll-contain p-0">
         {accounts.map((account) => (
           <MapSelectionRow
-            key={account.identityId}
+            key={account.key}
             account={account}
-            selected={selected.has(account.identityId)}
-            onToggle={() => onToggle(account.identityId)}
+            selected={account.identityId !== null && selected.has(account.identityId)}
+            onToggle={() => {
+              if (account.identityId) onToggle(account.identityId);
+            }}
             onOpen={() => onOpen(account)}
           />
         ))}
       </ul>
-      <FollowSelectionBar count={count} loading={following} onFollow={onFollow} className="shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]" />
+      {/* Seulement des organisations (181) : rien à suivre, pas de barre « Suivre (0) ». */}
+      {followable.length > 0 ? (
+        <FollowSelectionBar count={count} loading={following} onFollow={onFollow} className="shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]" />
+      ) : (
+        <div aria-hidden="true" className="shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]" />
+      )}
     </div>
   );
 }

@@ -11,7 +11,7 @@ import type { TimelineMarker } from '@/lib/v3/feedScreen';
  * chiffre en Fragment Mono. « en 24H » de la maquette est une coquille : 48 h (06/10).
  * `windowPosts` inconnu (null) : rien, sans message.
  */
-export function FeedSubHeader({ windowPosts, className }: { windowPosts: number | null; className?: string }) {
+export function FeedSubHeader({ windowPosts, verified = false, className }: { windowPosts: number | null; verified?: boolean; className?: string }) {
   const t = useTranslations('v3Feed.header');
   const format = useFormatter();
   if (windowPosts === null) return null;
@@ -19,7 +19,8 @@ export function FeedSubHeader({ windowPosts, className }: { windowPosts: number 
   return (
     <section aria-label={t('label')} className={clsx('flex min-h-10 items-center bg-interactive/20 px-8 py-2', className)}>
       <p className="font-body text-label leading-[normal] text-on-bg-muted">
-        {t.rich('windowPosts', {
+        {/* L'interrupteur « Vérifiés » allumé (08/12) : le compte des seuls auteurs vérifiés, et le texte le dit. */}
+        {t.rich(verified ? 'windowPostsVerified' : 'windowPosts', {
           count: windowPosts,
           n: () => <span className="font-display text-number leading-flat text-interactive [[data-theme=dark]_&]:text-on-bg">{format.number(windowPosts)}</span>,
           b: (chunks: ReactNode) => <b className="font-bold">{chunks}</b>,

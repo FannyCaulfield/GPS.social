@@ -2,22 +2,27 @@
  * Communauté d'une personne dans la version en cours du graphe (vue `graph.graph_current`, 071),
  * indexé par identifiant X. La liste des communautés : le catalogue (`communityCatalogService`, C6).
  *
- * Trois chemins, du plus direct au moins direct — les mêmes que le worker quand il envoie la
- * communauté au service feed (`fetchMemberCommunities`, openportability-worker/src/feedIngest/
- * payload.ts), pour que l'app et le service donnent la même réponse :
- *  1. le compte X lié ;
- *  2. le compte X de l'identité du compte Bluesky lié ;
- *  3. le compte X de l'identité du compte Mastodon lié (identifiant ET instance : les identifiants
- *     numériques se répètent d'une instance à l'autre).
- * Sans pont vers un compte X du graphe : null.
- * Écart avec le worker (06/10) : sa requête ne prend que les identifiants X de 18 chiffres au
- * plus, donc aucun compte créé depuis mi-2018 ; celle-ci en accepte 19.
- *
- * Repris de `feature/content-algo-lab` SANS sous-communauté : la colonne n'existe pas en base et
- * n'est pas créée (pas de sous-communautés en v1).
+ * « Ma communauté » (185, Fanny 08/12/2026) : une seule règle, en base, `network.member_place` —
+ * lue par la carte (`map_me`), les pastilles du feed (`resolveViewerCommunity`) et le worker
+ * (`fetchMemberCommunities`, par `member_places`) :
+ *  0. une personne morale inscrite : le nœud X de la personne morale ;
+ *  1. mon compte X lié qui a un nœud : ce nœud ;
+ *  2. sinon mes abonnements placés (Bluesky, Mastodon, archive X ; règle de 132) ;
+ *  3. sinon rien.
+ * La carte de profil (`ownProfileCommunity`, ce que les autres voient) n'en dépend pas : elle reste
+ * sur le nœud X de mon identité (Fanny, 08/12).
  */
-import { queryGraph } from '@/lib/database'
+import { queryGraph, transactionGraph } from '@/lib/database'
 import logger from '@/lib/log_utils'
+
+/** `public_account` : le nœud de la personne morale dont j'ai lié le compte ; `node` : mon X lié ; `median` : mes abonnements. */
+export type MemberPlaceSource = 'public_account' | 'node' | 'median'
+export type MemberPlace = { source: MemberPlaceSource; community: number; sub: string | null }
+
+const MEMBER_PLACE_TIMEOUT_MS = 10_000
+
+const isMemberPlaceSource = (value: unknown): value is MemberPlaceSource =>
+  value === 'public_account' || value === 'node' || value === 'median'
 
 /**
  * Réglages (10/11) : la communauté et la sous-communauté que ma carte de profil montre aux
@@ -59,64 +64,34 @@ export const pgViewerCommunityRepository = {
     }
   },
 
-  async resolveViewerCommunity(userId: string): Promise<number | null> {
+  /**
+   * Ma place (185, `network.member_place`) : sa source, sa communauté, sa sous-communauté (NULL pour
+   * `median`). null : pas de place. Ni masquage (159) ni visibilité : à l'appelant.
+   */
+  async memberPlace(userId: string): Promise<MemberPlace | null> {
     try {
-      const result = await queryGraph<{ community: number | string | null }>(
-        `WITH candidates AS (
-           SELECT sa.provider_account_id AS twitter_id, 1 AS priority
-           FROM "next-auth".social_accounts sa
-           WHERE sa.user_id = $1::uuid
-             AND sa.provider = 'twitter'
-
-           UNION ALL
-
-           SELECT twitter_pa.platform_account_id, 2
-           FROM "next-auth".social_accounts sa
-           INNER JOIN identity.platform_accounts own_pa
-                   ON own_pa.platform = 'bluesky'
-                  AND own_pa.platform_account_id = sa.provider_account_id
-           INNER JOIN identity.platform_accounts twitter_pa
-                   ON twitter_pa.identity_id = own_pa.identity_id
-                  AND twitter_pa.platform = 'twitter'
-                  AND twitter_pa.platform_instance = ''
-           WHERE sa.user_id = $1::uuid
-             AND sa.provider = 'bluesky'
-
-           UNION ALL
-
-           SELECT twitter_pa.platform_account_id, 3
-           FROM "next-auth".social_accounts sa
-           INNER JOIN identity.platform_accounts own_pa
-                   ON own_pa.platform = 'mastodon'
-                  AND own_pa.platform_account_id = sa.provider_account_id
-                  AND own_pa.platform_instance = COALESCE(sa.instance, '')
-           INNER JOIN identity.platform_accounts twitter_pa
-                   ON twitter_pa.identity_id = own_pa.identity_id
-                  AND twitter_pa.platform = 'twitter'
-                  AND twitter_pa.platform_instance = ''
-           WHERE sa.user_id = $1::uuid
-             AND sa.provider = 'mastodon'
-         )
-         SELECT gn.community
-         FROM candidates c
-         -- CASE et pas un filtre à part : le planificateur peut évaluer le cast avant un WHERE,
-         -- et un identifiant non numérique ferait échouer toute la requête.
-         -- 19 chiffres acceptés jusqu'à 8999… : les comptes X créés depuis mi-2018 ont un
-         -- identifiant à 19 chiffres, et un bigint s'arrête à 9223372036854775807.
-         INNER JOIN graph.graph_current gn
-                 ON gn.id = CASE WHEN c.twitter_id ~ '^([0-9]{1,18}|[1-8][0-9]{18})$' THEN c.twitter_id::bigint END
-         WHERE gn.community IS NOT NULL
-         ORDER BY c.priority ASC
-         LIMIT 1`,
-        [userId],
-      )
-
-      const community = Number(result.rows[0]?.community ?? NaN)
-      return Number.isInteger(community) ? community : null
+      // Plafonnée comme map_me : à froid, la médiane d'un gros réseau prend quelques secondes.
+      const result = await transactionGraph(async (client) => {
+        await client.query(`SET LOCAL statement_timeout = ${MEMBER_PLACE_TIMEOUT_MS}`)
+        return client.query<{ source: string; community: number | string | null; sub_community: string | null }>(
+          `SELECT source, community, sub_community FROM network.member_place($1::uuid)`,
+          [userId],
+        )
+      })
+      const row = result.rows[0]
+      const community = Number(row?.community ?? NaN)
+      if (!row || !Number.isInteger(community) || !isMemberPlaceSource(row.source)) return null
+      const sub = row.source !== 'median' && row.sub_community && /^\d{1,4}\.\d{1,4}$/.test(row.sub_community) ? row.sub_community : null
+      return { source: row.source, community, sub }
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error))
-      logger.logError('Repository', 'pgViewerCommunityRepository.resolveViewerCommunity', err, userId)
+      logger.logError('Repository', 'pgViewerCommunityRepository.memberPlace', err, userId)
       throw err
     }
+  },
+
+  /** Ma communauté (pastilles du feed) : celle de ma place (185), masquée comprise ; null sans place. */
+  async resolveViewerCommunity(userId: string): Promise<number | null> {
+    return (await this.memberPlace(userId))?.community ?? null
   },
 }

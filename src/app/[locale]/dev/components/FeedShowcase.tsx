@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import { useEffect, useState, type ReactNode } from 'react';
-import { EndFeedError, EndFeedNoPost, EndFeedUpToDate } from '@/components/v3/feed/EndFeed';
+import { EndFeedError, EndFeedNoPost, EndFeedNoVerified, EndFeedUpToDate } from '@/components/v3/feed/EndFeed';
 import { FeedActionSheet, FeedActionSheetContent, type FeedActionSheetState } from '@/components/v3/feed/FeedActionSheet';
 import { FeedBookmarkSheetContent } from '@/components/v3/feed/FeedBookmarkSheet';
 import type { FeedBookmarkSheetState } from '@/hooks/useFeedBookmarks';
@@ -457,9 +457,19 @@ function Sheet({ children, error = false, dialog = false }: { children: ReactNod
   return <div className={clsx('w-full max-w-[412px] rounded-t-sheet bg-surface p-8 text-title shadow-sheet', dialog && 'v3-sheet', error && 'border-t border-l-4 border-error')}>{children}</div>;
 }
 
-function LiveTabs({ pills }: { pills: typeof PILLS }) {
+function LiveTabs({ pills, withVerified = false, verifiedOn = false }: { pills: typeof PILLS; withVerified?: boolean; verifiedOn?: boolean }) {
   const [active, setActive] = useState<FeedPill>(PERSONAL_PILL);
-  return <FeedTabs pills={pills} active={active} onChange={setActive} panelId="demo-feed-panel" />;
+  // L'interrupteur « Vérifiés » (08/12) : il répond au tap, sans appel.
+  const [verified, setVerified] = useState(verifiedOn);
+  return (
+    <FeedTabs
+      pills={pills}
+      active={active}
+      onChange={setActive}
+      panelId="demo-feed-panel"
+      verified={withVerified ? { on: verified, onToggle: () => setVerified((on) => !on) } : undefined}
+    />
+  );
 }
 
 /** Un post dont les boutons répondent : ♡ et ↻ optimistes, sans appel. */
@@ -778,6 +788,17 @@ export function FeedParts() {
           <FeedSubHeader windowPosts={1803} />
           <FeedSubHeader windowPosts={1} />
           <FeedSubHeader windowPosts={null} />
+          <FeedSubHeader windowPosts={42} verified />
+        </Screen>
+      </Demo>
+
+      <Demo
+        label="L’interrupteur « Vérifiés » (08/12) — éteint, allumé"
+        note="Au bout du bandeau des pastilles, hors de la rangée qui défile ; il filtre la pastille en cours aux comptes Certifiés ou Vérifiés (feed calculé par le service). Phosphor SealCheck, en contour éteint, plein allumé ; le lecteur d’écran lit « Comptes vérifiés ou certifiés uniquement » (aria-pressed). Il répond au tap. Non dessiné."
+      >
+        <Screen className="flex flex-col gap-2 py-2">
+          <LiveTabs pills={PILLS} withVerified />
+          <LiveTabs pills={PILLS} withVerified verifiedOn />
         </Screen>
       </Demo>
 
@@ -1037,6 +1058,19 @@ export function FeedParts() {
         <VideoPlayerDemo />
       </Demo>
       <Demo
+        label="Le post et la vidéo d’une organisation (08/12 ; non dessiné)"
+        note="Une personne morale (le service rend son post avec son public_account_id ; une vidéo sans compte auteur membre) : l’étiquette « Organisation », compacte, entre l’icône du réseau et le pseudo. La même dans les posts de la recherche et du 💬."
+      >
+        <Screen className="flex w-[412px] flex-col gap-3 p-5">
+          <FeedPostCard
+            post={post({ uri: 'demo:org', handle: 'radiofrance.fr', displayName: 'Radio France', authorKey: 'x:1234568', organisation: true })}
+            now={NOW}
+            onAction={noop}
+          />
+          <FeedVideoCard post={video({ uri: 'demo:org:video' })} now={NOW} />
+        </Screen>
+      </Demo>
+      <Demo
         label="FeedQuoteCard — le post cité (proposition C, choisie le 05/11 ; non dessinée)"
         note="Filet épais à gauche, sans boîte ; nom et pseudo ; le post cité en entier, tout son texte puis ses images (05/11 ; A encadré et B fond creusé écartés). De haut en bas : un post cité disponible, avec son image (adresse fictive : la tuile disparaît hors ligne) ; un post Mastodon cité, court, sans nom ; « Post cité non disponible » (auteur d’origine non membre, non consentant ou caché, post supprimé ou passé en CW) ; un membre qui cite avec sa propre image (son image d’abord, le post cité ensuite). Tout le bloc cité ouvre le post d’origine, nouvel onglet ; son texte n’a pas de lien cliquable. À gauche 320 px (petit téléphone), à droite 412 px (la colonne de l’app, aussi sur ordinateur)."
       >
@@ -1093,6 +1127,14 @@ export function FeedParts() {
         </Screen>
       </Demo>
       <Demo
+        label="EndFeed — « Vérifiés » allumé, aucun post d’un compte vérifié ici (08/12)"
+        note="Sur toute pastille, Mes abonnements compris : jamais le Global à la place. « Voir tous les posts » éteint l’interrupteur. L’illustration du No-Post. Non dessiné."
+      >
+        <Screen>
+          <EndFeedNoVerified onShowAll={noop} />
+        </Screen>
+      </Demo>
+      <Demo
         label="EndFeed — erreur, sans liste à garder"
         note="Figma EndFeed erreur (75:7418) pour la mise en page ; nos codes ERR_…, « Réessayer » selon la famille, « Contacter le support » si le texte y renvoie. Sur une carte : couleurs de surface lisibles dans les deux thèmes."
       >
@@ -1101,6 +1143,7 @@ export function FeedParts() {
           <EndFeedError code="ERR_FEED_SERVICE_UNAVAILABLE" retrying onRetry={noop} />
           <EndFeedError code="ERR_SRV_INTERNAL" onRetry={noop} />
           <EndFeedError code="ERR_NET_OFFLINE" onRetry={noop} />
+          <EndFeedError code="ERR_FEED_FILTER_UNAVAILABLE" onRetry={noop} onShowAll={noop} />
         </Screen>
       </Demo>
 

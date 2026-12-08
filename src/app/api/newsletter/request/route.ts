@@ -13,6 +13,7 @@ import { escapeSqlString, escapeHtml } from '@/lib/security-utils';
 import { z } from 'zod';
 import { apiError, internalErrorResponse } from '@/lib/api-errors';
 import { clientIp, UNKNOWN_CLIENT_IP } from '@/lib/clientIp';
+import { hasPendingTransferChoices } from '@/lib/services/accountTransferPending';
 
 /** Le réseau qu'exige chaque consentement aux messages privés du bot. */
 const DM_CONSENT_NETWORK: Record<string, 'bluesky' | 'mastodon' | undefined> = {
@@ -114,6 +115,12 @@ async function updateConsentHandler(
       consentsToUpdate = data.consents;
     }
     
+    // Origine `transfer` (178) : seulement quand l'écran « reprendre vos choix » d'un rattachement de
+    // compte attend côté serveur ; sinon une valeur du navigateur se ferait passer pour ce geste.
+    if (consentsToUpdate.some((consent) => consent.origin === 'transfer') && !(await hasPendingTransferChoices(session.user.id))) {
+      return apiError(400, 'ERR_SRV_VALIDATION', 'No pending transfer choices');
+    }
+
     // Accompagnement personnalisé : un oui aux messages privés du bot exige un compte du réseau lié
     // (l'écran grise l'interrupteur ; la route le vérifie aussi). Sans lui, le bot n'aurait personne
     // à qui écrire : la tâche restait bloquée.

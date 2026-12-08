@@ -30,10 +30,16 @@ import { searchCommunityHref } from '@/lib/v3/searchScreen';
 export function SearchCommunityCard({
   community,
   onOpen,
+  cta = 'map',
   className,
 }: {
   community: SearchCommunity;
   onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void;
+  /**
+   * Le lien du bas : « Voir sur la carte → » (une communauté trouvée), ou « Voir la fiche → » (« Votre
+   * communauté » de la page du champ vide, 07/12, l'esquisse 257:32). Le même chemin dans les deux cas.
+   */
+  cta?: 'map' | 'sheet';
   className?: string;
 }) {
   const t = useTranslations('v3Search.community');
@@ -65,7 +71,7 @@ export function SearchCommunityCard({
           {t('size', { count: community.size, size: format.number(community.size, { notation: 'compact', maximumFractionDigits: 1 }) })}
         </span>
       ) : null}
-      <span className="font-display text-micro leading-flat text-brand underline underline-offset-4">{t('see')}</span>
+      <span className="font-display text-micro leading-flat text-brand underline underline-offset-4">{t(cta === 'sheet' ? 'seeSheet' : 'see')}</span>
     </Link>
   );
 }

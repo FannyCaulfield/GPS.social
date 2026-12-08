@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { EndFeedError, EndFeedNoPost, EndFeedUpToDate } from '@/components/v3/feed/EndFeed';
+import { EndFeedError, EndFeedNoPost, EndFeedNoVerified, EndFeedUpToDate } from '@/components/v3/feed/EndFeed';
 import { FeedActionSheet } from '@/components/v3/feed/FeedActionSheet';
 import { FeedBookmarkSheet } from '@/components/v3/feed/FeedBookmarkSheet';
 import { FeedComposeButton } from '@/components/v3/feed/FeedComposeButton';
@@ -262,8 +262,12 @@ export function FeedScreen({
   const [pill, setPill] = useState<FeedPill>(
     () => arrival?.pill ?? (startCommunity === null ? PERSONAL_PILL : { kind: 'community', id: startCommunity }),
   );
+  // L'interrupteur « Vérifiés » (Fanny, 08/12) : la pastille en cours aux seuls auteurs Certifiés ou
+  // Vérifiés, filtrée par le service. Gardé avec la pastille par la mémoire des 15 min (F12) ; un
+  // rechargement l'éteint.
+  const [verified, setVerified] = useState(() => arrival?.verified ?? false);
   // Desktop (DK4) : le feed du panneau reçoit aussi la place de ses auteurs sur la carte.
-  const feed = useFeed(pill, arrival?.response ?? null, { positions: inPanel });
+  const feed = useFeed(pill, arrival?.response ?? null, { positions: inPanel, verified });
   const chrome = useScrollChrome(true);
 
   // La position quittée : remise dès le montage (la liste gardée est déjà rendue), puis de nouveau
@@ -301,6 +305,19 @@ export function FeedScreen({
   const pillData = (next: FeedPill) => (next.kind === 'community' ? { feed: next.kind, community: next.id } : { feed: next.kind });
   // Le numéro d'une communauté visée (le nom de l'événement dit déjà le feed).
   const targetData = (next: FeedPill) => (next.kind === 'community' ? { community: next.id } : undefined);
+  // Umami : le feed regardé (`viewing`), et `verified: true` pendant que l'interrupteur est allumé (08/12).
+  const viewingData = (current: FeedPill) => ({
+    ...(current.kind === 'community' ? { viewing: current.kind, viewing_community: current.id } : { viewing: current.kind }),
+    ...(verified ? { verified: true } : {}),
+  });
+  /** Allumer ou éteindre « Vérifiés » (aussi « Voir tous les posts ») : la même pastille, relue, en haut. */
+  const toggleVerified = (next: boolean) => {
+    if (next === verified) return;
+    trackUmami(next ? 'feed_filter_verified_on' : 'feed_filter_verified_off');
+    feedEnd.exit('tab');
+    setVerified(next);
+    scrollToTop();
+  };
   const clickTab = (next: FeedPill) => {
     if (!samePill(next, pill)) {
       trackUmami(`feed_tab_${next.kind}_click`, targetData(next));
@@ -359,14 +376,15 @@ export function FeedScreen({
   // vide), `perf_feed_ready_*` avec le feed regardé. Un feed repris de la mémoire (F12) s'affiche sans
   // attente : rien ne part.
   useReadyTime('feed', {
-    ready: body.kind === 'list' || body.kind === 'noPost',
+    ready: body.kind === 'list' || body.kind === 'noPost' || body.kind === 'noVerified',
     enabled: arrival === null,
-    data: pill.kind === 'community' ? { viewing: pill.kind, viewing_community: pill.id } : { viewing: pill.kind },
+    data: viewingData(pill),
   });
   const notice = body.kind === 'list' ? fallbackNotice(feed.response) : null;
   const staleness = body.kind === 'list' ? feedStaleness(feed.response, now, feed.refreshFailed) : { stale: false, since: null };
 
-  const listSignature = `${body.kind}:${posts.length}:${posts[0]?.uri ?? ''}`;
+  // La liste filtrée d'une pastille est une autre liste (Umami : son bout, sa profondeur).
+  const listSignature = `${verified ? 'verified:' : ''}${body.kind}:${posts.length}:${posts[0]?.uri ?? ''}`;
   const topIndex = useTopVisibleIndex(listRef, listSignature);
   // Desktop (DK4) : l'auteur du post lu et ceux des autres posts à l'écran, allumés sur la carte.
   useFeedMapLink({ enabled: inPanel && body.kind === 'list', listRef, posts, positions: feed.response?.positions });
@@ -391,12 +409,13 @@ export function FeedScreen({
   const capsuleVisible = useTimelineCapsule(topRef, listSignature);
   // Umami : le feed regardé, joint à tout événement émis sur l'écran (posts, cartes, sheets…).
   useEffect(() => {
-    const data = pill.kind === 'community' ? { viewing: pill.kind, viewing_community: pill.id } : { viewing: pill.kind };
+    const data = viewingData(pill);
     if (inPanel) setUmamiPanelData(data);
     else setUmamiScreenData(data);
     // Desktop (DK3) : le feed lu, pour le retour d'une carte de profil ouverte dans le panneau.
     if (inPanel) setHomeFeedView(pill.kind);
-  }, [pill, inPanel, setHomeFeedView]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `viewingData` ne lit que `pill` et `verified`.
+  }, [pill, verified, inPanel, setHomeFeedView]);
   useEffect(() => (inPanel ? () => setUmamiPanelData(null) : undefined), [inPanel]);
 
   // Le bout de la liste (bloc de fin) et la façon d'en sortir.
@@ -417,9 +436,11 @@ export function FeedScreen({
   // Le départ de l'écran (F12) : la pastille, la position de `<main>` (suivie au défilement : au
   // démontage, la page peut déjà avoir bougé), l'heure, et ce qu'Umami a déjà compté de cette liste.
   const pillRef = useRef(pill);
+  const verifiedRef = useRef(verified);
   useEffect(() => {
     pillRef.current = pill;
-  }, [pill]);
+    verifiedRef.current = verified;
+  }, [pill, verified]);
   const scrollTopRef = useRef(arrival?.scrollTop ?? 0);
   useEffect(() => {
     const main = scrollRootOf(topRef.current);
@@ -436,6 +457,7 @@ export function FeedScreen({
     () => () =>
       recordFeedDeparture(cache, {
         pill: pillRef.current,
+        verified: verifiedRef.current,
         leftAt: Date.now(),
         scrollTop: scrollTopRef.current,
         endReached: reachedEnd(),
@@ -446,11 +468,17 @@ export function FeedScreen({
 
   // Le compteur des 48 h vaut pour tous les feeds : on garde le dernier connu pendant un changement
   // de pastille, sinon la bande disparaît puis revient et tout l'écran saute.
-  const [windowPosts, setWindowPosts] = useState<number | null>(() => arrival?.response?.meta.windowPosts ?? null);
+  // L'interrupteur « Vérifiés » (08/12) : le compteur des seuls auteurs vérifiés, gardé à part.
+  const [windowCounts, setWindowCounts] = useState<{ all: number | null; verified: number | null }>(() => {
+    const kept = arrival?.response?.meta.windowPosts ?? null;
+    return arrival?.verified ? { all: null, verified: kept } : { all: kept, verified: null };
+  });
   const servedWindowPosts = feed.response?.meta.windowPosts ?? null;
+  const servedVerified = feed.response?.meta.verified === true;
   useEffect(() => {
-    if (servedWindowPosts !== null) setWindowPosts(servedWindowPosts);
-  }, [servedWindowPosts]);
+    if (servedWindowPosts !== null) setWindowCounts((previous) => ({ ...previous, [servedVerified ? 'verified' : 'all']: servedWindowPosts }));
+  }, [servedWindowPosts, servedVerified]);
+  const windowPosts = verified ? windowCounts.verified : windowCounts.all;
 
   const showNewPosts = () => {
     trackUmami('feed_new_posts_click', { count: feed.newCount });
@@ -465,6 +493,11 @@ export function FeedScreen({
   useEffect(() => {
     if (shownError) trackUmami('feed_load_error', { code: shownError });
   }, [shownError]);
+  // « Vérifiés » sans post sur la pastille (08/12) : une fois par liste vide affichée.
+  const emptyVerified = body.kind === 'noVerified' ? pillKey(pill) : null;
+  useEffect(() => {
+    if (emptyVerified) trackUmami('feed_filter_verified_empty');
+  }, [emptyVerified]);
 
   /* ── ♡ et ↻ ──────────────────────────────────────────────────────────── */
 
@@ -687,7 +720,7 @@ export function FeedScreen({
       <Heading ref={topRef} tabIndex={-1} className="sr-only">
         {t('title')}
       </Heading>
-      {chosenCommunity === null ? <FeedSubHeader windowPosts={windowPosts} className="mt-6" /> : null}
+      {chosenCommunity === null ? <FeedSubHeader windowPosts={windowPosts} verified={verified} className="mt-6" /> : null}
 
       {/* Desktop (D3 v2) : la barre réduite de la fiche, collée en haut du panneau dans un bloc de
           hauteur nulle (elle n'agrandit pas l'en-tête : rien ne saute dessous) ; les pastilles se
@@ -721,7 +754,14 @@ export function FeedScreen({
         }
       >
         {tabsShown ? (
-          <FeedTabs pills={pills} active={pill} onChange={clickTab} panelId={panelId} onRemoveCommunity={communityPill ? onCloseCommunity : undefined} />
+          <FeedTabs
+            pills={pills}
+            active={pill}
+            onChange={clickTab}
+            panelId={panelId}
+            onRemoveCommunity={communityPill ? onCloseCommunity : undefined}
+            verified={{ on: verified, onToggle: () => toggleVerified(!verified) }}
+          />
         ) : null}
       </StickyScreenHeader>
 
@@ -751,8 +791,11 @@ export function FeedScreen({
               trackUmami('feed_load_retry');
               void feed.reload();
             }}
+            onShowAll={verified ? () => toggleVerified(false) : undefined}
             className="mt-4"
           />
+        ) : body.kind === 'noVerified' ? (
+          <EndFeedNoVerified onShowAll={() => toggleVerified(false)} />
         ) : body.kind === 'noPost' ? (
           <EndFeedNoPost
             community={body.community}

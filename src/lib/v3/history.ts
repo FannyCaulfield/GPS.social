@@ -68,6 +68,8 @@ export type HistoryEntry = { key: string; at: string } & (
   | { type: 'identity'; change: 'name' | 'photo' | 'separate'; network: HistoryNetwork | null; account: string | null; separate: boolean | null }
   | { type: 'report'; network: string; url: string | null; author: string | null; reason: string; handled: boolean }
   | { type: 'import'; network: 'twitter' | 'linkedin'; status: 'running' | 'done' | 'failed'; followers: number | null; following: number | null }
+  /** Une archive X ou LinkedIn supprimée par la personne (journal, 184). */
+  | { type: 'archive_delete'; network: 'twitter' | 'linkedin' }
   /** Une connexion à GPS.social (139, gardée un an) : le réseau, le navigateur et l'appareil. */
   | { type: 'sign_in'; network: HistoryNetwork | null; device: UserAgentDevice | null }
   /** La récupération du réseau Bluesky, Mastodon ou YouTube un jour donné (jobs.network_sync_jobs). */

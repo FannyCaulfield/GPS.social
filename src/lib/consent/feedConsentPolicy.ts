@@ -17,8 +17,10 @@
  *                sans ip ni user agent. Depuis le 10/11 elle ne change plus la valeur effective
  *                (pas de ligne = oui aussi) ; gardée : elle date l'inscription ;
  * - `sheet`    — la sheet d'information, quand la personne y bascule l'interrupteur ;
- * - `settings` — l'interrupteur des Réglages.
- * `sheet` et `settings` sont des réponses de la personne : un « oui » de l'une d'elles la rend
+ * - `settings` — l'interrupteur des Réglages ;
+ * - `transfer` — l'écran « reprendre vos choix » d'un rattachement de compte (178), quand la personne
+ *                y approuve un choix de son ancien profil.
+ * `sheet`, `settings` et `transfer` sont des réponses de la personne : un « oui » de l'une d'elles la rend
  * trouvable dans la recherche (`network.showable_identities`, 131) ; le oui par défaut, non.
  *
  * La sheet d'information (`FeedConsentPrompt`, layout de l'app) n'est pas un consentement :
@@ -27,7 +29,7 @@
  */
 
 /** Origine d'une ligne de consentement, telle qu'écrite en base (060). */
-export type ConsentOriginStored = 'default' | 'sheet' | 'settings'
+export type ConsentOriginStored = 'default' | 'sheet' | 'settings' | 'transfer'
 
 /** Ce que la base dit du consentement `feed` d'une personne. */
 export type FeedConsentState = {

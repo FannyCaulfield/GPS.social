@@ -24,14 +24,15 @@ import { trackUmami } from '@/lib/v3/umami';
  *
  * - `input` : ce qui est tapé. `query` : ce qui est envoyé — rien sous trois caractères, et
  *   SEARCH_DEBOUNCE_MS après la dernière frappe (un champ vidé s'applique tout de suite).
- * - `filter` : le filtre coché, ou null (« Tous »). La liste demandée est « Tous » à champ
- *   vide, le filtre sinon (`searchListFor`). Vider le champ décoche le filtre.
- * - L'ordre de « Tous » est fixé par le serveur, pour la personne et pour la journée (S6) :
- *   l'écran ne tire plus de graine.
- * - « Tous » à champ vide se lit par pages : `loadMore()` demande la suite (`nextCursor`) et
- *   l'ajoute à la liste gardée ; `loadingMore` pendant l'appel, `moreCode` s'il a échoué
- *   (rappeler `loadMore()` pour réessayer). Le serveur s'arrête à 100 comptes par jour.
- * - Mémoire des réponses : « Tous » à champ vide (toutes ses pages) et chaque filtre de la saisie
+ * - `filter` : le filtre coché, ou null (« Tous »), avec une saisie (`searchListFor`). Vider le champ
+ *   décoche le filtre.
+ * - **Champ vide : la page de découverte** (07/12, `useSearchHome`) — `home` vrai, rien n'est lu ici.
+ *   « Tout voir › » d'« À découvrir » (`seeAll`) : la liste « Pertinent pour vous » à champ vide, 20 au
+ *   plus, comme la route la rend ; `closeSeeAll()` ramène à la page, vider le champ aussi. « Tous » à
+ *   champ vide n'est plus demandé (sa graine et son plafond restent dans la base, au nettoyage).
+ * - `loadMore()` demande la suite d'une liste qui en a une (`nextCursor`, « Tous » à champ vide
+ *   seulement côté route : plus aucune depuis la page de découverte) ; `loadingMore`, `moreCode`.
+ * - Mémoire des réponses : la liste de « Tout voir » et chaque filtre de la saisie
  *   en cours ; revenir sur une liste déjà lue ne rappelle pas le serveur. Une erreur n'est jamais
  *   gardée.
  * - **La recherche survit à un aller-retour dans l'app** (`memory`, variable du module) : saisie,
@@ -55,6 +56,7 @@ type SearchMemory = {
   input: string;
   query: string;
   filter: SearchFilter | null;
+  seeAll: boolean;
   cache: Map<string, SearchResponse>;
   scrollTop: number;
 };
@@ -71,6 +73,7 @@ export function useSearch() {
   const [restored] = useState(recall);
   const [filter, setFilter] = useState<SearchFilter | null>(restored?.filter ?? null);
   const [input, setInput] = useState(restored?.input ?? '');
+  const [seeAll, setSeeAll] = useState(restored?.seeAll ?? false);
   const [query, setQuery] = useState(restored?.query ?? '');
   const [attempt, setAttempt] = useState(0);
   const [failure, setFailure] = useState<{ key: string; attempt: number; code: ErrorCode } | null>(null);
@@ -87,19 +90,25 @@ export function useSearch() {
     const timer = window.setTimeout(
       () => {
         setQuery(next);
-        if (next === '') setFilter(null);
+        if (next === '') {
+          setFilter(null);
+          // Vider le champ ramène à la page de découverte (pas à la liste de « Tout voir »).
+          setSeeAll(false);
+        }
       },
       next === '' ? 0 : SEARCH_DEBOUNCE_MS,
     );
     return () => window.clearTimeout(timer);
   }, [input, query]);
 
-  const list = searchListFor(query, filter);
+  // Champ vide : la page (rien à lire ici), ou « Tout voir » = « Pertinent pour vous ».
+  const home = query === '' && !seeAll;
+  const list = query === '' ? 'relevant' : searchListFor(query, filter);
   const key = searchCacheKey(list, query);
 
   const remember = useCallback(() => {
-    memory = { savedAt: Date.now(), input, query, filter, cache: cache.current, scrollTop: scrollTop.current };
-  }, [input, query, filter]);
+    memory = { savedAt: Date.now(), input, query, filter, seeAll, cache: cache.current, scrollTop: scrollTop.current };
+  }, [input, query, filter, seeAll]);
   useEffect(remember, [remember]);
   // Quitter l'écran date la mémoire : les dix minutes partent de là (04/12).
   useEffect(
@@ -110,7 +119,7 @@ export function useSearch() {
   );
 
   useEffect(() => {
-    if (cache.current.has(key)) return;
+    if (home || cache.current.has(key)) return;
     let cancelled = false;
     void apiRequest<SearchResponse>(searchRequestUrl(list, query, null, { positions: isDesktopNow() }), { cache: 'no-store' }).then((result) => {
       if (cancelled) return;
@@ -136,7 +145,7 @@ export function useSearch() {
     return () => {
       cancelled = true;
     };
-  }, [key, list, query, attempt]);
+  }, [home, key, list, query, attempt]);
 
   const data = cache.current.get(key) ?? null;
   useEffect(() => {
@@ -180,6 +189,8 @@ export function useSearch() {
     setAttempt((value) => value + 1);
   }, []);
   const clear = useCallback(() => setInput(''), []);
+  const openSeeAll = useCallback(() => setSeeAll(true), []);
+  const closeSeeAll = useCallback(() => setSeeAll(false), []);
   /** La position de défilement de l'écran, gardée avec la recherche. */
   const rememberScroll = useCallback(
     (top: number) => {
@@ -190,6 +201,12 @@ export function useSearch() {
   );
 
   return {
+    /** Champ vide, sans « Tout voir » : la page de découverte s'affiche (`useSearchHome`). */
+    home,
+    /** « Tout voir › » ouvert, champ vide : la liste « Pertinent pour vous », un retour à la page. */
+    seeAll: query === '' && seeAll,
+    openSeeAll,
+    closeSeeAll,
     list,
     filter,
     setFilter,
@@ -206,7 +223,8 @@ export function useSearch() {
     /** Le code de la dernière page en échec ; `loadMore()` réessaie. */
     moreCode: more !== null && more.key === key ? more.code : null,
     /** Une recherche retrouvée au montage : pas de focus (le clavier couvrirait les résultats). */
-    restored: restored !== null && restored.input !== '',
+    // La page de découverte défilée compte aussi : on y revient où on était, sans clavier.
+    restored: restored !== null && (restored.input !== '' || restored.seeAll || restored.scrollTop > 0),
     restoredScrollTop: restored?.scrollTop ?? 0,
     rememberScroll,
   };

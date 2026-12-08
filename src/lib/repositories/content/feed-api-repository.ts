@@ -28,6 +28,11 @@ export type FeedApiErrorKind =
   | 'unavailable'
   /** Autre 4xx : le service refuse notre appel (422…), réessayer n'y changerait rien. */
   | 'rejected'
+  /**
+   * Le feed « vérifiés » demandé, et la réponse ne dit pas l'avoir filtré (`X-Feed-Verified` absent :
+   * un service d'avant la migration 039, qui ignore le paramètre). Jamais un feed non filtré à la place.
+   */
+  | 'filter_unsupported'
 
 export class FeedApiError extends Error {
   constructor(
@@ -47,6 +52,8 @@ export interface FetchFeedParams {
   community?: number
   /** Personnel vide : servir le Global plutôt qu'une liste vide. */
   fallback?: boolean
+  /** Le feed « vérifiés » (08/12) : seulement les auteurs Certifiés ou Vérifiés (`verified=1`). */
+  verified?: boolean
 }
 
 export interface FeedApiResult {
@@ -81,8 +88,9 @@ export const feedApiRepository = {
     url.searchParams.set('limit', String(params.limit))
     if (typeof params.community === 'number') url.searchParams.set('community', String(params.community))
     if (params.fallback) url.searchParams.set('fallback', '1')
+    if (params.verified) url.searchParams.set('verified', '1')
 
-    const context = { hasViewer: Boolean(params.viewer), community: params.community ?? null }
+    const context = { hasViewer: Boolean(params.viewer), community: params.community ?? null, verified: Boolean(params.verified) }
     const headers: Record<string, string> = { Authorization: `Bearer ${secret}`, Accept: 'application/json' }
     if (params.viewer) headers[FEED_VIEWER_ID_HEADER] = params.viewer
 
@@ -130,6 +138,12 @@ export const feedApiRepository = {
       logger.logWarning('FeedApi', 'fetchFeed', 'Feed service body is not a JSON array', 'system', context)
       throw new FeedApiError('unavailable', 'Feed service body is not a JSON array', response.status)
     }
+    const verified = response.headers.get('x-feed-verified')
+    if (params.verified && verified !== '1') {
+      // Un service qui ne connaît pas le paramètre l'ignore : ce serait le feed entier sous l'interrupteur.
+      logger.logWarning('FeedApi', 'fetchFeed', 'Feed service did not apply the verified filter (X-Feed-Verified missing)', 'system', context)
+      throw new FeedApiError('filter_unsupported', 'Feed service did not apply the verified filter', response.status)
+    }
 
     return {
       posts: body,
@@ -140,6 +154,7 @@ export const feedApiRepository = {
         computedAt: response.headers.get('x-feed-computed-at'),
         windowPosts: response.headers.get('x-feed-window-posts'),
         source: response.headers.get('x-feed-source'),
+        ...(verified !== null ? { verified } : {}),
       },
     }
   },

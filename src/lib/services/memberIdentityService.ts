@@ -16,8 +16,45 @@ import {
   type MemberIdentity,
 } from '../v3/memberIdentity'
 
+import {
+  blueskyCertifications,
+  blueskyHandleDomain,
+  mastodonVerifiedDomains,
+  memberBadgesByUser,
+  proofsToStore,
+  type IssuerProfile,
+} from '../v3/memberBadge'
+
 const NONE: ReadonlyMap<string, MemberIdentity> = new Map()
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** `badges: false` : le nom et la photo seuls (noms de la carte, points de Relations : pas de badge à montrer). */
+export type MemberIdentityOptions = { badges?: boolean }
+
+/**
+ * Le badge de chaque membre posé sur son identité (07/12). Jamais bloquant : sur une erreur, les
+ * identités sans badge.
+ */
+async function withBadges(
+  viewerId: string,
+  identities: Map<string, MemberIdentity>,
+  caller: string,
+): Promise<Map<string, MemberIdentity>> {
+  if (identities.size === 0) return identities
+  try {
+    const badges = memberBadgesByUser(await pgMemberIdentityRepository.findProofs([...identities.keys()]))
+    if (badges.size === 0) return identities
+    for (const [userId, identity] of identities) {
+      const badge = badges.get(userId)
+      if (badge) identities.set(userId, { ...identity, badge })
+    }
+  } catch (error) {
+    logger.logWarning('Service', caller, 'Member badges unavailable, served without', viewerId, {
+      reason: error instanceof Error ? error.message : String(error),
+    })
+  }
+  return identities
+}
 
 /**
  * L'identité de ces membres (`"next-auth".users.id`), en UN appel (102) — pour des personnes déjà
@@ -28,17 +65,20 @@ export async function memberIdentitiesOf(
   viewerId: string,
   userIds: readonly (string | null | undefined)[],
   caller: string,
+  options: MemberIdentityOptions = {},
 ): Promise<ReadonlyMap<string, MemberIdentity>> {
   const ids = [...new Set(userIds.filter((id): id is string => typeof id === 'string' && UUID.test(id)))]
   if (ids.length === 0) return NONE
+  let identities: Map<string, MemberIdentity>
   try {
-    return memberIdentitiesByUser(await pgMemberIdentityRepository.findByUsers(ids))
+    identities = memberIdentitiesByUser(await pgMemberIdentityRepository.findByUsers(ids))
   } catch (error) {
     logger.logWarning('Service', caller, 'Member identities unavailable, served per account', viewerId, {
       reason: error instanceof Error ? error.message : String(error),
     })
     return NONE
   }
+  return options.badges === false ? identities : withBadges(viewerId, identities, caller)
 }
 
 /**
@@ -50,12 +90,15 @@ export async function memberIdentitiesByIdentityOf(
   viewerId: string,
   identityIds: readonly (string | null | undefined)[],
   caller: string,
+  options: MemberIdentityOptions = {},
 ): Promise<ReadonlyMap<string, MemberIdentity>> {
   const ids = [...new Set(identityIds.filter((id): id is string => typeof id === 'string' && UUID.test(id)))]
   if (ids.length === 0) return NONE
   try {
+    let byUser = memberIdentitiesByUser(await pgMemberIdentityRepository.findByIdentities(ids))
+    if (options.badges !== false) byUser = await withBadges(viewerId, byUser, caller)
     const byIdentity = new Map<string, MemberIdentity>()
-    for (const identity of memberIdentitiesByUser(await pgMemberIdentityRepository.findByIdentities(ids)).values()) {
+    for (const identity of byUser.values()) {
       byIdentity.set(identity.identityId, identity)
     }
     return byIdentity
@@ -103,6 +146,63 @@ export async function postIdentitiesOf(
   }
 }
 
+const ISSUER_TTL_MS = 24 * 60 * 60 * 1000
+const issuerCache = new Map<string, { profile: IssuerProfile; at: number }>()
+
+/**
+ * Le nom et le pseudo des certificateurs Bluesky (leurs profils publics, un appel pour 25 au plus),
+ * gardés un jour en mémoire : il y en a peu (Bluesky, quelques médias). Jamais bloquant : un
+ * certificateur illisible reste sans nom.
+ */
+async function issuerProfilesOf(dids: readonly string[]): Promise<Map<string, IssuerProfile>> {
+  const now = Date.now()
+  const out = new Map<string, IssuerProfile>()
+  const missing: string[] = []
+  for (const did of dids) {
+    const cached = issuerCache.get(did)
+    if (cached && now - cached.at < ISSUER_TTL_MS) out.set(did, cached.profile)
+    else missing.push(did)
+  }
+  if (missing.length === 0) return out
+  try {
+    const url = new URL('https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles')
+    for (const did of missing.slice(0, 25)) url.searchParams.append('actors', did)
+    const response = await fetch(url, { signal: AbortSignal.timeout(3000), redirect: 'error' })
+    if (!response.ok) throw new Error(`getProfiles ${response.status}`)
+    const data = (await response.json()) as { profiles?: { did?: unknown; displayName?: unknown; handle?: unknown }[] }
+    for (const item of data.profiles ?? []) {
+      if (typeof item?.did !== 'string' || !missing.includes(item.did)) continue
+      const issuer: IssuerProfile = {
+        name: typeof item.displayName === 'string' ? item.displayName : null,
+        handle: typeof item.handle === 'string' ? item.handle : null,
+      }
+      issuerCache.set(item.did, { profile: issuer, at: now })
+      out.set(item.did, issuer)
+    }
+  } catch (error) {
+    logger.logWarning('Auth', 'issuerProfilesOf', 'Bluesky verifiers not named', undefined, {
+      reason: error instanceof Error ? error.message : String(error),
+    })
+  }
+  return out
+}
+
+/** Les preuves d'un compte à sa connexion (badge, 07/12) ; null : aucune. */
+async function accountProofs(
+  network: 'bluesky' | 'mastodon',
+  profile: { username?: unknown; verification?: unknown; fields?: unknown },
+) {
+  if (network === 'mastodon') return proofsToStore({ linkDomains: mastodonVerifiedDomains(profile.fields) })
+  const certifications = blueskyCertifications(profile.verification)
+  // Le certificateur est d'ordinaire nommé dans la réponse ; sinon, par son profil public.
+  const unnamed = certifications.filter(c => !c.issuer).map(c => c.issuerDid)
+  const issuers = unnamed.length ? await issuerProfilesOf(unnamed) : new Map<string, IssuerProfile>()
+  return proofsToStore({
+    certifications: certifications.map(c => ({ ...c, issuer: c.issuer ?? issuers.get(c.issuerDid) ?? null })),
+    handleDomain: blueskyHandleDomain(profile.username),
+  })
+}
+
 /**
  * Garde le nom et la photo d'un compte Bluesky ou Mastodon à sa connexion (29/10 ; 102).
  * Après l'écriture de `social_accounts` (son déclencheur crée la ligne). Jamais bloquant : la
@@ -112,12 +212,23 @@ export async function recordAccountProfile(
   userId: string,
   network: 'bluesky' | 'mastodon',
   account: { id: string | null | undefined; instance?: string | null },
-  profile: { displayName?: unknown; avatar?: unknown; username?: unknown },
+  profile: {
+    displayName?: unknown
+    avatar?: unknown
+    username?: unknown
+    /** Bluesky : `verification` du profil ; undefined = pas lu (les preuves gardées restent), null = aucune. */
+    verification?: unknown
+    /** Mastodon : `fields` du compte ; undefined = pas lu (les preuves gardées restent). */
+    fields?: unknown
+  },
 ): Promise<void> {
-  const stored = accountProfileToStore(network, profile)
-  if (!stored || !account.id) return
+  if (!account.id) return
+  const proofsKnown = network === 'bluesky' ? profile.verification !== undefined : profile.fields !== undefined
+  const proofs = proofsKnown ? await accountProofs(network, profile) : null
+  const stored = accountProfileToStore(network, profile, proofs)
+  if (!stored) return
   try {
-    if (!(await pgMemberIdentityRepository.recordProfile(userId, network, account.id, account.instance ?? '', stored))) {
+    if (!(await pgMemberIdentityRepository.recordProfile(userId, network, account.id, account.instance ?? '', stored, !proofsKnown))) {
       logger.logWarning('Auth', 'recordAccountProfile', 'Account row not found, profile not kept', userId, { network })
     }
   } catch (error) {

@@ -113,6 +113,8 @@ export function toHistoryEntry(row: HistoryRow): HistoryEntry | null {
             separate: typeof detail.separate === 'boolean' ? detail.separate : null,
           }
         }
+        case 'archive_delete':
+          return d.platform === 'twitter' || d.platform === 'linkedin' ? { ...base, type: 'archive_delete', network: d.platform } : null
         case 'sign_in': {
           const browser = str(detail.browser)
           const device = str(detail.device)

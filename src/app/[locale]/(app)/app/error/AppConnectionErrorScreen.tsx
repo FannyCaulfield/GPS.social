@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
+import { AccountTransferFlowIf } from '@/components/v3/AccountTransferFlow';
 import { useAppReturnLabel } from '@/components/v3/BackToAppLink';
 import { BottomCardError, ErrorReference } from '@/components/v3/BottomCardError';
 import { BottomSheetPanel } from '@/components/v3/BottomSheet';
@@ -16,6 +17,8 @@ import { ONBOARDING_NETWORKS } from '@/lib/onboarding/networks';
 import { startConnection } from '@/lib/onboarding/startConnection';
 import type { AppConnectionError } from '@/lib/v3/appConnectionError';
 import { appReturnPath, markAppReturn } from '@/lib/v3/appReturn';
+import { markSyncWatch } from '@/lib/v3/appSyncSheet';
+import type { TransferDone } from '@/lib/v3/accountTransfer';
 import { V3_NETWORK_PATH } from '@/lib/v3/routes';
 import { offersSupport } from '@/lib/v3/supportMessage';
 import { trackUmami } from '@/lib/v3/umami';
@@ -56,6 +59,15 @@ export function AppConnectionErrorScreen({ code, network: networkId, from }: App
   const goBack = () => {
     trackUmami('app_connection_back');
     router.push(appReturnPath(from));
+  };
+
+  // Rattacher ici (ETAT_transfert_compte.md) : le compte est lié, retour à l'écran d'où partait la
+  // connexion, la synchro du réseau suivie par le bandeau de l'app.
+  const transferDone = (done: TransferDone) => {
+    if (done.network === 'bluesky' || done.network === 'mastodon' || done.network === 'youtube') {
+      markSyncWatch({ provider: done.network, network: networkId ?? done.network, since: Date.now() - 60 * 1000 });
+    }
+    router.replace(appReturnPath(from));
   };
 
   const retry = async () => {
@@ -102,20 +114,27 @@ export function AppConnectionErrorScreen({ code, network: networkId, from }: App
     <div className="flex flex-1 flex-col justify-end pt-6">
       <BottomSheetPanel label={t('sheetLabel')}>
         {recovery === 'back' ? (
-          <BottomCardError
-            code={code}
-            recovery="back"
-            title={tError('title')}
-            codeLabel={t('codeLabel')}
-            copyLabel={t('copy')}
-            copiedLabel={t('copied')}
-            actionLabel={backLabel}
-            backLabel={backLabel}
-            onBack={goBack}
-            actions={support ?? undefined}
+          <AccountTransferFlowIf
+            enabled={code === 'ERR_AUTH_ACCOUNT_ALREADY_LINKED'}
+            support={support}
+            onCancel={goBack}
+            onDone={transferDone}
           >
-            <p>{tError('body')}</p>
-          </BottomCardError>
+            <BottomCardError
+              code={code}
+              recovery="back"
+              title={tError('title')}
+              codeLabel={t('codeLabel')}
+              copyLabel={t('copy')}
+              copiedLabel={t('copied')}
+              actionLabel={backLabel}
+              backLabel={backLabel}
+              onBack={goBack}
+              actions={support ?? undefined}
+            >
+              <p>{tError('body')}</p>
+            </BottomCardError>
+          </AccountTransferFlowIf>
         ) : (
           // Sous la modale, et après sa fermeture : les mêmes actions, jamais un écran sans issue.
           <div className="flex flex-col items-center gap-5 text-center">

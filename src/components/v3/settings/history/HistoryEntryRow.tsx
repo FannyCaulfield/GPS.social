@@ -7,6 +7,7 @@ import {
   BookmarkSimple,
   Eye,
   FileArrowUp,
+  FileX,
   Flag,
   Heart,
   IdentificationCard,
@@ -343,6 +344,8 @@ function useShape(entry: HistoryEntry): Shape {
             ? [t('import.counts', { followers: entry.followers, following: entry.following })]
             : [],
       };
+    case 'archive_delete':
+      return { icon: <FileX size={ICON_SIZE} />, title: t('archiveDelete.title', { network: entry.network }), lines: [] };
   }
 }
 

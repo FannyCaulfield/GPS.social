@@ -92,10 +92,39 @@ export function EndFeedNoPost({ community, onOpenGlobal, className }: { communit
 }
 
 /**
+ * L'interrupteur « Vérifiés » allumé, et aucun post récent d'un compte certifié ou vérifié sur la
+ * pastille (08/12) : son texte à lui, et « Voir tous les posts », qui éteint l'interrupteur — jamais le
+ * Global à la place sans le dire. Non dessiné : l'état No-Post, son illustration.
+ */
+export function EndFeedNoVerified({ onShowAll, className }: { onShowAll: () => void; className?: string }) {
+  const t = useTranslations('v3Feed.end.noVerified');
+  return (
+    <Frame illustration={noPostIllustration} className={className}>
+      <p className={TITLE}>{t('title')}</p>
+      <p className={BODY}>{t('body')}</p>
+      <TextLink onClick={onShowAll}>{t('showAll')}</TextLink>
+    </Frame>
+  );
+}
+
+/**
  * Rien à afficher, la route a échoué. Posé sur une carte (--color-surface-raised, comme un post) :
  * le texte d'erreur et le code gardent leurs couleurs de surface, lisibles dans les deux thèmes.
  */
-export function EndFeedError({ code, retrying = false, onRetry, className }: { code: ErrorCode; retrying?: boolean; onRetry: () => void; className?: string }) {
+export function EndFeedError({
+  code,
+  retrying = false,
+  onRetry,
+  onShowAll,
+  className,
+}: {
+  code: ErrorCode;
+  retrying?: boolean;
+  onRetry: () => void;
+  /** L'interrupteur « Vérifiés » allumé (08/12) : « Voir tous les posts » sous l'erreur, qui l'éteint. */
+  onShowAll?: () => void;
+  className?: string;
+}) {
   const t = useTranslations('v3Feed.end');
   return (
     <div className={clsx('flex flex-col items-center gap-4 rounded-card bg-surface-raised p-6', className)}>
@@ -108,6 +137,7 @@ export function EndFeedError({ code, retrying = false, onRetry, className }: { c
           {t('retry')}
         </PrimaryButton>
       ) : null}
+      {onShowAll ? <TextLink onClick={onShowAll}>{t('showAll')}</TextLink> : null}
     </div>
   );
 }
