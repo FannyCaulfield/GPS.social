@@ -121,6 +121,24 @@ function mastodonReplies(replies: { instance?: Reply; media?: Reply; mediaCheck?
 }
 
 const callTo = (url: string) => mockFetch.mock.calls.find((call) => call[0] === url)
+
+const VIDEO_ID = 'dQw4w9WgXcQ'
+const VIDEO = `https://www.youtube.com/watch?v=${VIDEO_ID}`
+const THUMBNAIL = `https://i.ytimg.com/vi/${VIDEO_ID}/hqdefault.jpg`
+/** La vignette servie par i.ytimg.com (un faux de test, lu par `arrayBuffer`). */
+const image = (bytes: Uint8Array, status = 200) => ({ ok: status === 200, status, headers: new Headers(), arrayBuffer: async () => bytes.slice().buffer })
+/** Les appels vers i.ytimg.com rendent `reply` ; le reste, l'instance Mastodon de mastodonReplies. */
+function thumbnailReply(reply: ReturnType<typeof image> | Error) {
+  const instance = mockFetch.getMockImplementation()
+  mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.startsWith('https://i.ytimg.com/')) {
+      if (reply instanceof Error) throw reply
+      return reply
+    }
+    return instance!(url, init)
+  })
+}
+const share: Array<[string, string]> = [['link', `https://youtu.be/${VIDEO_ID}`], ['linkTitle', 'Le titre de la vidéo'], ['linkDescription', 'Arte · @arte']]
 const xrpcError = (status: number, message: string, headers?: Record<string, string>) => Object.assign(new Error(message), { status, headers })
 
 describe('publier un post depuis Feeds — route', () => {
@@ -326,6 +344,72 @@ describe('publier un post depuis Feeds — route', () => {
     it('les droits d’avant F10 (`write:statuses write:media`) suffisent : aucune reconnexion', async () => {
       mockGetProviderAccount.mockResolvedValue({ access_token: 'old', scope: 'read write:follows write:statuses write:media' })
       expect((await post('mastodon', 'a', [['image', new Blob([JPEG])], ['alt', 'a']])).status).toBe(200)
+    })
+  })
+
+  describe('partager une vidéo YouTube (10/12)', () => {
+    it('400 ERR_SRV_VALIDATION : une adresse qui n’est pas YouTube, sans appel au réseau', async () => {
+      const res = await post('bluesky', 'À voir', [['link', 'https://exemple.org/watch?v=dQw4w9WgXcQ']])
+      expect(res.status).toBe(400)
+      expect(res.data.code).toBe('ERR_SRV_VALIDATION')
+      expect(mockRestore).not.toHaveBeenCalled()
+      expect(agent.post).not.toHaveBeenCalled()
+    })
+
+    it('Bluesky : la carte de lien (embed external), l’adresse réécrite, la vignette refaite depuis l’id et envoyée en blob', async () => {
+      thumbnailReply(image(JPEG))
+      const res = await post('bluesky', 'À voir absolument', share)
+      expect(res.status).toBe(200)
+      // L'adresse de la vignette est refaite par le serveur, aucune redirection suivie.
+      const call = callTo(THUMBNAIL)
+      expect(call?.[1]).toMatchObject({ redirect: 'error' })
+      expect(agent.uploadBlob).toHaveBeenCalledWith(expect.any(Uint8Array), { encoding: 'image/jpeg' })
+      const record = agent.post.mock.calls[0][0]
+      expect(record.text).toBe('À voir absolument')
+      expect(record.embed).toEqual({
+        $type: 'app.bsky.embed.external',
+        external: { uri: VIDEO, title: 'Le titre de la vidéo', description: 'Arte · @arte', thumb: expect.objectContaining({ $type: 'blob' }) },
+      })
+    })
+
+    it('Bluesky : la vignette en échec (404, réseau coupé, pas une image) — la carte part sans image', async () => {
+      for (const reply of [image(JPEG, 404), new Error('ECONNRESET'), image(new Uint8Array([0x3c, 0x68, 0x74, 0x6d, 0x6c]))]) {
+        vi.clearAllMocks()
+        agent.post.mockResolvedValue({ uri: POST_URI, cid: 'bafy-post' })
+        mockRestore.mockResolvedValue({ did: DID })
+        mockCheckQuota.mockResolvedValue({ allowed: true })
+        mockRedisGet.mockResolvedValue(null)
+        mastodonReplies({})
+        thumbnailReply(reply)
+        const res = await post('bluesky', 'À voir', share)
+        expect(res.status).toBe(200)
+        expect(agent.uploadBlob).not.toHaveBeenCalled()
+        expect(agent.post.mock.calls[0][0].embed).toEqual({
+          $type: 'app.bsky.embed.external',
+          external: { uri: VIDEO, title: 'Le titre de la vidéo', description: 'Arte · @arte' },
+        })
+      }
+    })
+
+    it('Bluesky : l’adresse ne compte pas dans les 300 graphèmes', async () => {
+      thumbnailReply(new Error('pas de vignette'))
+      expect((await post('bluesky', 'x'.repeat(300), share)).status).toBe(200)
+    })
+
+    it('Mastodon : l’adresse réécrite en fin de texte, aucune vignette téléchargée', async () => {
+      const res = await post('mastodon', 'À voir absolument', share)
+      expect(res.status).toBe(200)
+      const body = JSON.parse(String(callTo(`${INSTANCE}/api/v1/statuses`)?.[1]?.body))
+      expect(body.status).toBe(`À voir absolument\n\n${VIDEO}`)
+      expect(body.media_ids).toBeUndefined()
+      expect(mockFetch.mock.calls.some((entry) => String(entry[0]).startsWith('https://i.ytimg.com/'))).toBe(false)
+    })
+
+    it('Mastodon : la longueur se compte avec l’adresse (23) — 476 + 2 + 23 > 500 refusé', async () => {
+      const res = await post('mastodon', 'x'.repeat(476), share)
+      expect(res.status).toBe(400)
+      expect(res.data).toMatchObject({ code: 'ERR_FEED_POST_TOO_LONG', network: 'mastodon', limit: 500 })
+      expect((await post('mastodon', 'x'.repeat(475), share)).status).toBe(200)
     })
   })
 })

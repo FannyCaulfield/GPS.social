@@ -1,12 +1,13 @@
 'use client';
 
-import { GpsFix } from '@phosphor-icons/react';
+import { Export, GpsFix } from '@phosphor-icons/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { BottomSheet } from '@/components/v3/BottomSheet';
 import { CommunityTag, SubCommunityTag } from '@/components/v3/relations/CommunityTag';
 import { useCommunities } from '@/components/v3/CommunitiesProvider';
 import { PrimaryButton } from '@/components/v3/ui/PrimaryButton';
+import { TextLink } from '@/components/v3/ui/TextLink';
 import { SHEET_PRIMARY_CLASSES, SheetActions, SheetHeader } from '@/components/v3/ui/SheetHeader';
 import { hueColorCss } from '@/lib/v3/map/colors';
 import type { MeCardFollowing } from '@/lib/v3/map/meCard';
@@ -47,6 +48,9 @@ const BODY = 'm-0 font-body text-body leading-copy text-default';
  * manquent) ; « Où sont les comptes que vous suivez » (trois communautés et « Autres », la part
  * retrouvée de chacune) ; « Où sont vos followers » (pourcentages) ; « Voir mes relations ».
  * Ni nom ni photo : la session n'a pas ceux de « Mon nom et ma photo ».
+ * « Partager ma position » (10/12, esquisse F3 `307:221`, `docs/etat/ETAT_invitation.md`) : l'action
+ * principale, en haut sous le titre, qui ouvre la sheet de l'invitation (`onShare`, absent hors de
+ * `/app`) ; « Voir mes relations » passe alors en lien, en bas.
  */
 export function MeCardContent({
   data,
@@ -54,14 +58,17 @@ export function MeCardContent({
   onOpenCommunity,
   onOpenSub,
   onSeeRelations,
+  onShare,
 }: {
   data: MeCardData;
   onClose: () => void;
+  onShare?: () => void;
   onOpenCommunity: (community: number, from: MeCardCommunityFrom) => void;
   onOpenSub: (community: number, sub: string) => void;
   onSeeRelations: () => void;
 }) {
   const t = useTranslations('v3Map.meCard');
+  const tInvite = useTranslations('v3Invite');
   const format = useFormatter();
   const communities = useCommunities();
   const strong = (chunks: ReactNode) => <strong className="font-bold text-title">{chunks}</strong>;
@@ -76,6 +83,12 @@ export function MeCardContent({
   return (
     <div className="flex flex-col gap-6">
       <SheetHeader icon={GpsFix} title={t('title')} closeLabel={t('close')} onClose={onClose} />
+      {onShare ? (
+        <PrimaryButton fullWidth className="!px-5 !text-body" onClick={onShare}>
+          <Export size={20} weight="bold" aria-hidden className="shrink-0" />
+          {tInvite('meCardShare')}
+        </PrimaryButton>
+      ) : null}
 
       <div className="flex flex-col gap-3">
         {community !== null && communityName ? (
@@ -170,11 +183,17 @@ export function MeCardContent({
         </section>
       ) : null}
 
-      <SheetActions>
-        <PrimaryButton fullWidth className={SHEET_PRIMARY_CLASSES} onClick={onSeeRelations}>
-          {t('seeRelations')}
-        </PrimaryButton>
-      </SheetActions>
+      {onShare ? (
+        <div className="flex justify-center">
+          <TextLink onClick={onSeeRelations}>{t('seeRelations')}</TextLink>
+        </div>
+      ) : (
+        <SheetActions>
+          <PrimaryButton fullWidth className={SHEET_PRIMARY_CLASSES} onClick={onSeeRelations}>
+            {t('seeRelations')}
+          </PrimaryButton>
+        </SheetActions>
+      )}
     </div>
   );
 }
@@ -248,6 +267,7 @@ export function MeCardSheet({
   onOpenCommunity,
   onOpenSub,
   onSeeRelations,
+  onShare,
 }: {
   data: MeCardData | null;
   open: boolean;
@@ -255,12 +275,20 @@ export function MeCardSheet({
   onOpenCommunity: (community: number, from: MeCardCommunityFrom) => void;
   onOpenSub: (community: number, sub: string) => void;
   onSeeRelations: () => void;
+  onShare?: () => void;
 }) {
   const t = useTranslations('v3Map.meCard');
   return (
     <BottomSheet open={open && data !== null} onOpenChange={onOpenChange} label={t('title')} dialog>
       {data ? (
-        <MeCardContent data={data} onClose={() => onOpenChange(false)} onOpenCommunity={onOpenCommunity} onOpenSub={onOpenSub} onSeeRelations={onSeeRelations} />
+        <MeCardContent
+          data={data}
+          onClose={() => onOpenChange(false)}
+          onOpenCommunity={onOpenCommunity}
+          onOpenSub={onOpenSub}
+          onSeeRelations={onSeeRelations}
+          onShare={onShare}
+        />
       ) : null}
     </BottomSheet>
   );

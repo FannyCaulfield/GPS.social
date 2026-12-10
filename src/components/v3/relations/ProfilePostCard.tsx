@@ -9,6 +9,7 @@ import { FeedPostReplies } from '@/components/v3/feed/FeedPostReplies';
 import { FeedQuoteCard } from '@/components/v3/feed/FeedQuoteCard';
 import { FeedReportSheet, reportTargetOf, type FeedReportTarget } from '@/components/v3/feed/FeedReportSheet';
 import { FeedVideoCard } from '@/components/v3/feed/FeedVideoCard';
+import { useVideoShare } from '@/components/v3/feed/VideoShareProvider';
 import { useViewerAccounts } from '@/components/v3/ViewerAccountsProvider';
 import { useFeedActions } from '@/hooks/useFeedActions';
 import { useFeedBookmarks } from '@/hooks/useFeedBookmarks';
@@ -91,6 +92,8 @@ export function ProfilePostCard({
   };
   const actions = useFeedActions({ linked, updatePost });
   const bookmarks = useFeedBookmarks({ linked, updatePost });
+  // « Partager » une vidéo (10/12) : la sheet Publier de l'app ; sans `source`, la fiche d'un post.
+  const share = useVideoShare();
 
   const back = () => {
     if (source) markAppReturn(RETURN_TARGET[source]);
@@ -133,6 +136,7 @@ export function ProfilePostCard({
           onReport={openReport}
           onBookmark={() => void bookmarks.toggle(post)}
           bookmarkPending={bookmarks.isPending(post.uri)}
+          onShare={share && post.platform === 'youtube' ? () => share.openShare(post, source ? 'profile' : 'post') : undefined}
           onOpenPost={onOpenPost}
         />
       ) : (

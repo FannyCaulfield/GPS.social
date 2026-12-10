@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import { useFormatter, useTranslations } from 'next-intl';
-import { BookmarkButton, MediaTile, PostAge, ReportButton } from '@/components/v3/feed/FeedPostCard';
+import { BookmarkButton, MediaTile, PostAge, ReportButton, ShareButton } from '@/components/v3/feed/FeedPostCard';
 import { FeedYoutubePlayer, useFeedVideo } from '@/components/v3/feed/FeedVideoPlayer';
 import { MemberBadge } from '@/components/v3/MemberBadge';
 import { OrganisationTag } from '@/components/v3/OrganisationTag';
@@ -30,7 +30,8 @@ import { trackUmami } from '@/lib/v3/umami';
  * - **Dernière rangée** : le nombre de vues à la place de ♡ ↻ (28/10 ; en texte, aucune
  *   icône « vues » dans la maquette), et « Signaler » à droite (27/10 : une vidéo se signale
  *   comme un post ; `onReport`), et le signet avant lui (26/11, `onBookmark` ; chez gps.social
- *   seulement). Vues inconnues, ni `onReport` ni `onBookmark` : pas de rangée.
+ *   seulement), et « Partager » entre les deux (10/12, `onShare` : la sheet Publier, la vidéo jointe ; un
+ *   nouveau post à soi, ni ♡ ni ↻). Vues inconnues, ni `onReport`, ni `onBookmark`, ni `onShare` : pas de rangée.
  * - En-tête : l'initiale de la personne morale (le service n'a pas d'avatar ; un membre : la photo
  *   de son compte quand le service l'a), son nom, l'âge,
  *   l'icône YouTube et le `@pseudo` de la chaîne dessous, comme un post (28/10 ; relevé par le
@@ -51,6 +52,7 @@ export function FeedVideoCard({
   onReport,
   onBookmark,
   bookmarkPending = false,
+  onShare,
   playVideos = false,
   onOpenPost,
   className,
@@ -62,6 +64,8 @@ export function FeedVideoCard({
   /** Le signet (26/11) : gardé chez gps.social seulement pour une vidéo. Sans lui, pas de bouton. */
   onBookmark?: () => void;
   bookmarkPending?: boolean;
+  /** « Partager » (10/12) : ouvre la sheet Publier avec la vidéo. Sans lui, pas de bouton. */
+  onShare?: () => void;
   /** Lire la vidéo à la place de sa vignette, au tap (17/11) : l'écran Feeds seulement. */
   playVideos?: boolean;
   /** La mesure du tap qui ouvre YouTube, à la place de `feed_video_open` (carte de profil, 27/11). */
@@ -140,7 +144,7 @@ export function FeedVideoCard({
         ) : null}
       </div>
 
-      {post.views !== null || onReport || onBookmark ? (
+      {post.views !== null || onReport || onBookmark || onShare ? (
         <footer className="flex items-center gap-6 pt-1">
           {post.views !== null ? (
             <span className="pointer-events-none font-body text-label leading-flat font-medium text-title">
@@ -148,6 +152,7 @@ export function FeedVideoCard({
             </span>
           ) : null}
           {onBookmark ? <BookmarkButton active={post.bookmarked === true} busy={bookmarkPending} onClick={onBookmark} /> : null}
+          {onShare ? <ShareButton onClick={onShare} /> : null}
           {onReport ? <ReportButton onClick={onReport} label={t('report.video.open')} /> : null}
         </footer>
       ) : null}

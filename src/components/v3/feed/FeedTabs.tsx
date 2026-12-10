@@ -57,9 +57,10 @@ export function FeedTabs({
    */
   onRemoveCommunity?: () => void;
   /**
-   * L'interrupteur « Vérifiés » (08/12) : au bout du bandeau, hors de la rangée qui défile (il reste
-   * à l'écran quand on fait défiler les pastilles) et hors du tablist (ce n'est pas un onglet : un
-   * bouton à deux états, `aria-pressed`). Absent : pas d'interrupteur (vitrine, barre de la fiche).
+   * L'interrupteur « Vérifiés » (08/12 ; à gauche de « Mes abonnements », Fanny 10/12) : en tête du bandeau,
+   * hors de la rangée qui défile (il reste à l'écran quand on fait défiler les pastilles) et hors du
+   * tablist (ce n'est pas un onglet : un bouton à deux états, `aria-pressed`). Absent : pas
+   * d'interrupteur (vitrine, barre de la fiche).
    */
   verified?: { on: boolean; onToggle: () => void };
 }) {
@@ -105,7 +106,8 @@ export function FeedTabs({
   return (
     <div className="group/feedtabs relative flex min-w-0 flex-col">
     <div className="flex min-w-0 items-center">
-    <div ref={rowRef} role="tablist" aria-label={t('label')} onKeyDown={onKeyDown} className={clsx('scrollbar-hidden flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-6 py-1', verified && 'pr-3', className)}>
+    {verified ? <VerifiedToggle on={verified.on} onToggle={verified.onToggle} /> : null}
+    <div ref={rowRef} role="tablist" aria-label={t('label')} onKeyDown={onKeyDown} className={clsx('scrollbar-hidden flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1', verified ? 'pr-6 pl-2' : 'px-6', className)}>
       {pills.map((item) => {
         const selected = item.key === activeKey;
         const global = item.pill.kind === 'global';
@@ -161,7 +163,6 @@ export function FeedTabs({
         );
       })}
     </div>
-    {verified ? <VerifiedToggle on={verified.on} onToggle={verified.onToggle} /> : null}
     </div>
     {/* La bulle de 🌐 Global (20/11, retours du designer) : celle des boutons de la carte
         (`SubTooltip`), au survol ou au focus clavier de la pastille, desktop seulement. Hors de la rangée,
@@ -182,16 +183,19 @@ export function FeedTabs({
   );
 }
 /**
- * L'interrupteur « Vérifiés » (08/12, texte et icône choisis par Fanny) : une pastille de la même
- * famille, l'icône du badge (Phosphor `SealCheck`, en contour éteint, pleine allumé) et « Vérifiés » ;
- * allumé, au fond de la marque comme une pastille cochée. Le lecteur d'écran lit « Comptes vérifiés ou
- * certifiés uniquement » et son état (`aria-pressed`). Non dessiné : `A_VOIR_DESIGNER_feeds.md`.
+ * L'interrupteur « Vérifiés » (08/12, icône choisie par Fanny ; l'icône seule à gauche de « Mes
+ * abonnements », avec sa bulle, Fanny 10/12) : une pastille ronde de la même famille, l'icône du badge
+ * (Phosphor `SealCheck`, en contour éteint, pleine allumé) ; allumé, au fond de la marque comme une
+ * pastille cochée ; un filet le sépare des pastilles. Le lecteur d'écran lit « Comptes vérifiés ou
+ * certifiés uniquement » et son état (`aria-pressed`). La bulle : celle de 🌐 Global (`SubTooltip`),
+ * au survol ou au focus clavier, desktop seulement, cachée au lecteur d'écran (le bouton a son nom) ;
+ * l'interrupteur ne défile pas, elle se pose simplement sous lui. Non dessiné :
+ * `A_VOIR_DESIGNER_feeds.md`.
  */
 export function VerifiedToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   const t = useTranslations('v3Feed.tabs');
   return (
-    <span className="flex shrink-0 items-center gap-2 py-1 pr-6">
-      <span aria-hidden="true" className="h-8 w-px shrink-0 bg-interactive/40" />
+    <span className="group/verified relative flex shrink-0 items-center gap-2 py-1 pl-6">
       <button
         type="button"
         aria-pressed={on}
@@ -199,14 +203,21 @@ export function VerifiedToggle({ on, onToggle }: { on: boolean; onToggle: () => 
         onClick={onToggle}
         data-feed-verified-toggle=""
         className={clsx(
-          'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-pill border-[0.5px] border-tab px-3 py-2 font-body text-label leading-[16px] font-medium whitespace-nowrap',
+          'inline-flex size-9 shrink-0 items-center justify-center rounded-pill border-[0.5px] border-tab',
           'transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none',
           on ? 'bg-brand text-on-brand' : 'bg-surface-soft text-on-bg hover:bg-interactive/20',
         )}
       >
         <SealCheck aria-hidden="true" focusable="false" size={20} weight={on ? 'fill' : 'regular'} />
-        <span aria-hidden="true">{t('verified')}</span>
       </button>
+      <span aria-hidden="true" className="h-8 w-px shrink-0 bg-interactive/40" />
+      <span
+        aria-hidden="true"
+        data-feed-verified-tooltip=""
+        className="pointer-events-none absolute top-full left-6 z-30 mt-1.5 hidden w-max opacity-0 transition-opacity duration-150 group-has-[[data-feed-verified-toggle]:hover]/verified:opacity-100 group-has-[[data-feed-verified-toggle]:focus-visible]/verified:opacity-100 motion-reduce:transition-none desktop:block"
+      >
+        <SubTooltip content={{ title: t('verified'), lines: [t('verifiedTooltip')] }} />
+      </span>
     </span>
   );
 }

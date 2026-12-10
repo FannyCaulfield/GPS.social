@@ -5,6 +5,7 @@ import { useSession } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { AboutHosting } from '@/components/v3/about/AboutHosting';
+import { InviteSettingsRow } from '@/components/v3/invite/InviteEntries';
 import { ABOUT_ICONS } from '@/components/v3/about/AboutRailCard';
 import { SupportSheet, type SupportSheetProps } from '@/components/v3/SupportSheet';
 import { ABOUT_EVENTS, ABOUT_LINKS, ABOUT_TARGETS } from '@/lib/v3/about';
@@ -22,7 +23,9 @@ import { SettingsRow } from './SettingsRow';
  * contenu que la carte de la barre desktop (`AboutRailCard`).
  *
  * En tête de la section (esquisse M1 : « Soutenir GPS.social », chantier Don, 10/11) : la ligne vers
- * la page du don (`V3_APP_DONATE_PATH`), cœur Phosphor `Heart` ; Umami `settings_donate_click`.
+ * la page du don (`V3_APP_DONATE_PATH`), cœur Phosphor `Heart` ; Umami `settings_donate_click`. Au-dessus
+ * (10/12, `docs/etat/ETAT_invitation.md`, esquisse F1 `307:175`) : « Inviter mon réseau », qui ouvre la
+ * sheet de l'invitation (`InviteSettingsRow`).
  *
  * Umami : `settings_about_<lien>_click` ; le contact compte aussi `support_open`.
  * `sendSupport` : remplaçable pour la vitrine /dev/components (aucun vrai envoi).
@@ -35,6 +38,7 @@ export function SettingsAboutRows({ sendSupport }: { sendSupport?: SupportSheetP
 
   return (
     <>
+      <InviteSettingsRow />
       <SettingsRow
         kind="link"
         href={V3_APP_DONATE_PATH}

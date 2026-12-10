@@ -1,13 +1,17 @@
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { auth } from '@/app/auth';
 import { PublicPageFrame, PublicPageRoot } from '@/components/v3/about/PublicPage';
 import { DonateScreen } from '@/components/v3/donate/DonateScreen';
-import { backToAppPath } from '@/lib/v3/routes';
+import { PUBLIC_DONATE_PATH, backToAppPath } from '@/lib/v3/routes';
+import { publicAlternates } from '@/lib/v3/seo';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('v3Donate');
-  return { title: t('metaTitle') };
+  return {
+    title: t('metaTitle'),
+    alternates: publicAlternates(PUBLIC_DONATE_PATH, await getLocale()),
+  };
 }
 
 /**

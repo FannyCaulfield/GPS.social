@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { PublicLinks } from '@/components/v3/about/PublicLinks';
 import { LogoSvgImage } from '@/components/v3/Logo';
 import { MigrationBanner } from '@/components/v3/MigrationBanner';
+import { useInvitationArrival } from '@/components/v3/invite/useInvitationArrival';
 import { PrimaryButton } from '@/components/v3/ui/PrimaryButton';
 import { TextLink } from '@/components/v3/ui/TextLink';
 import { Link, useRouter } from '@/i18n/navigation';
@@ -46,6 +47,8 @@ const SHEET_VARS = {
 export function LandingScreen() {
   const t = useTranslations('landing');
   const router = useRouter();
+  // L'arrivée par le lien d'une invitation (10/12) : `landing_via_invitation`, le paramètre retiré.
+  useInvitationArrival();
 
   return (
     <div style={SHEET_VARS}>

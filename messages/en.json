@@ -309,6 +309,14 @@
       "cta": "Discover gps.social",
       "close": "Close",
       "more": "Learn more"
+    },
+    "ogTitle": "GPS.social — Find your contacts on Bluesky and Mastodon",
+    "ogDescription": "Find your X contacts on Bluesky and Mastodon in a minute, and your place on the community map.",
+    "ogImageAlt": "The gps.social logo surrounded by community bubbles: find your X contacts on Bluesky and Mastodon.",
+    "ogImage": {
+      "kicker": "GPS.SOCIAL",
+      "text": "Find your X contacts on Bluesky and Mastodon",
+      "tagline": "And your place on the community map"
     }
   },
   "networkSelect": {
@@ -1627,7 +1635,8 @@
       "globalTooltipTitle": "Global",
       "globalTooltip": "Posts shared by all gps.social members, across every community.",
       "verified": "Verified",
-      "verifiedLabel": "Verified or certified accounts only"
+      "verifiedLabel": "Verified or certified accounts only",
+      "verifiedTooltip": "Only posts from certified or verified accounts: the blue or purple badge next to their name."
     },
     "networks": {
       "bluesky": "Bluesky",
@@ -1822,6 +1831,20 @@
       "reconnectNote": "Your text will be kept; you will need to add the images again.",
       "backToFeeds": "Back to feeds",
       "publicShort": "Public"
+    },
+    "share": {
+      "open": "Share the video",
+      "title": "Share the video",
+      "sendsAs": "Will be sent as:",
+      "sendsAsNetwork": {
+        "bluesky": "Bluesky: your text and the video card",
+        "mastodon": "Mastodon: your text, then the video’s address"
+      },
+      "preview": "Attached video: “{title}” by {name}",
+      "previewUntitled": "Attached video by {name}",
+      "noNetwork": "To share this video, connect Bluesky or Mastodon: the post will come from your account.",
+      "connect": "Connect {network}",
+      "reconnectNote": "Your text won’t be kept: once reconnected, tap “Share” under the video again."
     },
     "author": {
       "follow": "Follow",
@@ -2216,5 +2239,67 @@
   "v3Organisation": {
     "tag": "Organisation",
     "label": "Organisation (a legal entity: media outlet, institution, association…)"
+  },
+  "v3Invite": {
+    "title": "Invite my network",
+    "label": "Invite my network",
+    "post": {
+      "community": "I found {count, number} of my contacts on Bluesky and Mastodon thanks to gps.social, and my place on the community map: “{community}”. Do the same, it takes a minute ➡️ {link}",
+      "communityNoCount": "I found my place on the gps.social community map: “{community}”. Find your contacts on Bluesky and Mastodon, it takes a minute ➡️ {link}",
+      "sub": "I found {count, number} of my contacts on Bluesky and Mastodon thanks to gps.social, and my place on the community map: “{sub}”, in “{community}”. Do the same, it takes a minute ➡️ {link}",
+      "subNoCount": "I found my place on the gps.social community map: “{sub}”, in “{community}”. Find your contacts on Bluesky and Mastodon, it takes a minute ➡️ {link}",
+      "outside": "I found {count, number} of my contacts on Bluesky and Mastodon thanks to gps.social. Do the same, it takes a minute ➡️ {link}",
+      "outsideNoCount": "I’m finding my contacts on Bluesky and Mastodon thanks to gps.social. Do the same, it takes a minute ➡️ {link}"
+    },
+    "imageAlt": {
+      "community": "My place on the gps.social map: at the centre of the “{community}” community, surrounded by its sub-communities.",
+      "communityWithSub": "My place on the gps.social map: at the centre of the “{community}” community, in “{sub}”.",
+      "sub": "My place on the gps.social map: at the centre of the “{sub}” sub-community, in the “{community}” community.",
+      "outside": "The gps.social logo surrounded by community bubbles.",
+      "count": "{count, number} contacts found on Bluesky and Mastodon."
+    },
+    "choice": {
+      "label": "What I share",
+      "community": "My community",
+      "sub": "My sub-community"
+    },
+    "shareTitle": "Share",
+    "elsewhereTitle": "Elsewhere",
+    "noNetwork": "You haven’t linked Bluesky or Mastodon: send the invitation through your other apps.",
+    "textLabel": "The invitation text",
+    "nativeShare": "Share…",
+    "copy": "Copy the text and link",
+    "copied": "Text and link copied",
+    "copyFailed": "Copying didn’t work: select the text by hand.",
+    "download": "Download the image",
+    "linkedin": "LinkedIn",
+    "linkedinLabel": "Share the link on LinkedIn (new tab)",
+    "x": "X",
+    "xLabel": "Share the text on X (new tab)",
+    "imageLoading": "Drawing the image…",
+    "imageError": "The image couldn’t be drawn: the invitation can go without it.",
+    "imageRetry": "Retry the image",
+    "imageRemoved": "Image removed",
+    "imageRestore": "Put the image back",
+    "cancel": "Cancel",
+    "banner": {
+      "text": "Not all your contacts are here yet. Invite them",
+      "close": "Close"
+    },
+    "settingsRow": "Invite my network",
+    "rail": "Invite",
+    "railLabel": "Invite my network",
+    "meCardShare": "Share my position",
+    "image": {
+      "kicker": "MY PLACE ON THE MAP",
+      "kickerOutside": "ON GPS.SOCIAL",
+      "within": "in “{name}”",
+      "countLabel": "{count, plural, one {contact found} other {contacts found}} on Bluesky and Mastodon",
+      "noCount": "Find your X contacts on Bluesky and Mastodon",
+      "tagline": "Find yours",
+      "taglineOutside": "Find yours on gps.social",
+      "me": "Me"
+    },
+    "linkedinCopied": "Text copied: paste it into LinkedIn, and attach the downloaded image if you want it."
   }
 }

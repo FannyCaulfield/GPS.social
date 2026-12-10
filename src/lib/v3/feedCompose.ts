@@ -127,13 +127,23 @@ export type ComposeDraftImage = { alt: string }
 /** Pourquoi « Publier » reste inactif : la première raison, pour le texte d'aide. Null = prêt. */
 export type ComposeBlocker = 'noNetwork' | 'emptyText' | 'tooLong' | 'missingAlt' | 'tooManyImages' | 'imagePending'
 
+/**
+ * `texts` : le texte qui part sur chaque réseau quand il diffère de `text` (« Mentionner », 01/12 : la
+ * mention remplacée par le pseudo du réseau) — la longueur se compte réseau par réseau, sur lui.
+ */
 export function composeBlocker(
-  draft: { text: string; networks: readonly FeedPlatform[]; images: readonly ComposeDraftImage[]; imagesPending?: boolean },
+  draft: {
+    text: string
+    networks: readonly FeedPlatform[]
+    images: readonly ComposeDraftImage[]
+    imagesPending?: boolean
+    texts?: Partial<Record<FeedPlatform, string>>
+  },
   limits: FeedComposeLimits,
 ): ComposeBlocker | null {
   if (draft.networks.length === 0) return 'noNetwork'
   if (draft.text.trim().length === 0) return 'emptyText'
-  if (draft.networks.some((network) => composeRemaining(network, draft.text, limits) < 0)) return 'tooLong'
+  if (draft.networks.some((network) => composeRemaining(network, draft.texts?.[network] ?? draft.text, limits) < 0)) return 'tooLong'
   if (draft.imagesPending) return 'imagePending'
   if (draft.networks.some((network) => draft.images.length > composeMaxImages(network, limits))) return 'tooManyImages'
   if (draft.images.some((image) => image.alt.trim().length === 0)) return 'missingAlt'

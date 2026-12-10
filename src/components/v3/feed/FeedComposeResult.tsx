@@ -33,6 +33,10 @@ export type FeedComposeResultProps = {
   onOpenPost: (network: FeedPlatform) => void;
   /** Publié : retour aux feeds. En échec : retour au formulaire. */
   onClose: () => void;
+  /** Le bouton du résultat publié (partager une vidéo : « Fermer », retour à la carte). */
+  doneLabel?: string;
+  /** La phrase sous « Reconnecter … » (un contenu préparé : le texte n'est pas gardé). */
+  reconnectNote?: string;
 };
 
 const NETWORK_ORDER: FeedPlatform[] = ['bluesky', 'mastodon'];
@@ -69,7 +73,7 @@ function PublishedLinks({ published, onOpenPost }: Pick<FeedComposeResultProps, 
   );
 }
 
-export function FeedComposeResultContent({ status, limits, published, reconnecting = false, onRetry, onReconnect, onOpenPost, onClose }: FeedComposeResultProps) {
+export function FeedComposeResultContent({ status, limits, published, reconnecting = false, onRetry, onReconnect, onOpenPost, onClose, doneLabel, reconnectNote }: FeedComposeResultProps) {
   const t = useTranslations('v3Feed');
   const tError = useTranslations('landingUpload.error');
   const networkName = (network: FeedPlatform) => t(`networks.${network}`);
@@ -84,7 +88,7 @@ export function FeedComposeResultContent({ status, limits, published, reconnecti
         </div>
         <PublishedLinks published={published} onOpenPost={onOpenPost} />
         <PrimaryButton fullWidth onClick={onClose}>
-          {t('compose.backToFeeds')}
+          {doneLabel ?? t('compose.backToFeeds')}
         </PrimaryButton>
       </div>
     );
@@ -117,7 +121,7 @@ export function FeedComposeResultContent({ status, limits, published, reconnecti
       ) : (
         <SettingsErrorMessage code={failure.code} />
       )}
-      {failure.kind === 'reconnect' ? <p className="text-center font-body text-caption leading-copy text-subtle">{t('compose.reconnectNote')}</p> : null}
+      {failure.kind === 'reconnect' ? <p className="text-center font-body text-caption leading-copy text-subtle">{reconnectNote ?? t('compose.reconnectNote')}</p> : null}
       <div className="flex flex-col gap-3">
         {failure.kind === 'retry' ? (
           <PrimaryButton fullWidth onClick={onRetry}>

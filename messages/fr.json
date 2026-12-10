@@ -309,6 +309,14 @@
       "cta": "Découvrir gps.social",
       "close": "Fermer",
       "more": "En savoir plus"
+    },
+    "ogTitle": "GPS.social — Retrouvez vos contacts sur Bluesky et Mastodon",
+    "ogDescription": "Retrouvez vos contacts de X sur Bluesky et Mastodon en une minute, et votre place sur la carte des communautés.",
+    "ogImageAlt": "Le logo de gps.social entouré des bulles des communautés : retrouvez vos contacts de X sur Bluesky et Mastodon.",
+    "ogImage": {
+      "kicker": "GPS.SOCIAL",
+      "text": "Retrouvez vos contacts de X sur Bluesky et Mastodon",
+      "tagline": "Et votre place sur la carte des communautés"
     }
   },
   "networkSelect": {
@@ -1627,7 +1635,8 @@
       "globalTooltipTitle": "Global",
       "globalTooltip": "Les posts partagés par tous les membres de gps.social, toutes communautés confondues.",
       "verified": "Vérifiés",
-      "verifiedLabel": "Comptes vérifiés ou certifiés uniquement"
+      "verifiedLabel": "Comptes vérifiés ou certifiés uniquement",
+      "verifiedTooltip": "Seulement les posts des comptes certifiés ou vérifiés : le badge bleu ou violet à côté de leur nom."
     },
     "networks": {
       "bluesky": "Bluesky",
@@ -1822,6 +1831,20 @@
       "reconnectNote": "Votre texte sera gardé, les images seront à rajouter.",
       "backToFeeds": "Retour aux feeds",
       "publicShort": "Public"
+    },
+    "share": {
+      "open": "Partager la vidéo",
+      "title": "Partager la vidéo",
+      "sendsAs": "Partira comme :",
+      "sendsAsNetwork": {
+        "bluesky": "Bluesky : votre texte et la carte de la vidéo",
+        "mastodon": "Mastodon : votre texte, puis l’adresse de la vidéo"
+      },
+      "preview": "Vidéo jointe : « {title} » de {name}",
+      "previewUntitled": "Vidéo jointe de {name}",
+      "noNetwork": "Pour partager cette vidéo, connectez Bluesky ou Mastodon : le post partira de votre compte.",
+      "connect": "Connecter {network}",
+      "reconnectNote": "Votre texte ne sera pas gardé : après la reconnexion, touchez de nouveau « Partager » sous la vidéo."
     },
     "author": {
       "follow": "Suivre",
@@ -2216,5 +2239,67 @@
   "v3Organisation": {
     "tag": "Organisation",
     "label": "Organisation (personne morale : média, institution, association…)"
+  },
+  "v3Invite": {
+    "title": "Inviter mon réseau",
+    "label": "Inviter mon réseau",
+    "post": {
+      "community": "J’ai retrouvé {count, number} de mes contacts sur Bluesky et Mastodon grâce à gps.social, et ma place sur la carte des communautés : « {community} ». Faites de même, ça prend une minute ➡️ {link}",
+      "communityNoCount": "J’ai trouvé ma place sur la carte des communautés de gps.social : « {community} ». Retrouvez vos contacts sur Bluesky et Mastodon, ça prend une minute ➡️ {link}",
+      "sub": "J’ai retrouvé {count, number} de mes contacts sur Bluesky et Mastodon grâce à gps.social, et ma place sur la carte : « {sub} », dans « {community} ». Faites de même, ça prend une minute ➡️ {link}",
+      "subNoCount": "J’ai trouvé ma place sur la carte des communautés de gps.social : « {sub} », dans « {community} ». Retrouvez vos contacts sur Bluesky et Mastodon, ça prend une minute ➡️ {link}",
+      "outside": "J’ai retrouvé {count, number} de mes contacts sur Bluesky et Mastodon grâce à gps.social. Faites de même, ça prend une minute ➡️ {link}",
+      "outsideNoCount": "Je retrouve mes contacts sur Bluesky et Mastodon grâce à gps.social. Faites de même, ça prend une minute ➡️ {link}"
+    },
+    "imageAlt": {
+      "community": "Ma place sur la carte de gps.social : au centre de la communauté « {community} », entourée de ses sous-communautés.",
+      "communityWithSub": "Ma place sur la carte de gps.social : au centre de la communauté « {community} », dans « {sub} ».",
+      "sub": "Ma place sur la carte de gps.social : au centre de la sous-communauté « {sub} », dans la communauté « {community} ».",
+      "outside": "Le logo de gps.social entouré des bulles des communautés.",
+      "count": "{count, number} contacts retrouvés sur Bluesky et Mastodon."
+    },
+    "choice": {
+      "label": "Ce que je partage",
+      "community": "Ma communauté",
+      "sub": "Ma sous-communauté"
+    },
+    "shareTitle": "Partager",
+    "elsewhereTitle": "Ailleurs",
+    "noNetwork": "Vous n’avez relié ni Bluesky ni Mastodon : envoyez l’invitation par vos autres applis.",
+    "textLabel": "Le texte de l’invitation",
+    "nativeShare": "Partager…",
+    "copy": "Copier le texte et le lien",
+    "copied": "Texte et lien copiés",
+    "copyFailed": "La copie n’a pas marché : sélectionnez le texte à la main.",
+    "download": "Télécharger l’image",
+    "linkedin": "LinkedIn",
+    "linkedinLabel": "Partager le lien sur LinkedIn (nouvel onglet)",
+    "x": "X",
+    "xLabel": "Partager le texte sur X (nouvel onglet)",
+    "imageLoading": "L’image se dessine…",
+    "imageError": "L’image n’a pas pu être dessinée : l’invitation peut partir sans elle.",
+    "imageRetry": "Réessayer l’image",
+    "imageRemoved": "Image retirée",
+    "imageRestore": "Remettre l’image",
+    "cancel": "Annuler",
+    "banner": {
+      "text": "Vos contacts ne sont pas tous ici. Invitez-les",
+      "close": "Fermer"
+    },
+    "settingsRow": "Inviter mon réseau",
+    "rail": "Inviter",
+    "railLabel": "Inviter mon réseau",
+    "meCardShare": "Partager ma position",
+    "image": {
+      "kicker": "MA PLACE SUR LA CARTE",
+      "kickerOutside": "SUR GPS.SOCIAL",
+      "within": "dans « {name} »",
+      "countLabel": "{count, plural, one {contact retrouvé} other {contacts retrouvés}} sur Bluesky et Mastodon",
+      "noCount": "Retrouvez vos contacts de X sur Bluesky et Mastodon",
+      "tagline": "Retrouvez les vôtres",
+      "taglineOutside": "Retrouvez les vôtres sur gps.social",
+      "me": "Moi"
+    },
+    "linkedinCopied": "Texte copié : collez-le dans LinkedIn, et joignez l’image téléchargée si vous la voulez."
   }
 }

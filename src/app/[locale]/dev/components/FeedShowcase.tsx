@@ -21,6 +21,8 @@ import { FeedQuoteCard } from '@/components/v3/feed/FeedQuoteCard';
 import { FeedReportSheet, FeedReportSheetContent, reportTargetOf, type FeedReportPreview, type FeedReportSheetStatus, type FeedReportTarget } from '@/components/v3/feed/FeedReportSheet';
 import { FeedTabs } from '@/components/v3/feed/FeedTabs';
 import { FeedVideoCard } from '@/components/v3/feed/FeedVideoCard';
+import { useVideoShareSlots, type VideoSharePreviewData } from '@/components/v3/feed/VideoShareParts';
+import { videoShareTexts } from '@/lib/v3/feedVideoShare';
 import { FeedVideoPlaybackProvider } from '@/components/v3/feed/FeedVideoPlayer';
 import { FallbackToast, FeedNoticeBox, NewPostsToast, StaleToast } from '@/components/v3/feed/FeedToast';
 import { StickyScreenHeader } from '@/components/v3/StickyScreenHeader';
@@ -39,20 +41,20 @@ import { GLOBAL_PILL, PERSONAL_PILL, applyFeedAction, feedPills, isActionActive,
  */
 
 const noop = () => undefined;
-const NOW = Date.parse('2026-10-06T12:00:00Z');
+export const NOW = Date.parse('2026-10-06T12:00:00Z');
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
 // Image de démonstration embarquée (aucun appel réseau depuis la page de dev).
-const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent(
+export const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="680" height="490"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5257f9"/><stop offset="1" stop-color="#d6346f"/></linearGradient></defs><rect width="680" height="490" fill="url(#g)"/></svg>',
 )}`;
 // safeHttpUrl refuse `data:` : la carte de démonstration reçoit une adresse https qui ne charge rien
 // hors ligne ; l'image embarquée ne sert qu'aux tuiles posées à la main plus bas.
 const REMOTE_PICTURE = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:demo/demo@jpeg';
 
-function post(over: Partial<FeedNetworkPost> = {}): FeedNetworkPost {
+export function post(over: Partial<FeedNetworkPost> = {}): FeedNetworkPost {
   return {
     platform: 'bluesky',
     uri: 'at://did:plc:demo/app.bsky.feed.post/1',
@@ -73,7 +75,7 @@ function post(over: Partial<FeedNetworkPost> = {}): FeedNetworkPost {
 }
 
 /** Une vidéo YouTube d'une personne morale (Y3), comme la route la sert. */
-function video(over: Partial<FeedVideoPost> = {}): FeedVideoPost {
+export function video(over: Partial<FeedVideoPost> = {}): FeedVideoPost {
   return {
     platform: 'youtube',
     uri: 'https://www.youtube.com/watch?v=demo0000001',
@@ -99,7 +101,7 @@ function video(over: Partial<FeedVideoPost> = {}): FeedVideoPost {
 
 // Une vignette qui ne charge jamais (domaine `.invalid`) : la tuile se retire, comme une vignette
 // supprimée ou bloquée. Aucune requête ne part vers YouTube depuis la page de dev.
-const BROKEN_THUMBNAIL = { url: 'https://thumbnail.invalid/vi/demo/hqdefault.jpg', alt: null, type: 'video/youtube' };
+export const BROKEN_THUMBNAIL = { url: 'https://thumbnail.invalid/vi/demo/hqdefault.jpg', alt: null, type: 'video/youtube' };
 
 /**
  * La carte vidéo avec une vignette qui charge : une image de l'app (MediaTile n'accepte que
@@ -159,12 +161,12 @@ const PILLS_NO_COMMUNITY = feedPills({ mine: null, communities: [{ id: 0, mine: 
 
 /* ── Publier un post (bouton +, 04/11) : non dessiné ─────────────────────────────────────────── */
 
-const COMPOSE_LIMITS = {
+export const COMPOSE_LIMITS = {
   bluesky: { maxCharacters: 300, maxImages: 4 },
   mastodon: { maxCharacters: 500, urlLength: 23, maxImages: 4 },
   sharesPosts: true,
 };
-const COMPOSE_BASE: Omit<FeedComposeSheetContentProps, 'status'> = {
+export const COMPOSE_BASE: Omit<FeedComposeSheetContentProps, 'status'> = {
   available: ['bluesky', 'mastodon'],
   limits: COMPOSE_LIMITS,
   text: 'Nouvelle carte des communautés sur GPS.social : https://gps.social/app/communaute',
@@ -187,7 +189,7 @@ const COMPOSE_BASE: Omit<FeedComposeSheetContentProps, 'status'> = {
 };
 const COMPOSE_IMAGE: ComposeImageItem = { id: 'img-1', previewUrl: PICTURE, status: 'ready', blob: null, width: 680, height: 490, alt: '' };
 const PUBLISHED_BLUESKY = { bluesky: { network: 'bluesky' as const, uri: 'at://did:plc:demo/app.bsky.feed.post/3l', url: 'https://bsky.app/profile/did:plc:demo/post/3l' } };
-const PUBLISHED_BOTH = { ...PUBLISHED_BLUESKY, mastodon: { network: 'mastodon' as const, uri: 'https://piaille.fr/users/demo/statuses/1', url: 'https://piaille.fr/@demo/1' } };
+export const PUBLISHED_BOTH = { ...PUBLISHED_BLUESKY, mastodon: { network: 'mastodon' as const, uri: 'https://piaille.fr/users/demo/statuses/1', url: 'https://piaille.fr/@demo/1' } };
 
 const COMPOSE_STATES: { label: string; error?: boolean; props: Partial<FeedComposeSheetContentProps> & Pick<FeedComposeSheetContentProps, 'status'> }[] = [
   { label: 'trop long pour Bluesky, une image sans description', props: { status: { kind: 'editing' }, text: 'x'.repeat(320), images: [COMPOSE_IMAGE], blocker: 'tooLong' } },
@@ -266,14 +268,47 @@ function LiveCompose() {
 }
 
 
+/* ── Partager une vidéo YouTube (10/12) : non dessiné ──────────────────────────────────────────── */
+
+export const SHARE_URL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+export const SHARE_TITLE = 'Climat : ce que disent les derniers relevés de l’Arctique';
+
+/** La sheet « Partager la vidéo » dans un état donné (les mêmes `slots` que `VideoShareProvider`). */
+function ShareComposeState({ state }: { state: 'editing' | 'tooLong' | 'noNetwork' | 'done' }) {
+  const [text, setText] = useState(state === 'tooLong' ? `${SHARE_TITLE} ${'x'.repeat(420)}` : SHARE_TITLE);
+  const noNetwork = state === 'noNetwork';
+  const networks: FeedPlatform[] = noNetwork ? [] : ['bluesky', 'mastodon'];
+  const limits = state === 'tooLong' ? { ...COMPOSE_LIMITS, mastodon: { maxCharacters: 450, urlLength: 23, maxImages: 4 } } : COMPOSE_LIMITS;
+  const texts = videoShareTexts(text, SHARE_URL);
+  const preview: VideoSharePreviewData = { title: SHARE_TITLE, name: 'France 24', handle: '@FRANCE24', thumbnail: PICTURE };
+  const slots = useVideoShareSlots({ noNetwork, pending: networks, preview, onConnect: noop });
+  return (
+    <ComposeFrame>
+      <FeedComposeSheetContent
+        {...COMPOSE_BASE}
+        available={networks}
+        limits={limits}
+        networks={networks}
+        text={text}
+        texts={texts}
+        onTextChange={setText}
+        blocker={noNetwork ? 'noNetwork' : composeBlocker({ text, networks, images: [], texts }, limits)}
+        status={state === 'done' ? { kind: 'done' } : { kind: 'editing' }}
+        published={state === 'done' ? PUBLISHED_BOTH : {}}
+        slots={slots}
+      />
+    </ComposeFrame>
+  );
+}
+
 /* ── Réponses d'un post (26/11 ; esquisse « À voir avec David », cas 16) ─────────────────────── */
 
-const REPLY_POST = post({
+export const REPLY_POST = post({
   replies: 6,
   twin: { platform: 'mastodon', uri: 'https://piaille.fr/@sport/1', url: 'https://piaille.fr/@sport/1', actions: { liked: false, reposted: false } },
 });
 
-function demoReply(over: Partial<FeedReply> & Pick<FeedReply, 'uri'>): FeedReply {
+export function demoReply(over: Partial<FeedReply> & Pick<FeedReply, 'uri'>): FeedReply {
   return {
     platform: 'bluesky',
     parentUri: null,
@@ -295,15 +330,15 @@ function demoReply(over: Partial<FeedReply> & Pick<FeedReply, 'uri'>): FeedReply
   };
 }
 
-const DEMO_REPLIES: FeedReply[] = [
-  demoReply({ uri: 'a', member: true, likes: 12, liked: true, media: [{ url: REMOTE_PICTURE, alt: 'un graphique', type: 'image/jpeg' }] }),
+export const DEMO_REPLIES: FeedReply[] = [
+  demoReply({ uri: 'a', member: true, likes: 12, liked: true, media: [{ url: PICTURE, alt: 'un graphique', type: 'image/jpeg' }] }),
   demoReply({ uri: 'b', likes: 3, platform: 'mastodon', parentUri: 'a', depth: 2, handle: 'bruno@piaille.fr', displayName: 'Bruno', createdAt: ago(HOUR), text: 'Source ? Je n’ai pas trouvé le rapport.' }),
   demoReply({ uri: 'c', parentUri: 'a', depth: 2, createdAt: ago(50 * MIN), text: 'Lien dans le post d’origine : https://exemple.org/rapport' }),
   demoReply({ uri: 'd', available: false, handle: null, displayName: null, text: '', createdAt: ago(40 * MIN) }),
   demoReply({ uri: 'e', member: true, followed: true, likes: 2, platform: 'mastodon', handle: 'chloe@mastodon.social', displayName: 'Chloé', createdAt: ago(20 * MIN), text: 'Très intéressant, merci 🙏' }),
 ];
 
-const DEMO_THREADS: FeedRepliesResponse = {
+export const DEMO_THREADS: FeedRepliesResponse = {
   threads: [
     { platform: 'bluesky', uri: REPLY_POST.uri, replies: 4, checkedAt: ago(3 * MIN), pending: false },
     { platform: 'mastodon', uri: 'https://piaille.fr/@sport/1', replies: 2, checkedAt: ago(3 * MIN), pending: false },
@@ -312,7 +347,7 @@ const DEMO_THREADS: FeedRepliesResponse = {
 };
 
 /** Un état du bloc des réponses, sans hook ni appel (la vitrine). */
-function repliesState(over: Partial<FeedPostRepliesState> = {}): FeedPostRepliesState {
+export function repliesState(over: Partial<FeedPostRepliesState> = {}): FeedPostRepliesState {
   const load: RepliesLoad = { kind: 'ready', data: DEMO_THREADS };
   return {
     post: REPLY_POST,
@@ -359,7 +394,7 @@ function repliesState(over: Partial<FeedPostRepliesState> = {}): FeedPostReplies
   };
 }
 
-const LINKED_BOTH: Record<FeedPlatform, boolean> = { bluesky: true, mastodon: true };
+export const LINKED_BOTH: Record<FeedPlatform, boolean> = { bluesky: true, mastodon: true };
 
 /** Un post dont le 💬 déplie les réponses dessous, essayable : répondre (rien ne part), voir plus, masquer. */
 function LiveReplies() {
@@ -416,7 +451,7 @@ function LiveReplies() {
   );
 }
 
-const SEND_FAILED: ReplySendStatus = {
+export const SEND_FAILED: ReplySendStatus = {
   kind: 'failed',
   failure: { network: 'mastodon', code: 'ERR_FEED_NETWORK_UNAVAILABLE', kind: 'retry' },
   failed: ['mastodon'],
@@ -490,7 +525,7 @@ function LiveBookmark({ initial }: { initial: FeedPost }) {
   );
 }
 
-const BOOKMARK_SHEETS: { label: string; state: FeedBookmarkSheetState }[] = [
+export const BOOKMARK_SHEETS: { label: string; state: FeedBookmarkSheetState }[] = [
   { label: 'reconnect — connexion Bluesky d’avant les signets (pas une erreur)', state: { kind: 'reconnect', network: 'bluesky', code: 'ERR_FEED_SCOPE_MISSING' } },
   { label: 'reconnect — session Mastodon à reconnecter', state: { kind: 'reconnect', network: 'mastodon', code: 'ERR_AUTH_REAUTH_REQUIRED' } },
   { label: 'failed — le réseau n’a pas répondu', state: { kind: 'failed', network: 'mastodon', code: 'ERR_FEED_NETWORK_UNAVAILABLE' } },
@@ -794,7 +829,7 @@ export function FeedParts() {
 
       <Demo
         label="L’interrupteur « Vérifiés » (08/12) — éteint, allumé"
-        note="Au bout du bandeau des pastilles, hors de la rangée qui défile ; il filtre la pastille en cours aux comptes Certifiés ou Vérifiés (feed calculé par le service). Phosphor SealCheck, en contour éteint, plein allumé ; le lecteur d’écran lit « Comptes vérifiés ou certifiés uniquement » (aria-pressed). Il répond au tap. Non dessiné."
+        note="L’icône seule, à gauche de « Mes abonnements » (Fanny, 10/12), hors de la rangée qui défile ; il filtre la pastille en cours aux comptes Certifiés ou Vérifiés (feed calculé par le service). Phosphor SealCheck, en contour éteint, plein allumé ; le lecteur d’écran lit « Comptes vérifiés ou certifiés uniquement » (aria-pressed) ; desktop : une bulle au survol, comme 🌐 Global. Il répond au tap. Non dessiné."
       >
         <Screen className="flex flex-col gap-2 py-2">
           <LiveTabs pills={PILLS} withVerified />
@@ -1200,6 +1235,26 @@ export function FeedParts() {
       >
         <LiveCompose />
       </Demo>
+      <Demo
+        label="FeedVideoCard — « Partager » (10/12)"
+        note="Non dessiné : l’icône Export (celle de « Partager ma position »), entre le signet et « Signaler ». Elle ouvre la sheet Publier, la vidéo jointe."
+      >
+        <Screen className="p-3">
+          <FeedVideoCard post={video({ uri: 'share-demo', media: [BROKEN_THUMBNAIL] })} now={NOW} onBookmark={noop} onShare={noop} onReport={noop} />
+        </Screen>
+      </Demo>
+      {(
+        [
+          ['editing', 'le titre pré-rempli, « Partira comme », l’aperçu ; ni image ni bouton d’image'],
+          ['tooLong', 'trop long pour l’instance Mastodon (450), l’adresse comptée 23'],
+          ['noNetwork', 'ni Bluesky ni Mastodon lié : « Connecter … »'],
+          ['done', 'publié : « Voir sur … » et « Fermer »'],
+        ] as const
+      ).map(([state, label]) => (
+        <Demo key={state} label={`Partager la vidéo — ${label}`}>
+          <ShareComposeState state={state} />
+        </Demo>
+      ))}
       {COMPOSE_STATES.map(({ label, error, props }) => (
         <Demo key={label} label={`FeedComposeSheet — ${label}`}>
           <ComposeFrame error={error}>

@@ -1,6 +1,6 @@
 'use client';
 
-import { BookmarkSimple, ChatCircleText, Compass, DeviceRotate, Heart, PlayCircle, type Icon } from '@phosphor-icons/react';
+import { BookmarkSimple, ChatCircleText, Compass, DeviceRotate, Export, Heart, PlayCircle, type Icon } from '@phosphor-icons/react';
 import clsx from 'clsx';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
@@ -297,6 +297,29 @@ export function BookmarkButton({ active, busy, onClick }: { active: boolean; bus
       )}
     >
       <BookmarkSimple aria-hidden="true" focusable="false" size={20} weight={active ? 'fill' : 'regular'} />
+    </button>
+  );
+}
+
+/**
+ * « Partager » une vidéo YouTube (10/12, réunion du 08/12) : l'icône seule (Phosphor `Export`, celle de
+ * « Partager ma position » ; la carte vidéo n'est pas dessinée), entre le signet et « Signaler », qui
+ * ouvre la sheet Publier, la vidéo jointe. Un nouveau post à soi, pas un ↻.
+ */
+export function ShareButton({ onClick }: { onClick: () => void }) {
+  const t = useTranslations('v3Feed.share');
+  return (
+    <button
+      type="button"
+      aria-label={t('open')}
+      onClick={onClick}
+      className={clsx(
+        ABOVE_LINK,
+        '-my-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-pill text-title',
+        'transition-opacity duration-150 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none',
+      )}
+    >
+      <Export aria-hidden="true" focusable="false" size={20} />
     </button>
   );
 }

@@ -10,12 +10,17 @@ import { graphMapService } from '@/lib/services/graphMapService';
 import { StatsService } from '@/lib/services/statsServices';
 import { pgStatsRepository } from '@/lib/repositories/cache/pg-stats-repository';
 import { discoverEntryRedirect } from '@/lib/v3/discover';
+import { V3_PUBLIC_MAP_PATH } from '@/lib/v3/routes';
+import { publicAlternates } from '@/lib/v3/seo';
 
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('v3Discover');
-  return { title: t('metaTitle') };
+  return {
+    title: t('metaTitle'),
+    alternates: publicAlternates(V3_PUBLIC_MAP_PATH, await getLocale()),
+  };
 }
 
 /**

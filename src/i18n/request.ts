@@ -11,7 +11,7 @@ import { builtOverrides, composeMessages, type Messages } from './textOverrides'
 /** Les textes de chaque langue : fichiers + surcharge du build, calculés une fois par processus. */
 const composed = new Map<string, Promise<Messages>>();
 
-function messagesOf(locale: string): Promise<Messages> {
+export function messagesOf(locale: string): Promise<Messages> {
   let pending = composed.get(locale);
   if (!pending) {
     pending = (async () => {

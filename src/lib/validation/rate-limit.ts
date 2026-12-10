@@ -128,6 +128,21 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
     message: 'Too many sync changes requests. Please wait before checking again.'
   },
 
+  // Inviter son réseau (10/12) : les données à l'ouverture de la sheet ; l'image à chaque choix
+  // « Ma communauté » / « Ma sous-communauté » (dessinée à la demande par next/og : plus serrée).
+  '/api/invite': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 30,
+    identifier: 'userId',
+    message: 'Too many invite requests. Please wait before trying again.'
+  },
+  '/api/invite/image': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 20,
+    identifier: 'userId',
+    message: 'Too many invite image requests. Please wait before trying again.'
+  },
+
   '/api/onboarding/results': {
     windowMs: 5 * 60 * 1000,
     maxRequests: 60,          // Écran Résultat : affichage et rechargements ; le calcul peut coûter (grosse archive X)
@@ -541,6 +556,12 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
   '/api/admin/public-accounts/preview': {
     windowMs: 5 * 60 * 1000,
     maxRequests: 20,
+    identifier: 'userId'
+  },
+  // « Remplir une communauté » (10/12) : les plus gros comptes d'une communauté, lus dans le graphe en service.
+  '/api/admin/public-accounts/community-top': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 30,
     identifier: 'userId'
   },
   // La carte de l'onglet : relue après chaque import, ou en choisissant un import du journal.

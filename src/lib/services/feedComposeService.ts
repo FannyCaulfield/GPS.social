@@ -1,4 +1,4 @@
-import { Agent, RichText, type AppBskyEmbedImages } from '@atproto/api'
+import { Agent, RichText, type AppBskyEmbedExternal, type AppBskyEmbedImages } from '@atproto/api'
 import logger from '@/lib/log_utils'
 import { ApiError } from '@/lib/api-errors'
 import { effectiveFeedConsent } from '@/lib/consent/feedConsentPolicy'
@@ -33,6 +33,8 @@ import {
 import { MASTODON_MEDIA_SCOPE, MASTODON_PUBLISH_SCOPE, mastodonScopeAllows } from '@/lib/v3/mastodonScopes'
 import { readResponseJson } from '@/lib/security/boundedResponse'
 import { findMastodonStatus, postNotFound } from '@/lib/services/feedActionService'
+import { fetchYoutubeThumbnail } from '@/lib/services/youtubeThumbnail'
+import { videoShareText, type VideoShareTarget } from '@/lib/v3/feedVideoShare'
 
 /**
  * Publier un post depuis l'onglet Feeds, avec le compte de la personne (bouton +, 04/11/2026).
@@ -80,6 +82,12 @@ export type PublishInput = {
    * = le post du fil (Bluesky : `reply.root`). Même réseau que `network`. Texte seul.
    */
   replyTo?: { uri: string; root: string }
+  /**
+   * Partager une vidéo YouTube (10/12) : l'adresse relue par la route. Bluesky, une carte de lien
+   * (`app.bsky.embed.external`, vignette téléchargée ici) ; Mastodon, l'adresse en fin de texte
+   * (`videoShareText`, ajoutée par `publish`). Jamais avec des images.
+   */
+  link?: VideoShareTarget | null
 }
 
 const providerMissing = (network: FeedPlatform) =>
@@ -215,6 +223,21 @@ function blueskyError(error: unknown, stage: 'media' | 'post'): ApiError {
 
 const BLUESKY_LIMITS: FeedComposeLimits = { bluesky: { maxCharacters: BLUESKY_MAX_GRAPHEMES, maxImages: FEED_COMPOSE_MAX_IMAGES }, mastodon: null, sharesPosts: null }
 
+/** La vignette d'une vidéo partagée, envoyée à Bluesky ; undefined si elle manque ou si l'envoi échoue (journal). */
+async function linkThumbnail(agent: Agent, link: VideoShareTarget, userId: string): Promise<AppBskyEmbedExternal.External['thumb']> {
+  const thumbnail = await fetchYoutubeThumbnail(link.videoId)
+  if (!thumbnail) {
+    logger.logWarning(SOURCE, 'bluesky', 'link thumbnail unavailable, card sent without image', userId)
+    return undefined
+  }
+  try {
+    return (await agent.uploadBlob(thumbnail.bytes, { encoding: thumbnail.type })).data.blob
+  } catch (error) {
+    logger.logWarning(SOURCE, 'bluesky', `link thumbnail upload failed: ${error instanceof Error ? error.message : String(error)}`, userId)
+    return undefined
+  }
+}
+
 async function publishBluesky(input: PublishInput): Promise<FeedPublishResponse> {
   const { userId, text, images } = input
 
@@ -237,6 +260,9 @@ async function publishBluesky(input: PublishInput): Promise<FeedPublishResponse>
     const session = await client.restore(did)
     if (!session) throw reauthRequired('bluesky')
     const agent = new Agent(session)
+
+    // Une vidéo partagée : sa vignette, jamais bloquante (sans elle, la carte part sans image).
+    const thumb = input.link ? await linkThumbnail(agent, input.link, userId) : undefined
 
     const embedded: AppBskyEmbedImages.Image[] = []
     for (const image of images) {
@@ -278,6 +304,14 @@ async function publishBluesky(input: PublishInput): Promise<FeedPublishResponse>
       text: richText.text,
       ...(richText.facets?.length ? { facets: richText.facets } : {}),
       ...(embedded.length ? { embed: { $type: 'app.bsky.embed.images', images: embedded } } : {}),
+      ...(input.link
+        ? {
+            embed: {
+              $type: 'app.bsky.embed.external',
+              external: { uri: input.link.url, title: input.link.title, description: input.link.description, ...(thumb ? { thumb } : {}) },
+            } satisfies AppBskyEmbedExternal.Main,
+          }
+        : {}),
       ...(reply ? { reply } : {}),
       createdAt: new Date().toISOString(),
     })
@@ -558,7 +592,9 @@ export const feedComposeService = {
   async publish(input: PublishInput): Promise<FeedPublishResponse> {
     const already = await readPublished(input)
     if (already) return already
-    const result = input.network === 'bluesky' ? await publishBluesky(input) : await publishMastodon(input)
+    // Une vidéo partagée : le texte du réseau (Mastodon, l'adresse à la fin), compté et envoyé tel quel.
+    const sent = input.link ? { ...input, text: videoShareText(input.network, input.text, input.link.url) } : input
+    const result = sent.network === 'bluesky' ? await publishBluesky(sent) : await publishMastodon(sent)
     await rememberPublished(input, result)
     return result
   },

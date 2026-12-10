@@ -3,7 +3,7 @@
 import { Butterfly, Check, Globe, ImageSquare, MastodonLogo, PencilSimple, X, type Icon } from '@phosphor-icons/react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
-import { useId, useRef, type FormEvent } from 'react';
+import { useId, useRef, type FormEvent, type ReactNode } from 'react';
 import { BottomSheet } from '@/components/v3/BottomSheet';
 import { FeedComposeResultContent } from '@/components/v3/feed/FeedComposeResult';
 import { PrimaryButton } from '@/components/v3/ui/PrimaryButton';
@@ -41,12 +41,43 @@ import { EmojiPanelSlot, EmojiToggle, useEmojiPicker } from './EmojiPicker';
  *   mobile, à leur droite sur desktop.
  * Le résultat (publié, erreur par réseau, `FeedComposeResult`) prend la place du formulaire dans
  * la même sheet. Elle ne se ferme pas d'un geste à côté tant qu'un texte ou une image est là.
+ *
+ * `slots` (l'invitation, 10/12 ; `InviteProvider`) : un autre titre et sa tuile, une phrase en tête
+ * (sans réseau lié), un bloc au-dessus des images (le choix communauté / sous-communauté) et un dessous
+ * (« Ailleurs »), les images en 16:9 entières ; sans réseau, ni pastilles, ni outils, ni « Publier ».
+ * Partager une vidéo (10/12 ; `VideoShareProvider`) : les mêmes `slots`, sans image à joindre (`noImages`),
+ * l'aperçu de la vidéo et « Partira comme » sous le champ ; `texts` : le texte de chaque réseau (le compteur).
  */
+export type ComposeSlots = {
+  title: string;
+  icon: Icon;
+  /** Une phrase sous le titre (sans Bluesky ni Mastodon). */
+  intro?: string;
+  /** Entre le texte et les images. */
+  aboveImages?: ReactNode;
+  /** Sous les images, avant le pied. */
+  belowImages?: ReactNode;
+  /** Les images entières, en 16:9 (l'image de l'invitation), au lieu du 4:3 recadré. */
+  wideImages?: boolean;
+  /** Rien à publier (aucun réseau lié) : ni pastilles, ni outils, ni « Publier ». */
+  hidePublish?: boolean;
+  /** Pas de champ (partager une vidéo sans réseau lié : rien à écrire, « Connecter … » seulement). */
+  hideText?: boolean;
+  /** Pas d'image à joindre (partager une vidéo, 10/12 : la carte de lien est le seul embed d'un post Bluesky). */
+  noImages?: boolean;
+  /** Le bouton du résultat publié, à la place de « Retour aux feeds ». */
+  doneLabel?: string;
+  /** La phrase sous « Reconnecter … », à la place de « Votre texte sera gardé… » (un contenu sans brouillon). */
+  reconnectNote?: string;
+};
+
 export type FeedComposeSheetContentProps = {
   /** Les réseaux liés, dans l'ordre d'affichage. */
   available: FeedPlatform[];
   limits: FeedComposeLimits;
   text: string;
+  /** Le texte de chaque réseau quand il diffère de `text` (partager une vidéo : Mastodon, l'adresse à la fin). */
+  texts?: Partial<Record<FeedPlatform, string>>;
   networks: FeedPlatform[];
   published: Partial<Record<FeedPlatform, FeedPublishResponse>>;
   images: ComposeImageItem[];
@@ -67,6 +98,7 @@ export type FeedComposeSheetContentProps = {
   onOpenPost: (network: FeedPlatform) => void;
   /** Le résultat fermé : publié → la sheet se ferme ; en échec → retour au formulaire. */
   onResultClose: () => void;
+  slots?: ComposeSlots;
 };
 
 const GLYPHS: Record<FeedPlatform, { Glyph: Icon; bg: string }> = {
@@ -82,21 +114,32 @@ const FIELD = clsx(
 );
 
 /** Un anneau qui se remplit avec le texte, pour le réseau le plus serré ; le nombre sous 20, rouge au-delà. */
-function CounterRing({ pending, text, limits }: { pending: FeedPlatform[]; text: string; limits: FeedComposeLimits }) {
+function CounterRing({
+  pending,
+  text,
+  texts,
+  limits,
+}: {
+  pending: FeedPlatform[];
+  text: string;
+  texts?: Partial<Record<FeedPlatform, string>>;
+  limits: FeedComposeLimits;
+}) {
   const t = useTranslations('v3Feed');
   if (pending.length === 0) return null;
-  const tightest = pending.reduce((best, network) => (composeRemaining(network, text, limits) < composeRemaining(best, text, limits) ? network : best));
-  const remaining = composeRemaining(tightest, text, limits);
+  const left = (network: FeedPlatform) => composeRemaining(network, texts?.[network] ?? text, limits);
+  const tightest = pending.reduce((best, network) => (left(network) < left(best) ? network : best));
+  const remaining = left(tightest);
   const max = composeMaxCharacters(tightest, limits);
   const ratio = Math.min(1, Math.max(0, (max - remaining) / max));
   const r = 10;
   const circumference = 2 * Math.PI * r;
   const tone = remaining < 0 ? 'text-error' : remaining < 20 ? 'text-brand' : 'text-interactive';
   const labels = pending.map((network) => {
-    const left = composeRemaining(network, text, limits);
-    return left < 0
-      ? t('compose.over', { network: t(`networks.${network}`), count: -left })
-      : t('compose.remaining', { network: t(`networks.${network}`), count: left });
+    const count = left(network);
+    return count < 0
+      ? t('compose.over', { network: t(`networks.${network}`), count: -count })
+      : t('compose.remaining', { network: t(`networks.${network}`), count });
   });
   return (
     <span className={clsx('flex items-center gap-1.5 font-body text-caption font-medium tabular-nums', tone)} title={labels.join(' · ')}>
@@ -112,9 +155,11 @@ function CounterRing({ pending, text, limits }: { pending: FeedPlatform[]; text:
 
 function ComposeForm(props: FeedComposeSheetContentProps) {
   const {
-    available, limits, text, networks, published, images, imageError, blocker, status,
-    onTextChange, onToggleNetwork, onAddFiles, onRemoveImage, onAltChange, onPublish, onCancel,
+    available, limits, text, texts, networks, published, images, imageError, blocker, status,
+    onTextChange, onToggleNetwork, onAddFiles, onRemoveImage, onAltChange, onPublish, onCancel, slots,
   } = props;
+  const hidePublish = Boolean(slots?.hidePublish);
+  const noImages = Boolean(slots?.noImages);
   const t = useTranslations('v3Feed');
   const fileRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -133,11 +178,13 @@ function ComposeForm(props: FeedComposeSheetContentProps) {
       {/* En tête, fixe : poignée (mobile), crayon, « Nouveau post », ✕ */}
       <div className="shrink-0 px-6 pt-2 pb-4 desktop:px-8 desktop:pt-7">
         <span aria-hidden="true" className="mx-auto mb-3 block h-1.5 w-10 rounded-pill bg-[var(--color-border)] desktop:hidden" />
-        <SheetHeader icon={PencilSimple} title={t('compose.title')} closeLabel={t('compose.cancel')} onClose={onCancel} closeDisabled={sending} />
+        <SheetHeader icon={slots?.icon ?? PencilSimple} title={slots?.title ?? t('compose.title')} closeLabel={t('compose.cancel')} onClose={onCancel} closeDisabled={sending} />
+        {slots?.intro ? <p className="m-0 mt-3 font-body text-body leading-copy text-default">{slots.intro}</p> : null}
       </div>
 
       {/* Le corps, qui défile */}
       <div className="scrollbar-fine flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-4 desktop:px-8">
+        {hidePublish ? null : (
         <div role="group" aria-label={t('compose.networksLabel')} className="flex flex-wrap gap-2">
           {available.map((network) => {
             const isPublished = Boolean(published[network]);
@@ -171,7 +218,10 @@ function ComposeForm(props: FeedComposeSheetContentProps) {
             );
           })}
         </div>
+        )}
 
+        {slots?.hideText ? null : (
+        <>
         <label htmlFor={textId} className="sr-only">
           {t('compose.textLabel')}
         </label>
@@ -179,15 +229,19 @@ function ComposeForm(props: FeedComposeSheetContentProps) {
           ref={textRef}
           id={textId}
           name="text"
-          rows={6}
+          // Un texte préparé (l'invitation) se lit en entier : le champ suit son contenu (8 lignes sans `field-sizing`).
+          rows={slots ? 8 : 6}
           maxLength={FEED_COMPOSE_TEXT_HARD_MAX}
           placeholder={t('compose.textPlaceholder')}
           value={text}
           onChange={(event) => onTextChange(event.target.value)}
           disabled={sending}
-          className={clsx(FIELD, 'min-h-36 text-card-title')}
+          className={clsx(FIELD, 'min-h-36 text-card-title', slots && '[field-sizing:content]')}
         />
         <EmojiPanelSlot open={emoji.open && !sending} panelId={emoji.panelId} onPick={emoji.insert} onClose={emoji.close} />
+        </>
+        )}
+        {slots?.aboveImages}
 
         {images.length > 0 ? (
           <ul className="flex flex-col gap-5">
@@ -196,9 +250,12 @@ function ComposeForm(props: FeedComposeSheetContentProps) {
               const altId = `${textId}-alt-${image.id}`;
               return (
                 <li key={image.id} className="flex flex-col gap-2">
-                  <div className="relative aspect-[4/3] overflow-hidden rounded-card bg-surface-sunken" aria-busy={image.status === 'preparing' || undefined}>
+                  <div
+                    className={clsx('relative overflow-hidden rounded-card bg-surface-sunken', slots?.wideImages ? 'aspect-video' : 'aspect-[4/3]')}
+                    aria-busy={image.status === 'preparing' || undefined}
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element -- URL d'objet locale (blob:). */}
-                    <img src={image.previewUrl} alt={t('compose.imageAlt', { index })} className="size-full object-cover" />
+                    <img src={image.previewUrl} alt={t('compose.imageAlt', { index })} className={clsx('size-full', slots?.wideImages ? 'object-contain' : 'object-cover')} />
                     {image.status === 'preparing' ? (
                       <span className="absolute inset-0 flex items-center justify-center bg-overlay">
                         <Spinner />
@@ -228,19 +285,23 @@ function ComposeForm(props: FeedComposeSheetContentProps) {
                     value={image.alt}
                     onChange={(event) => onAltChange(image.id, event.target.value)}
                     disabled={sending}
-                    className={FIELD}
+                    className={clsx(FIELD, slots && '[field-sizing:content]')}
                   />
                 </li>
               );
             })}
           </ul>
         ) : null}
+        {slots?.belowImages}
       </div>
 
       {/* En pied, fixe : image, public, compteur (la raison quand Publier est inactif), puis Publier et Annuler */}
       <div className="flex shrink-0 flex-col gap-3 border-t border-rule px-6 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] desktop:flex-row desktop:items-center desktop:gap-6 desktop:px-8 desktop:pt-4 desktop:pb-6">
+        {hidePublish ? null : (
         <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-2">
+          {noImages ? null : (
+          <>
           <input
             ref={fileRef}
             type="file"
@@ -264,13 +325,15 @@ function ComposeForm(props: FeedComposeSheetContentProps) {
           >
             <ImageSquare size={24} aria-hidden />
           </button>
+          </>
+          )}
           <EmojiToggle open={emoji.open} onToggle={() => emoji.setOpen(!emoji.open)} panelId={emoji.panelId} disabled={sending} />
           <span className="flex items-center gap-1 rounded-pill bg-surface-soft px-3 py-1.5 font-body text-caption leading-flat font-medium text-default">
             <Globe size={14} weight="bold" aria-hidden />
             {t('compose.publicShort')}
           </span>
           <span className="flex-1 desktop:hidden" />
-          <CounterRing pending={pending} text={text} limits={limits} />
+          <CounterRing pending={pending} text={text} texts={texts} limits={limits} />
         </div>
         {imageError ? (
           <p role="alert" className="px-1 font-body text-caption leading-copy text-error">
@@ -279,10 +342,13 @@ function ComposeForm(props: FeedComposeSheetContentProps) {
         ) : null}
         {blocker && blocker !== 'emptyText' ? <p className="px-1 font-body text-caption leading-copy text-subtle">{t(`compose.blocker.${blocker}`)}</p> : null}
         </div>
-        <div className="flex flex-col gap-3 desktop:shrink-0 desktop:flex-row-reverse desktop:items-center">
-          <PrimaryButton type="submit" fullWidth className={SHEET_PRIMARY_CLASSES} disabled={Boolean(blocker)} loading={sending} loadingLabel={t('compose.publishing')}>
-            {t('compose.publish')}
-          </PrimaryButton>
+        )}
+        <div className={clsx('flex flex-col gap-3 desktop:shrink-0 desktop:flex-row-reverse desktop:items-center', hidePublish && 'desktop:ml-auto')}>
+          {hidePublish ? null : (
+            <PrimaryButton type="submit" fullWidth className={SHEET_PRIMARY_CLASSES} disabled={Boolean(blocker)} loading={sending} loadingLabel={t('compose.publishing')}>
+              {t('compose.publish')}
+            </PrimaryButton>
+          )}
           <SecondaryButton fullWidth className={SHEET_SECONDARY_CLASSES} disabled={sending} onClick={onCancel}>
             {t('compose.cancel')}
           </SecondaryButton>
@@ -307,6 +373,8 @@ export function FeedComposeSheetContent(props: FeedComposeSheetContentProps) {
           onReconnect={props.onReconnect}
           onOpenPost={props.onOpenPost}
           onClose={props.onResultClose}
+          doneLabel={props.slots?.doneLabel}
+          reconnectNote={props.slots?.reconnectNote}
         />
       </div>
     );
@@ -335,7 +403,7 @@ export function FeedComposeSheet({
         if (status.kind === 'done' || status.kind === 'failed') content.onResultClose();
         else onDismiss();
       }}
-      label={t('label')}
+      label={content.slots?.title ?? t('label')}
       dismissible={dismissible}
       scrim="strong"
       bare

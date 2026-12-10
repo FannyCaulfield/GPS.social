@@ -8,7 +8,8 @@ import { Providers } from "../providers";
 import { auth } from "@/app/auth";
 import { MotionWrapper } from "../_components/layouts/MotionWrapper";
 import { NextIntlClientProvider } from 'next-intl';
-import { getMessages } from 'next-intl/server';
+import { getMessages, getTranslations } from 'next-intl/server';
+import { SITE_NAME, isIndexedSite, siteUrl } from '@/lib/v3/seo';
 import { Toaster } from 'sonner';
 import { fragmentMono, generalSans } from '../fonts/tokens';
 import { VisitCountryPing } from '@/components/v3/VisitCountryPing';
@@ -34,20 +35,32 @@ const spaceGrotesk = Space_Grotesk({
   variable: '--font-space-grotesk'
 })
 
-export const metadata: Metadata = {
-  title: "OpenPortability",
-  description: "Libérez vos espaces numériques",
-  icons: {
-    // La boussole de gps.social (20/11), tirée du logo de la maquette (groupe `loader-compas`) :
-    // le SVG (anneau blanc quand le navigateur est en sombre), l'ICO pour les autres, un PNG opaque pour iOS.
-    icon: [
-      { url: '/favicon.svg', type: 'image/svg+xml' },
-      { url: '/favicon.ico', sizes: '16x16 32x32 48x48 256x256' },
-    ],
-    shortcut: '/favicon.ico',
-    apple: '/apple-touch-icon.png',
-  },
-};
+/**
+ * Le titre et la description par défaut, pour toute page qui n'a pas les siens (10/12/2026 : avant,
+ * « OpenPortability » et « Libérez vos espaces numériques », repris par Google). Le nom du site et
+ * l'adresse de base des moteurs : `src/lib/v3/seo.ts` ; la beta se ferme aux moteurs (`noindex`).
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('landing');
+  return {
+    title: SITE_NAME,
+    description: t('ogDescription'),
+    applicationName: SITE_NAME,
+    metadataBase: siteUrl(),
+    openGraph: { siteName: SITE_NAME },
+    ...(isIndexedSite() ? {} : { robots: { index: false, follow: false } }),
+    icons: {
+      // La boussole de gps.social (20/11), tirée du logo de la maquette (groupe `loader-compas`) :
+      // le SVG (anneau blanc quand le navigateur est en sombre), l'ICO pour les autres, un PNG opaque pour iOS.
+      icon: [
+        { url: '/favicon.svg', type: 'image/svg+xml' },
+        { url: '/favicon.ico', sizes: '16x16 32x32 48x48 256x256' },
+      ],
+      shortcut: '/favicon.ico',
+      apple: '/apple-touch-icon.png',
+    },
+  };
+}
 
 async function getSession() {
   return await auth();

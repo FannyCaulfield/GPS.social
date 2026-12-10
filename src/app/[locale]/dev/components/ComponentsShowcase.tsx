@@ -60,6 +60,7 @@ import { DiscoverParts } from './DiscoverShowcase';
 import { FeedFollowToggleDemo, FeedLinkScene } from './FeedLinkShowcase';
 import { SearchParts } from './SearchShowcase';
 import { DonateParts } from './DonateShowcase';
+import { InviteParts } from './InviteShowcase';
 import { BadgeParts } from './BadgeShowcase';
 import { SurveyParts } from './SurveyShowcase';
 import { MigrationParts } from './MigrationShowcase';
@@ -121,6 +122,7 @@ const GROUPS = [
   { id: 'don', label: 'Don' },
   { id: 'badge', label: 'Badge certifié' },
   { id: 'avis', label: 'Avis beta' },
+  { id: 'invitation', label: 'Invitation' },
   { id: 'migration', label: 'Bandeau migration' },
   { id: 'easter_egg', label: 'Easter egg' },
 ] as const;
@@ -1847,6 +1849,18 @@ function ThemeGallery({ theme, group }: { theme: Theme; group: GroupId }) {
               caption="La page à chaque étape, les écrans « Merci », l’erreur d’envoi, le bandeau, la ligne des Réglages, l’entrée de la barre. Sur la beta seulement (NEXT_PUBLIC_BETA_SURVEY)."
             >
               <SurveyParts />
+            </PrimitiveSection>
+          </>
+        )}
+
+        {group === 'invitation' && (
+          <>
+            <PrimitiveSection
+              title="Inviter son réseau — « Inviter mon réseau »"
+              source="Esquisses du fichier « À voir avec David », page 305:31 : image A1 305:37, A3 305:217, A4 309:33 ; sheet C 306:53, D 306:185, E 307:33 ; bandeau G 312:43 ; entrées F1 307:175, F2 307:203, F3 307:221"
+              caption="L’image dessinée par next/og (données fictives, /api/dev/invite-image), la sheet Publier en mode invitation dans ses états, le bandeau, les trois entrées."
+            >
+              <InviteParts />
             </PrimitiveSection>
           </>
         )}

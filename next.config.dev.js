@@ -105,7 +105,7 @@ const nextConfig = {
   // Le relais de la mesure d'audience, comme en production (next.analytics-proxy.js).
   rewrites: async () => [...require('./next.analytics-proxy.js')],
   serverExternalPackages: require('./next.analytics-proxy.js').serverExternalPackages,
-  outputFileTracingIncludes: require('./next.analytics-proxy.js').outputFileTracingIncludes,
+  outputFileTracingIncludes: { ...require('./next.analytics-proxy.js').outputFileTracingIncludes, ...require('./next.invite-image.js').outputFileTracingIncludes },
 
   output: 'standalone',
 };

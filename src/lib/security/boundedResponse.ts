@@ -84,3 +84,13 @@ export async function readResponseTextPrefix(response: Response, maxBytes = INST
   if (isTestDouble(response)) return (await response.text()).slice(0, maxBytes)
   return new TextDecoder().decode(await readBytes(response, maxBytes, true))
 }
+
+/** Les octets du corps (une image), et `ResponseTooLargeError` au-delà de `maxBytes`. */
+export async function readResponseBytes(response: Response, maxBytes = INSTANCE_RESPONSE_MAX_BYTES): Promise<Uint8Array> {
+  if (isTestDouble(response)) {
+    const buffer = await (response as unknown as { arrayBuffer: () => Promise<ArrayBuffer> }).arrayBuffer()
+    if (buffer.byteLength > maxBytes) throw new ResponseTooLargeError(maxBytes)
+    return new Uint8Array(buffer)
+  }
+  return readBytes(response, maxBytes, false)
+}

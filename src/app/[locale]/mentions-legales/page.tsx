@@ -1,13 +1,17 @@
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { auth } from '@/app/auth';
 import { LegalSections } from '@/components/v3/about/LegalSections';
 import { PublicPageFrame, PublicPageRoot } from '@/components/v3/about/PublicPage';
-import { backToAppPath } from '@/lib/v3/routes';
+import { PUBLIC_LEGAL_PATH, backToAppPath } from '@/lib/v3/routes';
+import { publicAlternates } from '@/lib/v3/seo';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('v3Settings.legalPage');
-  return { title: t('metaTitle') };
+  return {
+    title: t('metaTitle'),
+    alternates: publicAlternates(PUBLIC_LEGAL_PATH, await getLocale()),
+  };
 }
 
 /**

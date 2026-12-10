@@ -209,6 +209,28 @@ function umamiEventList() {
     'settings_about_contact_click',
     'rail_donate_click',
     'settings_donate_click',
+    // Inviter son réseau (Fanny, 10/12 ; docs/etat/ETAT_invitation.md) : `invite_post_error` et
+    // `invite_image_error` portent `{code}` ; jamais le texte du post ni l'adresse de la photo.
+    'invite_banner_click',
+    'invite_banner_dismiss',
+    'invite_settings_click',
+    'rail_invite_click',
+    'invite_mecard_click',
+    'invite_choice_community_click',
+    'invite_choice_sub_click',
+    'invite_post_success_bluesky',
+    'invite_post_success_mastodon',
+    'invite_post_error',
+    'invite_image_removed',
+    'invite_image_error',
+    'invite_native_share_click',
+    'invite_native_share_done',
+    'invite_copy_click',
+    'invite_image_download_click',
+    'invite_linkedin_click',
+    'invite_x_click',
+    'invite_sheet_cancel',
+    'landing_via_invitation',
     'donate_sheet_open',
     'donate_platform_click',
     'donate_sheet_cancel',
@@ -584,6 +606,15 @@ function umamiEventList() {
     'feed_compose_retry',
     'feed_compose_cancel',
     'feed_compose_post_open',
+    // Partager une vidéo YouTube (10/12) : la sheet Publier ouverte par « Partager » envoie ces noms
+    // à la place de feed_compose_* ; jamais l'adresse ni le texte. `{source}` : VideoShareSource.
+    'feed_video_share_open',
+    'feed_video_share_publish',
+    'feed_video_share_error',
+    'feed_video_share_retry',
+    'feed_video_share_cancel',
+    'feed_video_share_post_open',
+    'feed_video_share_connect_click',
     'feed_consent_sheet_error',
     'feed_consent_sheet_retry',
     'feed_consent_sheet_dismiss',
@@ -686,6 +717,9 @@ const ONBOARDING_NETWORK_EVENT_IDS = Object.keys({
  * `map` = la carte des communautés (son « @ », 30/10 ; avant : `community`).
  */
 export type ProfileSource = 'relations' | 'feed' | 'search' | 'community' | 'map';
+
+/** Où « Partager » une vidéo a été touché (10/12) : le feed, le dernier post d'une carte de profil, la fiche d'un post. */
+export type VideoShareSource = 'feed' | 'profile' | 'post';
 /** D'où vient le badge touché (07/12) : une carte de post, une ligne de Relations, une ligne de la recherche, une carte de profil. */
 export type BadgeSource = 'feed' | 'relations' | 'search' | 'profile' | 'community' | 'discover';
 export type UnfollowSource = ProfileSource;
@@ -731,7 +765,7 @@ export type UmamiEventData = {
    * Relations : d'où part le suivi. Carte : ce qui a changé l'échelle (bouton ou zoom). « Ne plus
    * suivre » (U3, 21/10) : l'écran de la carte de profil. Badge (07/12, 08/12) : là où il est touché.
    */
-  source?: 'row' | 'profile' | 'selection' | 'button' | 'zoom' | UnfollowSource | BadgeSource;
+  source?: 'row' | 'profile' | 'selection' | 'button' | 'zoom' | UnfollowSource | BadgeSource | VideoShareSource;
   state?: FollowJobState;
   /**
    * `none` : « Ne plus suivre » d'une personne suivie par l'archive X seule (aucun réseau visé).

@@ -59,6 +59,7 @@ import { MapErrorPanel } from './MapErrorPanel';
 import { RelationsMapModal, type RelationsModalCounts } from './RelationsMapModal';
 import { MapSelectionBar, MapSelectionPanel, MapSelectionSheet, mapScreenFollowableIds, type MapSelectionState } from './MapSelectionSheet';
 import { MeCardSheet, type MeCardCommunityFrom, type MeCardData } from './MeCardSheet';
+import { useInvite } from '@/components/v3/invite/InviteProvider';
 import { meCardFollowers, meCardFollowing } from '@/lib/v3/map/meCard';
 import { useClusterShapes } from './useClusterShapes';
 
@@ -298,6 +299,8 @@ export function CommunityMap({
   stretchRef.current = stretch;
   const graphToMap = useCallback((x: number, y: number) => toMapSpace(x, y, stretch ?? 1), [stretch]);
   const catalog = useCommunities();
+  // Inviter son réseau (10/12) : null hors de `/app` (`/discover`) — pas de « Partager ma position ».
+  const invite = useInvite();
   const router = useRouter();
   const { theme } = useV3Theme();
   const reducedMotion = usePrefersReducedMotion();
@@ -1657,7 +1660,24 @@ export function CommunityMap({
           )
         : null}
       <AccountCardSheets sheets={account.sheets} />
-      <MeCardSheet data={meCard} open={meCardOpen} onOpenChange={setMeCardOpen} onOpenCommunity={openMyCommunity} onOpenSub={openMySub} onSeeRelations={seeMyRelations} />
+      <MeCardSheet
+        data={meCard}
+        open={meCardOpen}
+        onOpenChange={setMeCardOpen}
+        onOpenCommunity={openMyCommunity}
+        onOpenSub={openMySub}
+        onSeeRelations={seeMyRelations}
+        onShare={
+          invite
+            ? () => {
+                // « Partager ma position » (10/12) : la sheet de l'invitation, sur ma sous-communauté si j'en ai une.
+                trackUmami('invite_mecard_click');
+                setMeCardOpen(false);
+                invite.openInvite({ scope: meCard?.sub ? 'sub' : 'community', from: 'mecard' });
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

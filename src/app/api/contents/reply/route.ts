@@ -55,6 +55,8 @@ async function handler(request: NextRequest, _data: unknown, session: any) {
 
     const parsed = await readComposeForm(form)
     if (!parsed.ok) return invalid(parsed.reason)
+    // Une réponse n'a pas de carte de lien (le partage d'une vidéo passe par /api/contents/post).
+    if (parsed.post.link) return invalid('link')
     const uri = form.get('uri')
     const root = form.get('root')
     const { network } = parsed.post

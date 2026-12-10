@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { GearSix, Graph, Heart, MagnifyingGlass, Megaphone, UsersFour, type Icon } from '@phosphor-icons/react';
 import { useTranslations } from 'next-intl';
 import { DesktopRailAbout } from '@/components/v3/about/DesktopRailAbout';
+import { InviteRailEntry } from '@/components/v3/invite/InviteEntries';
 import { useHomePanel } from '@/components/v3/HomePanelState';
 import { SurveyRailEntry } from '@/components/v3/survey/SurveyEntries';
 import { Link, usePathname } from '@/i18n/navigation';
@@ -97,7 +98,7 @@ export function DesktopRail({ active, className }: { active?: DesktopTab | null;
     <nav
       aria-label={t('label')}
       className={clsx(
-        // Sept entrées depuis « Soutenir » (13/11), huit avec « Mon avis » sur la beta : ≈ 690 / 765 px de haut ; une fenêtre plus basse fait défiler
+        // Huit entrées depuis « Inviter » (10/12), neuf avec « Mon avis » sur la beta : ≈ 765 / 840 px de haut ; une fenêtre plus basse fait défiler
         // la barre plutôt que de couper « À propos » (la carte « À propos » est en portail, rien n'est rogné).
         'hidden h-full w-[88px] shrink-0 flex-col items-center overflow-y-auto scrollbar-fine border-r border-rail bg-rail backdrop-blur-rail desktop:flex',
         className,
@@ -135,6 +136,8 @@ export function DesktopRail({ active, className }: { active?: DesktopTab | null;
         <div aria-hidden="true" className="w-12 border-t border-rail" />
         {/* L'avis des beta testeurs (13/11), sur la beta seulement : à côté de « Soutenir ». */}
         <SurveyRailEntry entryClassName={railEntryClasses} onOpen={onPanelEntry} />
+        {/* Inviter son réseau (10/12, esquisse F2 307:203) : la sheet de l'invitation, au-dessus de « Soutenir ». */}
+        <InviteRailEntry entryClassName={railEntryClasses} />
         <Link
           href={V3_APP_DONATE_PATH}
           onClick={() => {

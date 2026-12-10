@@ -16,6 +16,7 @@ import { FeedReportSheet, reportTargetOf, type FeedReportTarget } from '@/compon
 import { FeedPostReplies } from '@/components/v3/feed/FeedPostReplies';
 import type { FeedReply } from '@/lib/v3/feedReplies';
 import { FeedVideoCard } from '@/components/v3/feed/FeedVideoCard';
+import { useVideoShare } from '@/components/v3/feed/VideoShareProvider';
 import { FeedVideoPlaybackProvider } from '@/components/v3/feed/FeedVideoPlayer';
 import { feedTabId, FeedTabs } from '@/components/v3/feed/FeedTabs';
 import { FallbackToast, NewPostsToast, StaleToast } from '@/components/v3/feed/FeedToast';
@@ -537,6 +538,7 @@ export function FeedScreen({
   /* ── Publier un post (le +, 04/11 ; famille des sheets centrées sur desktop, 10/11) ─────────── */
 
   const compose = useFeedCompose({ linked });
+  const share = useVideoShare();
   const composeNetworks = (['bluesky', 'mastodon'] as const).filter((network) => linked[network]);
 
   /* ── Les réponses d'un post, sous lui, et y répondre (26/11 ; esquisse « sous le post », cas 16) ── */
@@ -824,6 +826,7 @@ export function FeedScreen({
                         onReport={() => openReport(post)}
                         onBookmark={() => void bookmarks.toggle(post)}
                         bookmarkPending={bookmarks.isPending(post.uri)}
+                        onShare={share ? () => share.openShare(post, 'feed') : undefined}
                         playVideos
                       />
                     ) : (

@@ -20,6 +20,11 @@ import { FEED_COMPOSE_IMAGE_MAX_BYTES, FEED_COMPOSE_MAX_IMAGES } from '@/lib/v3/
  *   rédaction (UUID ; rejouer la même ne republie pas) · image × 0 à 4 (JPEG, PNG ou WebP,
  *   1 000 000 octets au plus, type lu dans les octets), avec pour chacune, dans le même ordre,
  *   alt (obligatoire, 04/11), width et height (facultatifs, pour le cadrage Bluesky).
+ *   Partager une vidéo (10/12) : link (une adresse YouTube seulement, réécrite `watch?v=<id>` ; sinon
+ *   400), linkTitle et linkDescription (la carte de lien Bluesky, 300 caractères au plus), jamais avec
+ *   une image. Bluesky : `app.bsky.embed.external`, la vignette téléchargée par le serveur depuis
+ *   i.ytimg.com à partir de l'id (en échec : la carte sans image) ; Mastodon : l'adresse en fin de texte.
+ *   La longueur se compte sur le texte de chaque réseau (`videoShareText`), comme l'écran.
  *   Mastodon : visibilité publique seulement (04/11).
  *
  * 200 FeedPublishResponse { network, uri, url }
@@ -57,7 +62,7 @@ async function postHandler(request: NextRequest, _data: unknown, session: any) {
     if (!parsed.ok) return invalid(parsed.reason)
 
     const published = await feedComposeService.publish({ userId: session.user.id, ...parsed.post })
-    logger.logInfo('API', ROUTE, 'Post published', session.user.id, { network: published.network, images: parsed.post.images.length })
+    logger.logInfo('API', ROUTE, 'Post published', session.user.id, { network: published.network, images: parsed.post.images.length, link: parsed.post.link !== null })
     return NextResponse.json(published)
   } catch (error) {
     const err = error instanceof Error ? error : new Error(String(error))

@@ -30,7 +30,7 @@ const nextConfig = {
 
   // Le pays des visiteurs pour la mesure d'audience (next.analytics-proxy.js).
   serverExternalPackages: analyticsProxy.serverExternalPackages,
-  outputFileTracingIncludes: analyticsProxy.outputFileTracingIncludes,
+  outputFileTracingIncludes: { ...analyticsProxy.outputFileTracingIncludes, ...require('./next.invite-image.js').outputFileTracingIncludes },
 
   experimental: {
     staleTimes: {

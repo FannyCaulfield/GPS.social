@@ -83,6 +83,8 @@ export const config = {
     // Keep the matcher broad; we bypass specific endpoints in the handler above
     // v3/emoji/ : les données du sélecteur d'emojis (public/v3/emoji, 27/11), lues par le navigateur
     // à leur adresse — sans cette exception, la langue les redirigerait vers /<langue>/… (404).
-    '/((?!api|_next/static|_next/image|favicon.ico|v3/emoji/).*)',
+    // v3/og/ : l'image d'aperçu de la landing (10/12), lue par les robots de X, LinkedIn, Mastodon.
+    // robots.txt, sitemap.xml : servis par l'app à la racine (10/12, src/lib/v3/seo.ts), jamais sous une langue.
+    '/((?!api|_next/static|_next/image|favicon.ico|v3/emoji/|v3/og/|robots.txt|sitemap.xml).*)',
   ],
 };

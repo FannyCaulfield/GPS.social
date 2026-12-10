@@ -1,13 +1,17 @@
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { auth } from '@/app/auth';
 import { PublicPageRoot } from '@/components/v3/about/PublicPage';
-import { backToAppPath } from '@/lib/v3/routes';
+import { PRIVACY_POLICY_PATH, backToAppPath } from '@/lib/v3/routes';
+import { publicAlternates } from '@/lib/v3/seo';
 import { PrivacyPolicyContent } from './PrivacyPolicyContent';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('privacy_policy');
-  return { title: t('title') };
+  return {
+    title: t('title'),
+    alternates: publicAlternates(PRIVACY_POLICY_PATH, await getLocale()),
+  };
 }
 
 /**

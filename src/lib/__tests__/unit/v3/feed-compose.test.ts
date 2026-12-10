@@ -15,6 +15,7 @@ import {
   type FeedComposeLimits,
 } from '@/lib/v3/feedCompose'
 import { readComposeForm } from '@/lib/validation/feedComposeForm'
+import { shareLine, videoShareText, videoShareTexts, videoShareUrl, youtubeThumbnailUrl } from '@/lib/v3/feedVideoShare'
 
 /**
  * Publier un post depuis Feeds (bouton +, 04/11/2026) : les règles pures que la sheet et la route
@@ -142,7 +143,7 @@ describe('le formulaire de POST /api/contents/post', () => {
 
   it('texte seul : le texte est rogné aux bords', async () => {
     const parsed = await readComposeForm(form(base))
-    expect(parsed).toEqual({ ok: true, post: { network: 'bluesky', text: 'Bonjour', key: KEY, images: [] } })
+    expect(parsed).toEqual({ ok: true, post: { network: 'bluesky', text: 'Bonjour', key: KEY, images: [], link: null } })
   })
 
   it('une image avec sa description et ses dimensions', async () => {
@@ -165,5 +166,58 @@ describe('le formulaire de POST /api/contents/post', () => {
     const big = new Uint8Array(1_000_001)
     big.set(JPEG)
     expect(await readComposeForm(form([...base, ['image', new Blob([big])], ['alt', 'a']]))).toMatchObject({ ok: false, reason: 'image' })
+  })
+})
+
+describe('partager une vidéo YouTube (10/12)', () => {
+  const VIDEO = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+  const form = (entries: Array<[string, string | Blob]>) => {
+    const data = new FormData()
+    for (const [key, value] of entries) data.append(key, value)
+    return data
+  }
+  const base: Array<[string, string | Blob]> = [['network', 'mastodon'], ['text', 'À voir'], ['key', KEY]]
+
+  it('l’adresse réécrite sous sa forme watch?v= ; rien qui ne soit une vidéo YouTube', () => {
+    expect(videoShareUrl('https://youtu.be/dQw4w9WgXcQ?t=42')).toBe(VIDEO)
+    expect(videoShareUrl('https://m.youtube.com/shorts/dQw4w9WgXcQ')).toBe(VIDEO)
+    expect(videoShareUrl('https://exemple.org/watch?v=dQw4w9WgXcQ')).toBeNull()
+    expect(videoShareUrl('http://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBeNull()
+    expect(videoShareUrl('https://www.youtube.com/watch?v=court')).toBeNull()
+    expect(youtubeThumbnailUrl('dQw4w9WgXcQ')).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg')
+  })
+
+  it('un texte par réseau : Bluesky le texte seul (l’adresse dans la carte), Mastodon l’adresse à la fin', () => {
+    expect(videoShareTexts('  Un titre  ', VIDEO)).toEqual({ bluesky: 'Un titre', mastodon: `Un titre\n\n${VIDEO}` })
+    expect(videoShareText('mastodon', '   ', VIDEO)).toBe(VIDEO)
+  })
+
+  it('les longueurs : l’adresse ne compte pas sur Bluesky, 23 sur Mastodon (+ 2 sauts de ligne)', () => {
+    const text = 'x'.repeat(300)
+    const texts = videoShareTexts(text, VIDEO)
+    expect(composeRemaining('bluesky', texts.bluesky, LIMITS)).toBe(0)
+    expect(mastodonLength(texts.mastodon)).toBe(300 + 2 + 23)
+    // Mastodon serré à 320 : le même texte y est trop long, et « Publier » le dit.
+    const tight: FeedComposeLimits = { ...LIMITS, mastodon: { maxCharacters: 320, urlLength: 23, maxImages: 4 } }
+    expect(composeBlocker({ text, networks: ['bluesky'], images: [], texts }, tight)).toBeNull()
+    expect(composeBlocker({ text, networks: ['bluesky', 'mastodon'], images: [], texts }, tight)).toBe('tooLong')
+  })
+
+  it('une ligne de la carte : sans caractère de contrôle, blancs réduits, coupée', () => {
+    expect(shareLine(' Un\u0000 titre\n\n sur  deux lignes ', 300)).toBe('Un titre sur deux lignes')
+    expect(shareLine('abcdef', 4)).toBe('abc…')
+  })
+
+  it('le formulaire : le lien relu, le titre et la description nettoyés', async () => {
+    const parsed = await readComposeForm(form([...base, ['link', 'https://youtu.be/dQw4w9WgXcQ'], ['linkTitle', ' Le\ttitre '], ['linkDescription', 'Arte · @arte']]))
+    expect(parsed).toMatchObject({ ok: true, post: { text: 'À voir', link: { videoId: 'dQw4w9WgXcQ', url: VIDEO, title: 'Le titre', description: 'Arte · @arte' } } })
+  })
+
+  it('refuse : une adresse qui n’est pas YouTube, un titre sans adresse, un titre trop long, un lien avec une image', async () => {
+    expect(await readComposeForm(form([...base, ['link', 'https://exemple.org/video']]))).toMatchObject({ ok: false, reason: 'link' })
+    expect(await readComposeForm(form([...base, ['link', 'javascript:alert(1)']]))).toMatchObject({ ok: false, reason: 'link' })
+    expect(await readComposeForm(form([...base, ['linkTitle', 'Sans adresse']]))).toMatchObject({ ok: false, reason: 'link' })
+    expect(await readComposeForm(form([...base, ['link', VIDEO], ['linkTitle', 'x'.repeat(301)]]))).toMatchObject({ ok: false, reason: 'link text' })
+    expect(await readComposeForm(form([...base, ['link', VIDEO], ['image', new Blob([JPEG])], ['alt', 'a']]))).toMatchObject({ ok: false, reason: 'link with images' })
   })
 })

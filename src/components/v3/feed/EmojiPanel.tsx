@@ -17,13 +17,22 @@ import { EMOJI_DATA_URL, emojiLocale, readRecentEmojis, rememberEmoji } from '@/
  * La recherche ne prend le focus que sur desktop (sur un téléphone, le clavier recouvrirait tout).
  * Rien dans le panneau n'envoie le formulaire autour : boutons en `type="button"`, Entrée retenue.
  */
-export function EmojiPanel({ id, onPick, onClose }: { id: string; onPick: (emoji: string) => void; onClose: () => void }) {
+/**
+ * `preview` : l'aperçu de `/admin/textes` seulement (une recherche tapée, des récents fictifs, une
+ * adresse de données qui ne répond pas : le panneau reste « en chargement ») ; l'app ne le passe jamais.
+ */
+export type EmojiPanelPreview = { search?: string; recent?: string[]; dataUrl?: string };
+
+export function EmojiPanel({ id, onPick, onClose, preview }: { id: string; onPick: (emoji: string) => void; onClose: () => void; preview?: EmojiPanelPreview }) {
   const t = useTranslations('v3Feed.emoji');
   const locale = emojiLocale(useLocale());
   const isDesktop = useIsDesktop();
-  const [search, setSearch] = useState('');
-  const [recent, setRecent] = useState<string[]>([]);
-  useEffect(() => setRecent(readRecentEmojis()), []);
+  const [search, setSearch] = useState(preview?.search ?? '');
+  const [recent, setRecent] = useState<string[]>(preview?.recent ?? []);
+  const previewRecent = preview?.recent;
+  useEffect(() => {
+    if (!previewRecent) setRecent(readRecentEmojis());
+  }, [previewRecent]);
 
   const pick = (emoji: string) => {
     setRecent(rememberEmoji(emoji));
@@ -48,7 +57,7 @@ export function EmojiPanel({ id, onPick, onClose }: { id: string; onPick: (emoji
     <div id={id} role="group" aria-label={t('panel')} onKeyDown={onKeyDown} className="shrink-0 overflow-hidden rounded-card border border-rule bg-surface-raised">
       <EmojiPicker.Root
         locale={locale}
-        emojibaseUrl={EMOJI_DATA_URL}
+        emojibaseUrl={preview?.dataUrl ?? EMOJI_DATA_URL}
         columns={8}
         onEmojiSelect={({ emoji }) => pick(emoji)}
         className="isolate flex h-72 w-full flex-col"
