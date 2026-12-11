@@ -13,8 +13,8 @@ import type { FeedPlatform } from '@/lib/types/feedActions';
 import { INVITE_LINK, type InviteScope } from '@/lib/v3/invite';
 
 /*
- * Inviter son réseau (10/12 ; état : docs/etat/ETAT_invitation.md ; esquisses du fichier « À voir avec
- * David », page 305:31) : la sheet Publier en mode invitation (mobile, desktop, sans réseau, image en
+ * Inviter son réseau (10/12 ; non dessiné :
+ * esquisses) : la sheet Publier en mode invitation (mobile, desktop, sans réseau, image en
  * erreur, le choix), l'image (A1, A4, sans photo, sans sous-communauté à moi, hors de la carte, nom très
  * long — dessinées par /api/dev/invite-image sur des données fictives), le bandeau, les entrées.
  * Rien n'est publié ni partagé (les boutons d'« Ailleurs » marchent : copier, télécharger, ouvrir LinkedIn / X).

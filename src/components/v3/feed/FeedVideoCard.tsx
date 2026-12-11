@@ -39,10 +39,10 @@ import { trackUmami } from '@/lib/v3/umami';
  * - Titre : trois lignes au plus, puis coupé. Vignette au format 16:9 (celle de YouTube, 4:3, a
  *   des bandes noires : recadrée), avec le repère vidéo de MediaTile ; décorative, le lien dit
  *   tout. Vignette en échec : elle se retire, la carte garde titre et nom.
- * - **Lire la vidéo ici** (17/11 ; `playVideos`, l'écran Feeds seulement) : le tap sur la
+ * - **Lire la vidéo ici** (17/11 ; `playVideos`, Feeds et `ProfilePostCard`, 30/11) : le tap sur la
  *   vignette crée le lecteur intégré de YouTube à sa place (FeedYoutubePlayer : youtube-nocookie.com,
  *   rien n'est chargé de YouTube avant ce tap) ; Umami `feed_video_play_youtube`. Le reste de la
- *   carte ouvre toujours YouTube (`feed_video_open`). Sans `playVideos` (admin, carte de profil),
+ *   carte ouvre toujours YouTube (`feed_video_open`). Sans `playVideos` (admin, vitrines),
  *   aucun lecteur, aucune `<iframe>`.
  */
 export function FeedVideoCard({
@@ -66,7 +66,7 @@ export function FeedVideoCard({
   bookmarkPending?: boolean;
   /** « Partager » (10/12) : ouvre la sheet Publier avec la vidéo. Sans lui, pas de bouton. */
   onShare?: () => void;
-  /** Lire la vidéo à la place de sa vignette, au tap (17/11) : l'écran Feeds seulement. */
+  /** Lire la vidéo à la place de sa vignette, au tap (17/11) : Feeds et `ProfilePostCard` (30/11). */
   playVideos?: boolean;
   /** La mesure du tap qui ouvre YouTube, à la place de `feed_video_open` (carte de profil, 27/11). */
   onOpenPost?: () => void;

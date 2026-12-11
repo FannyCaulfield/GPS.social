@@ -7,9 +7,11 @@ import { PUBLIC_LINK_EVENTS, PUBLIC_LINK_TARGETS, PUBLIC_LINKS } from '@/lib/v3/
 import { trackUmami } from '@/lib/v3/umami';
 
 /**
- * Les trois liens vers les pages sans compte (Fanny, 26/11 ; `docs/etat/ETAT_a_propos.md`) : « Soutenir »,
+ * Les liens vers les pages sans compte (26/11) : « Soutenir »,
  * « Confidentialité », « Mentions légales », côte à côte, séparés par un point médian. Hors maquette : le
- * lien discret de la Landing du 20/11 (texte `caption`, souligné), qu'ils remplacent.
+ * lien discret de la Landing du 20/11 (texte `caption`, souligné), qu'ils remplacent. Au-dessus, seul sur sa
+ * ligne (le tutoriel, 10/12, choix de la session : à quatre, la ligne se coupait à 360 px avec un point en
+ * tête) : « Comment ça marche ».
  *
  * `from` : la page d'origine, pour Umami (`landing_<lien>_click`, `discover_<lien>_click`). `newTab` :
  * sur `/discover`, la carte reste où elle est (comme les liens de la carte « À propos »). La couleur du
@@ -22,8 +24,8 @@ export function PublicLinks({ from, newTab = false, className }: { from: 'landin
     <nav aria-label={t('label')} className={clsx('font-body text-caption leading-copy', className)}>
       <ul className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
         {PUBLIC_LINKS.map((link, index) => (
-          <li key={link} className="flex items-center gap-x-2">
-            {index > 0 ? (
+          <li key={link} className={clsx('flex items-center gap-x-2', link === 'howto' && 'basis-full justify-center')}>
+            {index > 0 && PUBLIC_LINKS[index - 1] !== 'howto' ? (
               <span aria-hidden="true" className="select-none">
                 ·
               </span>

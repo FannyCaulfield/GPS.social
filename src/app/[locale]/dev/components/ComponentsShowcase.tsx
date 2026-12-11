@@ -31,6 +31,7 @@ import { SettingsNetworkIcon } from '@/components/v3/settings/SettingsNetworkIco
 import { SettingsRow } from '@/components/v3/settings/SettingsRow';
 import { SettingsSection } from '@/components/v3/settings/SettingsSection';
 import { SettingsSubHeader } from '@/components/v3/settings/SettingsSubHeader';
+import { ChangelogScreen } from '@/app/[locale]/(app)/app/settings/changelog/ChangelogScreen';
 import { ThemeToggle } from '@/components/v3/settings/ThemeToggle';
 import { Switch } from '@/components/v3/ui/Switch';
 import { NetworkCard } from '@/components/v3/NetworkCard';
@@ -61,6 +62,7 @@ import { FeedFollowToggleDemo, FeedLinkScene } from './FeedLinkShowcase';
 import { SearchParts } from './SearchShowcase';
 import { DonateParts } from './DonateShowcase';
 import { InviteParts } from './InviteShowcase';
+import { TutorialParts } from './TutorialShowcase';
 import { BadgeParts } from './BadgeShowcase';
 import { SurveyParts } from './SurveyShowcase';
 import { MigrationParts } from './MigrationShowcase';
@@ -123,6 +125,7 @@ const GROUPS = [
   { id: 'badge', label: 'Badge certifié' },
   { id: 'avis', label: 'Avis beta' },
   { id: 'invitation', label: 'Invitation' },
+  { id: 'tutoriel', label: 'Tutoriel' },
   { id: 'migration', label: 'Bandeau migration' },
   { id: 'easter_egg', label: 'Easter egg' },
 ] as const;
@@ -1059,6 +1062,14 @@ function SettingsParts() {
           </SettingsSection>
         </div>
       </Demo>
+      <Demo
+        label="ChangelogScreen — Réglages › Historique des versions"
+        note="11/12 : ouverte par « À propos » (la section des Réglages, la carte de la barre desktop). Les versions de src/lib/v3/changelog.ts, la plus récente en tête ; le lien vers les tags du GitLab dans un nouvel onglet."
+      >
+        <div className="w-full max-w-[412px]">
+          <ChangelogScreen />
+        </div>
+      </Demo>
       <Demo label="SettingsSubHeader">
         <div className="w-full max-w-[412px]">
           <SettingsSubHeader title="Paramètres / Consentement" />
@@ -1857,10 +1868,22 @@ function ThemeGallery({ theme, group }: { theme: Theme; group: GroupId }) {
           <>
             <PrimitiveSection
               title="Inviter son réseau — « Inviter mon réseau »"
-              source="Esquisses du fichier « À voir avec David », page 305:31 : image A1 305:37, A3 305:217, A4 309:33 ; sheet C 306:53, D 306:185, E 307:33 ; bandeau G 312:43 ; entrées F1 307:175, F2 307:203, F3 307:221"
+              source="Non dessiné : esquisses (image A1, A3, A4 ; sheet C, D, E ; bandeau G ; entrées F1, F2, F3)"
               caption="L’image dessinée par next/og (données fictives, /api/dev/invite-image), la sheet Publier en mode invitation dans ses états, le bandeau, les trois entrées."
             >
               <InviteParts />
+            </PrimitiveSection>
+          </>
+        )}
+
+        {group === 'tutoriel' && (
+          <>
+            <PrimitiveSection
+              title="Le tutoriel — les astuces et « Comment ça marche »"
+              source="Non dessiné — esquisses de la session (10/12) : la bulle, les astuces mobile et desktop, les Réglages, la page « Comment ça marche »"
+              caption="La bulle d’une astuce et ses états, les neuf astuces, l’interrupteur « Tutoriel d’utilisation », la page « Comment ça marche » (app et sans compte)."
+            >
+              <TutorialParts />
             </PrimitiveSection>
           </>
         )}

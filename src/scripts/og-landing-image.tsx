@@ -1,5 +1,5 @@
 /**
- * L'image d'aperçu de la landing (`og:image`, `twitter:image`, 10/12/2026 ; `docs/etat/ETAT_invitation.md`) :
+ * L'image d'aperçu de la landing (`og:image`, `twitter:image`, 10/12/2026) :
  * ce que X, LinkedIn, Mastodon montrent sous un lien vers gps.social, l'invitation comprise. Une image FIXE,
  * la même pour tous (l'image personnalisée de l'invitation n'est jamais gardée) : la galaxie autour du
  * logo (hors de la carte), les textes `landing.ogImage.*`, recadrée en 1200 × 630.

@@ -18,7 +18,7 @@ import { trackUmami, type VideoShareSource } from '@/lib/v3/umami';
 
 /**
  * Partager une vidéo YouTube du feed sur Bluesky et / ou Mastodon (réunion du 08/12 ; codé le
- * 10/12 sur `github-main` ; état : `docs/etat/ETAT_feeds_actions.md`). Une sheet Publier, UNE pour toute
+ * 10/12). Une sheet Publier, UNE pour toute
  * l'app, posée par le layout de `/app` et ouverte par `openShare(video, source)` — le bouton « Partager »
  * de la carte d'une vidéo, partout où elle a ses gestes (Feeds, dernier post d'une carte de profil, fiche
  * d'un post). Un nouveau post à soi, pas un ↻ (une vidéo n'a toujours ni ♡ ni ↻).

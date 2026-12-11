@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NodeOAuthClient } from "@atproto/oauth-client-node";
 import { JoseKey } from "@atproto/jwk-jose";
+import { backdateIssuedAt } from "./blueskyClientAssertionSkew";
 import logger from "../log_utils";
 import { encrypt, decrypt } from "../encryption";
 import { queryNextAuth } from "../database";
@@ -59,7 +60,9 @@ async function getKeyset() {
   if (!jwkStr) throw new Error("BLUESKY_PRIVATE_JWK is not set");
   const jwk = JSON.parse(jwkStr);
   // Provide raw private JWK; the client accepts importable JWK objects
-  const key = await JoseKey.fromImportable(jwk);
+  // iat backdated a few seconds: some authorization servers (eurosky.social)
+  // reject an iat a fraction of a second ahead of their clock.
+  const key = backdateIssuedAt(await JoseKey.fromImportable(jwk));
   return [key];
 }
 

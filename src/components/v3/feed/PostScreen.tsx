@@ -81,7 +81,7 @@ export function PostScreen({ id }: { id: string }) {
             ) : null}
           </div>
         ) : load.data.post ? (
-          <ProfilePostCard post={load.data.post} now={now} initialRepliesOpen />
+          <ProfilePostCard post={load.data.post} now={now} initialRepliesOpen openOnNetwork />
         ) : (
           <div role="status" className="flex flex-col gap-2 rounded-card bg-surface-raised p-4">
             <p className="font-body text-body leading-[normal] font-bold text-title">

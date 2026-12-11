@@ -445,7 +445,8 @@ export function ProfilePanelFrame({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={label} className="flex flex-col gap-3">
+    // `data-v3-tip-wait` : une carte de profil ouverte dans le panneau, la bulle d'une astuce attend (tutoriel, 10/12).
+    <section aria-label={label} data-v3-tip-wait="" className="flex flex-col gap-3">
       {stackBack ? <PanelBackLink label={stackBack.label} onClick={stackBack.onClick} /> : <ProfilePanelBack back={back} onBack={onBack} />}
       <div className="rounded-[20px] border border-panel bg-surface-raised p-5">{children}</div>
     </section>

@@ -11,8 +11,8 @@ import { renderInviteImage } from '@/lib/services/inviteImageService'
 import { inviteImageRequest } from '@/lib/v3/inviteImageRequest'
 
 /**
- * GET /api/invite/image?scope=community|sub&lang=fr|en — l'image de l'invitation (10/12/2026 ;
- * `docs/etat/ETAT_invitation.md`) : PNG 1200 × 675, dessiné à la demande par `next/og`, **rien n'est
+ * GET /api/invite/image?scope=community|sub&lang=fr|en — l'image de l'invitation (10/12/2026) :
+ * PNG 1200 × 675, dessiné à la demande par `next/og`, **rien n'est
  * gardé** (ni base, ni disque, ni cache HTTP).
  * - `community` : A1 (ma communauté, ses plus grosses sous-communautés, la mienne cerclée) ;
  * - `sub` : A4 (ma sous-communauté de près) ; 400 `ERR_SRV_VALIDATION` si je n'en ai pas ;

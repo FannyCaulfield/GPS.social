@@ -48,7 +48,7 @@ const BODY = 'm-0 font-body text-body leading-copy text-default';
  * manquent) ; « Où sont les comptes que vous suivez » (trois communautés et « Autres », la part
  * retrouvée de chacune) ; « Où sont vos followers » (pourcentages) ; « Voir mes relations ».
  * Ni nom ni photo : la session n'a pas ceux de « Mon nom et ma photo ».
- * « Partager ma position » (10/12, esquisse F3 `307:221`, `docs/etat/ETAT_invitation.md`) : l'action
+ * « Partager ma position » (10/12, esquisse F3) : l'action
  * principale, en haut sous le titre, qui ouvre la sheet de l'invitation (`onShare`, absent hors de
  * `/app`) ; « Voir mes relations » passe alors en lien, en bas.
  */

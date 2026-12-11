@@ -15,7 +15,10 @@ import { authorHandle, authorName, isActionActive, postAge, postPlatforms, safeH
 import { isBookmarked } from '@/lib/v3/feedBookmarkScreen';
 import { mediaPlayUrl } from '@/lib/v3/feedVideo';
 import { FeedVideoPlayer, useFeedVideo } from '@/components/v3/feed/FeedVideoPlayer';
+import { Link } from '@/i18n/navigation';
+import { feedPostPagePath } from '@/lib/v3/postView';
 import { trackUmami } from '@/lib/v3/umami';
+import { tipAnchor } from '@/lib/v3/tips';
 
 /**
  * Un post du fil — Figma « FeedPost » (75:7498) dans « Cardpost » : carte blanche (dans les deux
@@ -23,9 +26,11 @@ import { trackUmami } from '@/lib/v3/umami';
  * (--color-text-title), âge en 12 atténué, icônes de réseau (« RS relations »), texte General
  * Sans Medium 14/16 (feed-post-content), média arrondi, « PostActions ».
  *
- * - **Tap sur le post → son réseau d'origine, nouvel onglet** : un lien étiré sur toute la carte
- *   (pas d'ancres imbriquées) ; ce qui est interactif passe au-dessus (`relative z-10`). Umami
- *   `feed_post_open` `{network}` (27/10) ; un lien du texte n'émet rien.
+ * - **Tap sur le post → sa fiche** (`/app/post/…`, même onglet ; 30/11 : partout dans l'app,
+ *   `openInApp`), **sinon son réseau d'origine, nouvel onglet** (l'admin, les vitrines, la fiche
+ *   elle-même) : un lien étiré sur toute la carte (pas d'ancres imbriquées) ; ce qui est interactif
+ *   passe au-dessus (`relative z-10`). Umami `feed_post_open` `{network}` (27/10) ; un lien du texte
+ *   n'émet rien.
  * - **Tap sur l'auteur → sa carte de profil** (F8, `onOpenAuthor`) : l'en-tête est un bouton posé
  *   au-dessus du lien étiré. Sans `onOpenAuthor`, il reste inerte.
  * - Auteur : le nom affiché (rogné) et le `@pseudo` dessous ; la maquette n'écrit que le pseudo.
@@ -37,9 +42,9 @@ import { trackUmami } from '@/lib/v3/umami';
  *   liste ne saute pas. 2 à 4 médias : grille (non dessinée). Une image qui ne charge pas
  *   disparaît. Repère « vidéo » si le service le dit (`type` en `video/…`) : vidéos Bluesky et
  *   Mastodon (leur image fixe), vignette d'une vidéo YouTube (`video/youtube`, FeedVideoCard).
- * - **Lire la vidéo ici** (17/11 ; `playVideos`, l'écran Feeds seulement) : le tap sur
+ * - **Lire la vidéo ici** (17/11 ; `playVideos`, Feeds et `ProfilePostCard`, 30/11) : le tap sur
  *   l'image d'une vidéo qui a son adresse (`play`) la lance à sa place (FeedVideoPlayer) ; le reste
- *   de la carte ouvre toujours le post. Sans `playVideos` (admin, carte de profil…), rien ne change.
+ *   de la carte ouvre toujours le post. Sans `playVideos` (admin, vitrines), rien ne change.
  * - Icônes : celles de la maquette, des Phosphor de 20px — Heart, DeviceRotate (↻), ChatCircleText
  *   (💬) ; Star (☆) n'est pas rendue.
  * - Boutons (F10) : ♡ et ↻ avec leurs compteurs, pleins (--color-brand) si le post OU son jumeau
@@ -88,12 +93,19 @@ export type FeedPostCardProps = {
    */
   quote?: ReactNode;
   /**
-   * Lire les vidéos du post à leur place, au tap (17/11). Seul l'écran Feeds le passe, sous
-   * `FeedVideoPlaybackProvider` ; jamais l'admin (17/11), ni la carte de profil.
+   * Lire les vidéos du post à leur place, au tap (17/11). Feeds et `ProfilePostCard` (30/11) le passent, sous
+   * `FeedVideoPlaybackProvider` ; jamais l'admin (17/11).
    */
   playVideos?: boolean;
   /** La mesure du tap qui ouvre le post, à la place de `feed_post_open` (carte de profil, 27/11). */
   onOpenPost?: () => void;
+  /**
+   * Le tap ouvre la fiche du post (`/app/post/…`, 30/11) au lieu de son réseau. Les écrans de
+   * l'app le passent ; jamais l'admin, ni la fiche elle-même.
+   */
+  openInApp?: boolean;
+  /** Le tutoriel (10/12) : la rangée d'actions est l'élément montré par l'astuce « Vos gestes partent sur vos réseaux » (le premier post du feed). */
+  tipActions?: boolean;
   className?: string;
 };
 
@@ -144,7 +156,7 @@ export function PostText({ text }: { text: string }) {
 
 /**
  * `decorative` : l'image ne dit rien de plus que le lien qui la porte (vignette d'une vidéo).
- * `onPlay` : la vidéo peut se lire ici (écran Feeds seulement, `useFeedVideo`) — le rond Play
+ * `onPlay` : la vidéo peut se lire ici (Feeds, `ProfilePostCard` ; `useFeedVideo`) — le rond Play
  * devient un bouton posé au-dessus du lien étiré de la carte ; sans lui, le tap passe au lien.
  */
 export function MediaTile({
@@ -213,7 +225,7 @@ export function shownMedia(media: readonly FeedMedia[]): FeedMedia[] {
 
 /**
  * 1 média : le format de la maquette ; 2 : côte à côte ; 3 : un large puis deux ; 4 : deux par deux.
- * `play` (écran Feeds seulement) : une vidéo qui a son adresse se lit à sa place, au tap.
+ * `play` (Feeds, `ProfilePostCard`) : une vidéo qui a son adresse se lit à sa place, au tap.
  */
 export function PostMedia({ media, play }: { media: readonly FeedMedia[]; play?: PostMediaPlay }) {
   const items = shownMedia(media);
@@ -346,13 +358,16 @@ export function ReportButton({ onClick, label }: { onClick: () => void; label: s
   );
 }
 
-export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onReport, onReplies, repliesOpen = false, replies, onTeaser, onBookmark, bookmarkPending = false, quote, playVideos = false, onOpenPost, className }: FeedPostCardProps) {
+export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onReport, onReplies, repliesOpen = false, replies, onTeaser, onBookmark, bookmarkPending = false, quote, playVideos = false, onOpenPost, tipActions = false, openInApp = false, className }: FeedPostCardProps) {
   const t = useTranslations('v3Feed');
   const format = useFormatter();
   const name = authorName(post);
   const handle = authorHandle(post);
   const platforms = postPlatforms(post);
   const href = safeHttpUrl(post.url);
+  const page = openInApp ? feedPostPagePath(post) : null;
+  const trackOpen = () => (onOpenPost ? onOpenPost() : trackUmami('feed_post_open', { network: post.platform }));
+  const stretched = 'absolute inset-0 rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive';
   const compact = (value: number) => format.number(value, { notation: 'compact', maximumFractionDigits: 1 });
   const liked = isActionActive(post, 'like');
   const reposted = isActionActive(post, 'repost');
@@ -380,14 +395,17 @@ export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onRep
 
   return (
     <article className={clsx('relative flex flex-col gap-2 rounded-card bg-surface-raised p-4', className)}>
-      {href ? (
+      {page ? (
+        // prefetch coupé : une fiche relit le post au réseau, un feed en montre des dizaines.
+        <Link href={page} prefetch={false} onClick={trackOpen} aria-label={t('post.openPage', { name })} className={stretched} />
+      ) : href ? (
         <a
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => (onOpenPost ? onOpenPost() : trackUmami('feed_post_open', { network: post.platform }))}
+          onClick={trackOpen}
           aria-label={t('post.open', { name, network: t(`networks.${post.platform}`) })}
-          className="absolute inset-0 rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive"
+          className={stretched}
         />
       ) : null}
 
@@ -415,7 +433,7 @@ export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onRep
       <PostMedia media={post.media} play={playVideos ? { key: post.uri, network: post.platform, author: name } : undefined} />
       {quote}
 
-      <footer className="flex items-center gap-6 pt-1">
+      <footer {...tipAnchor(tipActions ? 'feed_actions' : null)} className="flex items-center gap-6 pt-1">
         <ActionButton
           Glyph={Heart}
           count={compact(post.likes)}

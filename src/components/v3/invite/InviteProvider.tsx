@@ -32,7 +32,7 @@ import { rememberFailedRoute, trackUmami } from '@/lib/v3/umami';
 import { InviteChoice, InviteElsewhere, InviteImageStatus, InviteSectionTitle, type InviteImageState } from './InviteSheetParts';
 
 /**
- * Inviter son réseau (10/12/2026 ; état : `docs/etat/ETAT_invitation.md`) : la sheet Publier en mode
+ * Inviter son réseau (10/12/2026) : la sheet Publier en mode
  * invitation, UNE pour toute l'app, posée par le layout de `/app` et ouverte par `openInvite({ scope,
  * from })` — le bandeau, la ligne des Réglages, l'entrée de la barre desktop, « Partager ma position »
  * de la carte « Vous êtes ici ». Sur `github-main`, la sheet Publier du + de Feeds a son instance à

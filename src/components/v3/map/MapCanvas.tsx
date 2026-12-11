@@ -58,7 +58,8 @@ import {
   type MeSpec,
 } from '@/lib/v3/map/network';
 import { FEED_FOLLOW_DWELL_MS, FEED_FOLLOW_GESTURE_PAUSE_MS, FEED_READING_STYLE, isInFollowZone } from '@/lib/v3/map/feedLink';
-import { boundsCenter, cameraOnLayoutChange, cameraTargetFor, fitZoom, focusOfCamera, freshInitialView, interpolateAroundFocus, mapBounds, rememberedMapView, rememberMapView, toMapSpace, type MapBounds } from '@/lib/v3/map/view';
+import { boundsCenter, cameraOnLayoutChange, cameraTargetFor, fitZoom, focusOfCamera, freshInitialView, interpolateAroundFocus, mapBounds, projectToScreen, rememberedMapView, rememberMapView, toMapSpace, type MapBounds } from '@/lib/v3/map/view';
+import { readTipsState, tipAnchor, TIPS_CHANGE_EVENT } from '@/lib/v3/tips';
 import { ContactAvatar } from '@/components/v3/relations/ContactAvatar';
 import { MapController } from './MapController';
 import { useEdgeArrow } from './useEdgeArrow';
@@ -284,6 +285,11 @@ export type MapCanvasProps = {
   me: MapMe | null;
   /** « Vous ». */
   meLabel: string;
+  /**
+   * Le tutoriel (10/12) : poser sur « Vous » le repère de l'astuce
+   * `map_you` (un point invisible qui suit la caméra), tant que l'astuce n'a pas été vue.
+   */
+  meTip?: boolean;
   /** Nom affiché d'une communauté (catalogue de la version, C6). */
   labelFor: (community: number) => string;
   /** Teinte d'une communauté (catalogue, C6) ; null : couleur neutre. */
@@ -483,6 +489,7 @@ export function MapCanvas({
   onCentreCommunity,
   me,
   meLabel,
+  meTip = false,
   labelFor,
   hueFor,
   bubbleLabelFor,
@@ -2281,6 +2288,7 @@ export function MapCanvas({
         }}
         onError={() => onError()}
       />
+      {meTip ? <MeTipAnchor point={mePoint} viewRef={viewRef} initialView={initialView} size={size} rightInset={rightInset} /> : null}
       {perf ? (
         <div
           ref={perfRef}
@@ -2314,5 +2322,71 @@ export function MapCanvas({
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Un point est « à l'écran » pour l'astuce s'il est à cette distance du bord de la partie visible. */
+const ME_TIP_INSIDE_PX = 24;
+
+/**
+ * Le repère de l'astuce « Ce point, c'est vous » (tutoriel, 10/12) : « Vous » est dessiné par deck.gl,
+ * la bulle a besoin d'un élément. Un rond invisible, posé sur « Vous » et déplacé hors de React à chaque
+ * image (comme la caméra : `viewRef`) ; caché quand « Vous » sort de la partie visible (sous le panneau
+ * desktop compris) — la bulle l'attend. Avant tout geste, deck.gl n'a rien rapporté : la vue de départ
+ * (`initialView`) — sans elle, l'astuce attendait un premier zoom (vu sur la beta, 11/12). Rien n'est posé quand l'astuce a été vue ou le tutoriel éteint.
+ */
+function MeTipAnchor({
+  point,
+  viewRef,
+  initialView,
+  size,
+  rightInset,
+}: {
+  point: readonly [number, number] | null;
+  viewRef: MutableRefObject<{ target: [number, number, number]; zoom: number } | null>;
+  initialView: { target: [number, number, number]; zoom: number } | null;
+  size: { width: number; height: number } | null;
+  rightInset: number;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [wanted, setWanted] = useState(false);
+  useEffect(() => {
+    const read = () => {
+      const state = readTipsState();
+      setWanted(!state.off && !state.seen.includes('map_you'));
+    };
+    read();
+    window.addEventListener(TIPS_CHANGE_EVENT, read);
+    return () => window.removeEventListener(TIPS_CHANGE_EVENT, read);
+  }, []);
+  useEffect(() => {
+    if (!wanted || !point || !size) return;
+    let frame = 0;
+    const tick = () => {
+      frame = window.requestAnimationFrame(tick);
+      const element = ref.current;
+      const view = viewRef.current ?? initialView;
+      if (!element) return;
+      if (!view || document.hidden) {
+        element.style.display = 'none';
+        return;
+      }
+      const [x, y] = projectToScreen(point, view, size);
+      const inside = x >= ME_TIP_INSIDE_PX && x <= size.width - rightInset - ME_TIP_INSIDE_PX && y >= ME_TIP_INSIDE_PX && y <= size.height - ME_TIP_INSIDE_PX;
+      element.style.display = inside ? 'block' : 'none';
+      element.style.transform = `translate(${x}px, ${y}px)`;
+    };
+    tick();
+    return () => window.cancelAnimationFrame(frame);
+  }, [wanted, point, viewRef, initialView, size, rightInset]);
+  if (!wanted || !point) return null;
+  return (
+    <div
+      ref={ref}
+      aria-hidden="true"
+      {...tipAnchor('map_you')}
+      style={{ display: 'none' }}
+      className="pointer-events-none absolute top-0 left-0 -mt-3.5 -ml-3.5 size-7 rounded-pill"
+    />
   );
 }

@@ -7,7 +7,7 @@ import { inviteService } from '@/lib/services/inviteService'
 import type { InviteData } from '@/lib/v3/invite'
 
 /**
- * GET /api/invite — inviter son réseau (10/12/2026 ; `docs/etat/ETAT_invitation.md`) : de quoi écrire
+ * GET /api/invite — inviter son réseau (10/12/2026) : de quoi écrire
  * le texte du post et choisir l'image (`InviteData`).
  * - `found` : la somme des `matched` de l'écran Résultat (même service, même cache) ; null si illisible ;
  * - `community`, `sub` : ceux de `map/me` (`sub` seulement en `source: node`) ; `community` null hors de la carte ;

@@ -158,6 +158,7 @@ export function HomePanelProvider({
   onSearch = false,
   feedFromAddress = false,
   feedPanel = false,
+  fromOnboarding = false,
   pathname = null,
 }: {
   children: ReactNode;
@@ -175,10 +176,19 @@ export function HomePanelProvider({
   feedFromAddress?: boolean;
   /** L'adresse de l'accueil porte `feed=1` (l'entrée Feed de la barre, 13/11) : le panneau déplié. */
   feedPanel?: boolean;
+  /**
+   * L'arrivée de fin d'onboarding (`?from=onboarding`, 11/12) : le panneau déplié. Replié, il est décalé par
+   * un `transform`, qui enfermait l'overlay de position (posé dans `<main>`, en `position: fixed`) dans le
+   * panneau, sur le côté et inerte : « Découvrir ma position » ne se touchait pas, et tout ce qui attend
+   * l'overlay (bandeaux du haut, astuces) attendait.
+   */
+  fromOnboarding?: boolean;
 }) {
   const router = useRouter();
   // Lu au premier rendu seulement, sans rien écrire (le module est partagé par les requêtes du serveur).
-  const [collapsed, setState] = useState(() => rememberedCollapsed ?? (pathname ? panelStartsCollapsed(pathname, fromAddress) && !feedPanel : false));
+  const [collapsed, setState] = useState(() =>
+    fromOnboarding ? false : rememberedCollapsed ?? (pathname ? panelStartsCollapsed(pathname, fromAddress) && !feedPanel : false),
+  );
   const collapsedRef = useRef(collapsed);
   collapsedRef.current = collapsed;
   // Le panneau déplié par une communauté choisie : la retirer le replie de nouveau.

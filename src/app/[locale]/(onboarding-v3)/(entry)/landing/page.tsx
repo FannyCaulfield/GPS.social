@@ -7,7 +7,7 @@ import { SITE_NAME, publicAlternates, siteUrl } from '@/lib/v3/seo';
 import { LandingScreen } from './LandingScreen';
 
 /**
- * Le titre, et l'aperçu d'un lien vers la landing (10/12/2026, `docs/etat/ETAT_invitation.md`) : ce que X,
+ * Le titre, et l'aperçu d'un lien vers la landing (10/12/2026) : ce que X,
  * LinkedIn, Mastodon, Bluesky montrent sous un lien vers gps.social — le lien d'une invitation compris
  * (LinkedIn ne prend que l'adresse : la carte du lien est tout ce qu'il montre). Une image fixe par langue
  * (`public/v3/og/landing-<langue>.png`, 1200 × 630, `src/scripts/og-landing-image.tsx`), jamais celle de la personne.

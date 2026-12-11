@@ -292,6 +292,7 @@
     "incognito": "Explore incognito",
     "links": {
       "label": "About GPS.social",
+      "howto": "How it works",
       "donate": "Support",
       "privacy": "Privacy",
       "legal": "Legal notice"
@@ -742,6 +743,8 @@
       "identityLink": "Change my name and photo",
       "graphVisibility": "Visibility on the graph",
       "graphVisibilityDescription": "Your name is shown on the graph to other accounts",
+      "tutorial": "Tutorial",
+      "tutorialDescription": "Show a tip the first time you open a screen. Turned back on: all the tips come back.",
       "newsletters": "Newsletters",
       "automaticReconnect": "Automatic reconnection",
       "automaticReconnectDescription": "Follow accounts as soon as they become available",
@@ -869,6 +872,74 @@
       "creditsTitle": "Credits",
       "credits": "This product includes GeoLite2 data created by MaxMind, available from <link>www.maxmind.com</link>."
     },
+    "changelogPage": {
+      "metaTitle": "Version history",
+      "title": "Version history",
+      "intro": "What changed on GPS.social, version by version, since 3.0. The technical details are in <link>the GitLab repository</link>.",
+      "version": "Version {version}",
+      "versions": {
+        "v3_1_7": {
+          "tutorial": "Tips the first time you visit each screen (can be turned off in Settings), and a “How it works” page.",
+          "changelog": "The version history, in “About”.",
+          "postPage": "Tapping a post opens its page in GPS.social, everywhere in the app; its images and the post it quotes show as in the feed.",
+          "videos": "Videos also play on a post’s page, profile cards and post search, one at a time.",
+          "onboardingDesktop": "On a computer, at the end of sign-up, “Discover my position” responds again and the feed opens next to the map.",
+          "blueskyLogin": "Bluesky sign-in is no longer refused by some servers, such as eurosky.social."
+        },
+        "v3_1_6": {
+          "invite": "Invite your network: an invitation post ready to publish, and an image showing your place in your community.",
+          "youtubeShare": "Share a YouTube video from the feeds.",
+          "searchEngines": "GPS.social’s public pages can be found by search engines.",
+          "verifiedIcon": "The “Verified” filter of the feeds is now an icon."
+        },
+        "v3_1_5": {
+          "badges": "A “Certified” or “Verified” badge on members and organisations.",
+          "verifiedFilter": "A “Verified” filter in the feeds.",
+          "accountTransfer": "An account already linked to another profile can be moved to yours.",
+          "archiveDelete": "You can delete your X or LinkedIn archive.",
+          "organizations": "Organisations appear in the map’s “@”.",
+          "myCommunity": "“My community” is worked out from all your linked accounts.",
+          "searchDiscovery": "When the search field is empty, a page suggests what to discover."
+        },
+        "v3_1_4": {
+          "hiddenCommunity": "Accounts from a hidden community no longer show on the map or among the accounts to discover."
+        },
+        "v3_1_3": {
+          "panelOpen": "The panel stays open when you leave a community’s feed for Following or Global.",
+          "postBack": "The back arrow on a post’s page also works after a reload."
+        },
+        "v3_1_2": {
+          "navigation": "Going back is more reliable: to Search, from a post’s page, and Search waits for you for ten minutes after you leave it.",
+          "communityFeedAddress": "A community’s feed has its own address.",
+          "youAreHere": "The “You are here” card on the community map.",
+          "botMessages": "The private messages of the personal support, on Bluesky and Mastodon, are arriving again."
+        },
+        "v3_1_1": {
+          "repliesLive": "Replies under a post show up live, and you can delete yours.",
+          "postPage": "Each post has its own page.",
+          "emoji": "An emoji picker to write your replies.",
+          "profileCard": "The profile card shows the person’s latest post.",
+          "viewChoice": "Your choice between Map and List is remembered.",
+          "bookmarkThumbnails": "Bookmarks have thumbnails.",
+          "consentErrors": "Settings no longer get stuck when you change your consents several times in a row, and errors are shown clearly."
+        },
+        "v3_1_0": {
+          "bookmarks": "Bookmarks: keep a Bluesky or Mastodon post, or a YouTube video, for later.",
+          "replies": "Replies under posts: read them and reply from GPS.social.",
+          "discoverMembers": "“Explore incognito” now lets you search for members too.",
+          "quotedPost": "When a quoted post is unavailable, the reason is shown.",
+          "publicPages": "The Support and Legal notice pages can be read without an account.",
+          "privacyPolicy": "The privacy policy is updated (Google and YouTube data)."
+        },
+        "v3_0": {
+          "newApp": "The new GPS.social: the community map, the feeds, your connections and search, in a single app.",
+          "desktop": "A desktop version, with the map and the feed on the same screen.",
+          "discover": "“Explore incognito”: the community map without creating an account.",
+          "connections": "More reliable connections to Bluesky and Mastodon; the Bluesky connection only asks for the permissions it needs.",
+          "archiveImport": "Importing an X archive is more reliable."
+        }
+      }
+    },
     "reconnectOff": {
       "title": "Turn off automatic reconnection?",
       "body": "{remaining, plural, one {Following in progress stops: # account left to follow.} other {Following in progress stops: # accounts left to follow.}} Follows already made stay.",
@@ -898,7 +969,9 @@
       "cacheReset": "Clear the map cache",
       "cacheResetting": "Clearing…",
       "cacheResetHint": "After reloading the graph in the database. Then reload the page.",
-      "cacheResetDone": "{count, plural, =0 {Nothing to clear.} one {# key cleared. Reload the page.} other {# keys cleared. Reload the page.}}"
+      "cacheResetDone": "{count, plural, =0 {Nothing to clear.} one {# key cleared. Reload the page.} other {# keys cleared. Reload the page.}}",
+      "replayArrival": "Replay the arrival on the map",
+      "replayArrivalHint": "The position overlay and the tips, as at the end of onboarding, on this device."
     },
     "historyPage": {
       "metaTitle": "My history",
@@ -1099,6 +1172,7 @@
       "privacy": "Privacy policy",
       "legal": "Legal notice",
       "source": "Source code (GitLab)",
+      "changelog": "Version history",
       "contact": "Contact the team"
     }
   },
@@ -1684,6 +1758,7 @@
     },
     "post": {
       "open": "Open {name}’s post on {network}",
+      "openPage": "Open {name}’s post",
       "networks": "Posted on {networks}",
       "video": "Video",
       "playVideo": "Play the video here",
@@ -1710,6 +1785,7 @@
     },
     "quote": {
       "open": "Open the post quoted from {name} on {network} (new tab)",
+      "openPage": "Open the post quoted from {name}",
       "openUnavailable": "Quoted post unavailable: see it on {network} (new tab)",
       "unavailableTitle": "Quoted post unavailable",
       "seeOn": "See on {network} →",
@@ -2301,5 +2377,101 @@
       "me": "Me"
     },
     "linkedinCopied": "Text copied: paste it into LinkedIn, and attach the downloaded image if you want it."
+  },
+  "v3Tips": {
+    "label": "Tip",
+    "done": "Got it",
+    "next": "Next",
+    "skip": "Skip tips",
+    "close": "Close the tip",
+    "counter": "{index} / {total}",
+    "counterLabel": "Tip {index} of {total}",
+    "tips": {
+      "map_you": {
+        "title": "This dot is you",
+        "text": "The colours are communities: people who follow each other a lot. Tap one to open it.",
+        "textDesktop": "The colours are communities: people who follow each other a lot. Click a colour to open its page."
+      },
+      "map_lasso": {
+        "title": "“@”: a whole area at once",
+        "text": "Zoom in on a corner of the map, then tap @: you see the accounts on screen and can follow them together.",
+        "textDesktop": "Zoom in on a corner of the map, then click @: you see the accounts on screen and can follow them together."
+      },
+      "map_list": {
+        "title": "The map or the list",
+        "text": "Here are the communities as a list, one by one, with what they talk about right now. The map places them by who follows whom: tap here to go back to it.",
+        "textDesktop": "Here are the communities as a list, one by one, with what they talk about right now. The map places them by who follows whom: click here to go back to it."
+      },
+      "relations_here": {
+        "title": "Your connections are here",
+        "text": "People you follow and people who follow you, across all your networks. Come back with this tab.",
+        "textDesktop": "People you follow and people who follow you, across all your networks. Come back with this entry."
+      },
+      "relations_to_follow": {
+        "title": "Your contacts, found",
+        "text": "“To follow”: people from your networks found on Bluesky and Mastodon. Follow them all at once, or one by one."
+      },
+      "feed_here": {
+        "title": "Your feeds are here",
+        "text": "Posts from your networks and your community, in one place. Come back with this tab."
+      },
+      "feed_tabs": {
+        "title": "Choose what you read",
+        "text": "Following, Global, or a community’s feed: switch between them here."
+      },
+      "feed_actions": {
+        "title": "Your actions go to your networks",
+        "text": "♡ and ↻ act on Bluesky or Mastodon, from your account. The bookmark keeps the post here, for later."
+      },
+      "search_field": {
+        "title": "A person or a community",
+        "text": "Search by name or handle. Below, without typing anything: your community and people to discover."
+      }
+    }
+  },
+  "v3Howto": {
+    "metaTitle": "How it works · GPS.social",
+    "title": "How it works",
+    "close": "Close the How it works page",
+    "settingsRow": "How it works",
+    "settingsRowDescription": "What GPS.social does, screen by screen",
+    "rail": "How it works",
+    "intro": "GPS.social helps you find, on Bluesky and Mastodon, the people you followed elsewhere, and discover the communities around you.",
+    "sections": {
+      "contacts": {
+        "title": "Find your contacts",
+        "text": "Link X (through your archive), Bluesky, Mastodon or LinkedIn: GPS.social finds the people you followed and suggests them in Relations.",
+        "link": "Link a network"
+      },
+      "map": {
+        "title": "The community map",
+        "text": "Each dot is an account; the colours are communities of people who follow each other a lot. Zoom in to see sub-communities, then accounts. The “@” shows the accounts in an area.",
+        "link": "See the map"
+      },
+      "follow": {
+        "title": "Follow",
+        "text": "In Relations, follow your contacts one by one or all at once. With automatic reconnection, those who arrive later are followed for you.",
+        "link": "My relations"
+      },
+      "feed": {
+        "title": "Feeds",
+        "text": "Following, Global or a community’s feed. ♡ and ↻ go to Bluesky or Mastodon, from your account; the bookmark keeps a post here.",
+        "link": "Read the feed"
+      },
+      "search": {
+        "title": "Search",
+        "text": "A person or a community, by name or handle.",
+        "link": "Search"
+      },
+      "data": {
+        "title": "Your data, your choices",
+        "text": "You decide whether your name appears on the map and whether your posts go into feeds. “My history” lists what you did here; you can delete your account at any time.",
+        "link": "My settings"
+      }
+    },
+    "replay": "See the tips again",
+    "replayDone": "Done: the tips will come back on each screen.",
+    "contact": "A question? <link>Contact the team</link>",
+    "position": "Find my position →"
   }
 }

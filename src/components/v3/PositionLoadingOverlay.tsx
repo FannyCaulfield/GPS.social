@@ -7,8 +7,10 @@ import { useEffect, useId, useState, type CSSProperties } from 'react';
 import { fluid } from '@/app/[locale]/(onboarding-v3)/OnboardingShell';
 import { BottomSheetPanel } from '@/components/v3/BottomSheet';
 import { GalaxyBackground } from '@/components/v3/GalaxyBackground';
+import { useHomePanel } from '@/components/v3/HomePanelState';
 import { PrimaryButton } from '@/components/v3/ui/PrimaryButton';
 import { ProgressBar } from '@/components/v3/ui/ProgressBar';
+import { useDesktopLayout } from '@/hooks/useIsDesktop';
 import { useMapLocalize } from '@/hooks/useMapActions';
 import { useMapReady } from '@/hooks/useMapReady';
 import { useOnboardingResults } from '@/hooks/useOnboardingResults';
@@ -230,8 +232,12 @@ export function PositionLoadingOverlay(props: Omit<PositionLoadingSceneProps, 'm
   const t = useTranslations('v3App');
   const mapReady = useMapReady();
   // « Découvrir ma position » recentre la carte sur ma position (C2) ; sans position, l'overlay se
-  // ferme sur la vue d'ensemble (14/10).
+  // ferme sur la vue d'ensemble (14/10). Desktop (11/12) : le panneau du feed se déplie d'abord (la carte
+  // seule reste la règle des autres arrivées), puis la carte se recentre, une fois sa marge à droite
+  // connue — « Vous » n'est pas laissé sous le panneau.
   const localize = useMapLocalize();
+  const desktop = useDesktopLayout();
+  const { setCollapsed } = useHomePanel();
   const { state } = useOnboardingResults();
   const [elapsedMs, setElapsedMs] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -300,7 +306,12 @@ export function PositionLoadingOverlay(props: Omit<PositionLoadingSceneProps, 'm
               relations={contacts}
               onDiscover={() => {
                 setDismissed(true);
-                localize();
+                if (!desktop) {
+                  localize();
+                  return;
+                }
+                setCollapsed(false);
+                window.requestAnimationFrame(() => window.requestAnimationFrame(() => localize()));
               }}
               className="motion-safe:animate-[fadeInUp_0.4s_ease-out]"
             />

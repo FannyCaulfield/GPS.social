@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ABOUT_EVENTS, ABOUT_LINKS, ABOUT_TARGETS, PUBLIC_LINK_EVENTS, PUBLIC_LINK_TARGETS, PUBLIC_LINKS, SOURCE_CODE_URL } from '@/lib/v3/about'
-import { PRIVACY_POLICY_PATH, PUBLIC_DONATE_PATH, PUBLIC_LEGAL_PATH, V3_SETTINGS_LEGAL_PATH } from '@/lib/v3/routes'
+import { PRIVACY_POLICY_PATH, PUBLIC_DONATE_PATH, PUBLIC_HOWTO_PATH, PUBLIC_LEGAL_PATH, V3_SETTINGS_CHANGELOG_PATH, V3_SETTINGS_LEGAL_PATH } from '@/lib/v3/routes'
 import { isUmamiEventName } from '@/lib/v3/umami'
 import { SETTINGS_NAV_EVENTS, SETTINGS_SECTIONS, settingsPlace } from '@/lib/v3/settingsDesktop'
 
@@ -19,11 +19,12 @@ const LEGAL = 'src/components/v3/about/LegalSections.tsx'
 const PUBLIC_LINKS_FILE = 'src/components/v3/about/PublicLinks.tsx'
 
 describe('« À propos » (10/11) : un contenu, deux emballages', () => {
-  it('quatre liens, dans cet ordre ; confidentialité et code source dans un nouvel onglet', () => {
-    expect(ABOUT_LINKS).toEqual(['privacy', 'legal', 'source', 'contact'])
+  it('cinq liens, dans cet ordre ; confidentialité et code source dans un nouvel onglet', () => {
+    expect(ABOUT_LINKS).toEqual(['privacy', 'legal', 'source', 'changelog', 'contact'])
     expect(ABOUT_TARGETS.privacy).toEqual({ kind: 'newTab', href: PRIVACY_POLICY_PATH })
     expect(ABOUT_TARGETS.legal).toEqual({ kind: 'page', href: V3_SETTINGS_LEGAL_PATH })
     expect(ABOUT_TARGETS.source).toEqual({ kind: 'newTab', href: SOURCE_CODE_URL })
+    expect(ABOUT_TARGETS.changelog).toEqual({ kind: 'page', href: V3_SETTINGS_CHANGELOG_PATH })
     expect(ABOUT_TARGETS.contact).toEqual({ kind: 'contact' })
   })
 
@@ -55,6 +56,7 @@ describe('« À propos » (10/11) : un contenu, deux emballages', () => {
     expect(screen).toContain("<SettingsSection title={t('about.title')} {...sectionAnchor('about')}>\n          <SettingsAboutRows />")
     expect(screen.indexOf("sectionAnchor('about')")).toBeGreaterThan(screen.indexOf("<SettingsSection title={t('dev.title')}"))
     expect(settingsPlace(V3_SETTINGS_LEGAL_PATH)).toEqual({ kind: 'sub', section: 'about' })
+    expect(settingsPlace(V3_SETTINGS_CHANGELOG_PATH)).toEqual({ kind: 'sub', section: 'about' })
     expect(read(LEGAL_SCREEN)).toContain('<SettingsSubHeader')
     expect(read(LEGAL_SCREEN)).toContain('<LegalSections />')
   })
@@ -189,9 +191,9 @@ describe('Les pages sans compte (26/11) : Soutenir, Mentions légales, Confident
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
-  it('trois liens côte à côte, dans cet ordre ; un nom Umami par lien et par page d’origine', () => {
-    expect(PUBLIC_LINKS).toEqual(['donate', 'privacy', 'legal'])
-    expect(PUBLIC_LINK_TARGETS).toEqual({ donate: PUBLIC_DONATE_PATH, privacy: PRIVACY_POLICY_PATH, legal: PUBLIC_LEGAL_PATH })
+  it('quatre liens côte à côte, dans cet ordre (« Comment ça marche » le 10/12) ; un nom Umami par lien et par page d’origine', () => {
+    expect(PUBLIC_LINKS).toEqual(['howto', 'donate', 'privacy', 'legal'])
+    expect(PUBLIC_LINK_TARGETS).toEqual({ howto: PUBLIC_HOWTO_PATH, donate: PUBLIC_DONATE_PATH, privacy: PRIVACY_POLICY_PATH, legal: PUBLIC_LEGAL_PATH })
     for (const from of ['landing', 'discover'] as const) {
       for (const link of PUBLIC_LINKS) {
         expect(PUBLIC_LINK_EVENTS[from][link]).toBe(`${from}_${link}_click`)

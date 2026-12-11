@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import { ArrowLeft, ArrowRight, CaretRight, DeviceRotate, Heart, X } from '@phosphor-icons/react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { COMMUNITY_INFLUENCERS_MOBILE, visibleSubCommunities } from '@/lib/v3/communityCard';
 import { BottomSheet } from '@/components/v3/BottomSheet';
 import { useHoveredSub, useSetHoveredSub } from '@/components/v3/HoveredSub';
@@ -14,7 +14,7 @@ import { AccountCardSheets, useAccountCard, type AccountCardLinked, type Account
 import { NetworkBadges } from '@/components/v3/relations/NetworkBadges';
 import { MemberBadge } from '@/components/v3/MemberBadge';
 import { OrganisationTag } from '@/components/v3/OrganisationTag';
-import { useRouter } from '@/i18n/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import type { CommunityCardResponse, CommunityInfluencer } from '@/lib/types/community';
 import type { FeedPost } from '@/lib/types/feed';
 import { MAP_CLUSTERS_REVISION, type GraphMapClustersResponse } from '@/lib/types/graphMap';
@@ -22,6 +22,7 @@ import { useReadyTime } from '@/hooks/useReadyTime';
 import { apiRequest } from '@/lib/v3/apiRequest';
 import { hueColorCss } from '@/lib/v3/map/colors';
 import { safeHttpUrl } from '@/lib/v3/feedScreen';
+import { feedPostPagePath } from '@/lib/v3/postView';
 import { V3_APP_FEED_PATH, V3_COMMUNITY_PARAM, V3_FROM_ONBOARDING_PARAM, V3_FROM_SEARCH_VALUE, V3_SUB_COMMUNITY_PARAM } from '@/lib/v3/routes';
 import { searchAccountLabel } from '@/lib/v3/searchScreen';
 import { trackUmami, type BadgeSource } from '@/lib/v3/umami';
@@ -119,7 +120,28 @@ export type CommunitySheetProps = {
    * « Calculer ma position → », qui mène à l'onboarding.
    */
   ctaLabel?: string;
+  /**
+   * Le tap sur le post ouvre sa fiche (`/app/post/…`, 30/11) au lieu de son réseau. Les
+   * écrans de l'app le passent ; jamais `/discover` (sans compte), ni l'admin.
+   */
+  openPostInApp?: boolean;
 };
+
+/** Le post de la fiche : sa fiche dans l'app (`page`, même onglet), sinon son réseau (nouvel onglet). */
+function CommunityPostLink({ page, href, onClick, label, className, children }: { page: string | null; href: string | null; onClick: () => void; label: string; className: string; children: ReactNode }) {
+  if (page) {
+    return (
+      <Link href={page} prefetch={false} onClick={onClick} aria-label={label} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a href={href ?? undefined} target="_blank" rel="noopener noreferrer" onClick={onClick} aria-label={label} className={className}>
+      {children}
+    </a>
+  );
+}
 
 /**
  * Pastille d'un compte — maquette : un rond de 28px (auteur du post) ou 30px (compte influent) à
@@ -186,6 +208,7 @@ export function CommunitySheetContent({
   badgeSource = 'community',
   onSeeFeed,
   ctaLabel,
+  openPostInApp = false,
   onClose,
   rank = null,
   listCard = false,
@@ -265,6 +288,7 @@ export function CommunitySheetContent({
   const compact = (value: number) => format.number(value, { notation: 'compact', maximumFractionDigits: 1 });
   const picture = post?.media.map((media) => ({ src: safeHttpUrl(media.url), alt: media.alt })).find((media) => media.src);
   const postHref = post ? safeHttpUrl(post.url) : null;
+  const postPage = openPostInApp && post ? feedPostPagePath(post) : null;
   const postAuthor = post ? `@${post.handle.replace(/^@/, '')}` : '';
   const subList = sub ? [] : subCommunities;
   const subsView = visibleSubCommunities(subList, subsOpenFor === community);
@@ -511,17 +535,16 @@ export function CommunitySheetContent({
         {/* La fiche du panneau, sans son feed dessous (09/11) : le post de la fiche mobile (sur le fond
             des posts, `.v3-fiche`), puis le bouton du feed, la capsule de la fiche mobile. */}
         {!listCard && post ? (
-          postHref ? (
-            <a
+          postPage || postHref ? (
+            <CommunityPostLink
+              page={postPage}
               href={postHref}
-              target="_blank"
-              rel="noopener noreferrer"
               onClick={() => trackUmami('community_post_open', { network: post.platform, from: 'sheet' })}
-              aria-label={t('postBy', { name: postAuthor })}
+              label={t('postBy', { name: postAuthor })}
               className={clsx(postFrame, postCard, 'transition-opacity duration-150 hover:opacity-80 motion-reduce:transition-none', TINT_FOCUS)}
             >
               {postBlock}
-            </a>
+            </CommunityPostLink>
           ) : (
             <div className={clsx(postFrame, postCard)}>{postBlock}</div>
           )
@@ -650,17 +673,16 @@ export function CommunitySheetContent({
           du bouton (13/10). */}
       {post || subList.length > 0 || influencers.length > 0 ? (
         <div className={clsx('flex flex-col border-t border-rule', BETWEEN_RULE)}>
-          {post && postHref ? (
-            <a
+          {post && (postPage || postHref) ? (
+            <CommunityPostLink
+              page={postPage}
               href={postHref}
-              target="_blank"
-              rel="noopener noreferrer"
               onClick={() => trackUmami('community_post_open', { network: post.platform, from: inList ? 'list' : 'sheet' })}
-              aria-label={t('postBy', { name: postAuthor })}
+              label={t('postBy', { name: postAuthor })}
               className={clsx(postFrame, 'transition-opacity duration-150 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive motion-reduce:transition-none')}
             >
               {postBlock}
-            </a>
+            </CommunityPostLink>
           ) : post ? (
             <div className={postFrame}>{postBlock}</div>
           ) : null}
@@ -1096,6 +1118,7 @@ function CommunitySheetFrame({
           share={card?.data.share ?? null}
           // La fiche d'une sous-communauté n'a pas de post (un prochain chantier, 19/10).
           post={sub ? null : (card?.data.post ?? null)}
+          openPostInApp
           now={card?.at}
           influencers={influencers}
           onOpenInfluencer={account.open}
@@ -1240,6 +1263,7 @@ export function CommunityPanelFiche({
           onOpenInfluencer={account.open}
           // Le post de la fiche mobile (une sous-communauté n'en a pas, 19/10) et le bouton du feed.
           post={sub ? null : (card?.data.post ?? null)}
+          openPostInApp
           now={card?.at}
           onSeeFeed={onSeeFeed}
           onOpenSub={(key) => {

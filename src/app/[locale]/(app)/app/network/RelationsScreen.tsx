@@ -483,7 +483,8 @@ export function RelationsScreen({
       <StickyScreenHeader retracted={chrome.retracted} onFocus={chrome.reveal}>
         <RelationsTitle counts={relationsCounts} jobRunning={followJob.active} onOpenJob={() => openJobSheet('title')} />
         <RelationTabs
-          tabs={tabs.map((id) => ({ id }))}
+          // Le tutoriel (10/12) : l'astuce « Vos contacts, retrouvés » montre « À suivre », pas quand la liste est vide.
+          tabs={tabs.map((id) => ({ id, tip: id === 'to_follow' && toFollowEmpty === false ? 'relations_to_follow' : undefined }))}
           active={activeTab}
           onChange={(tab) => {
             changeTab(tab);

@@ -292,6 +292,7 @@
     "incognito": "Explorer incognito",
     "links": {
       "label": "Informations sur GPS.social",
+      "howto": "Comment ça marche",
       "donate": "Soutenir",
       "privacy": "Confidentialité",
       "legal": "Mentions légales"
@@ -742,6 +743,8 @@
       "identityLink": "Changer mon nom et ma photo",
       "graphVisibility": "Visibilité sur le graphe",
       "graphVisibilityDescription": "Votre nom est affiché sur le graphe pour les autres comptes",
+      "tutorial": "Tutoriel d’utilisation",
+      "tutorialDescription": "Montrer une astuce la première fois que vous ouvrez un écran. Rallumé : toutes les astuces reviennent.",
       "newsletters": "Newsletters",
       "automaticReconnect": "Reconnexion automatique",
       "automaticReconnectDescription": "Suivre les comptes dès qu’ils deviennent disponibles",
@@ -869,6 +872,74 @@
       "creditsTitle": "Crédits",
       "credits": "Ce service utilise les données GeoLite2 créées par MaxMind, disponibles sur <link>www.maxmind.com</link>."
     },
+    "changelogPage": {
+      "metaTitle": "Historique des versions",
+      "title": "Historique des versions",
+      "intro": "Ce qui a changé sur GPS.social, version après version, depuis la 3.0. Le détail technique est sur <link>le dépôt GitLab</link>.",
+      "version": "Version {version}",
+      "versions": {
+        "v3_1_7": {
+          "tutorial": "Des astuces au premier passage sur chaque écran (à couper dans les Réglages), et une page « Comment ça marche ».",
+          "changelog": "L’historique des versions, dans « À propos ».",
+          "postPage": "Toucher un post ouvre sa page dans GPS.social, partout dans l’app ; ses images et le post qu’il cite s’y affichent comme dans le feed.",
+          "videos": "Les vidéos se lisent aussi sur la page d’un post, les cartes de profil et la recherche de posts, une seule à la fois.",
+          "onboardingDesktop": "Sur ordinateur, à la fin de l’inscription, « Découvrir ma position » répond de nouveau et le feed s’ouvre à côté de la carte.",
+          "blueskyLogin": "La connexion Bluesky n’est plus refusée par certains serveurs, comme eurosky.social."
+        },
+        "v3_1_6": {
+          "invite": "Inviter son réseau : un post d’invitation prêt à publier, et une image qui montre votre place dans votre communauté.",
+          "youtubeShare": "Partager une vidéo YouTube depuis les feeds.",
+          "searchEngines": "Les pages publiques de GPS.social peuvent être trouvées par les moteurs de recherche.",
+          "verifiedIcon": "Le filtre « Vérifiés » des feeds devient une icône."
+        },
+        "v3_1_5": {
+          "badges": "Un badge « Certifié » ou « Vérifié » sur les membres et les organisations.",
+          "verifiedFilter": "Un filtre « Vérifiés » dans les feeds.",
+          "accountTransfer": "Un compte déjà relié à un autre profil peut être rattaché au vôtre.",
+          "archiveDelete": "Vous pouvez supprimer votre archive X ou LinkedIn.",
+          "organizations": "Les organisations apparaissent dans le « @ » de la carte.",
+          "myCommunity": "« Ma communauté » se calcule d’après tous vos comptes reliés.",
+          "searchDiscovery": "Quand le champ de la recherche est vide, une page vous propose quoi découvrir."
+        },
+        "v3_1_4": {
+          "hiddenCommunity": "Les comptes d’une communauté masquée ne s’affichent plus sur la carte ni parmi les comptes à découvrir."
+        },
+        "v3_1_3": {
+          "panelOpen": "Le panneau reste ouvert quand vous quittez le feed d’une communauté pour Mes abonnements ou Global.",
+          "postBack": "La flèche de retour de la page d’un post marche aussi après un rechargement."
+        },
+        "v3_1_2": {
+          "navigation": "Les retours en arrière sont plus sûrs : vers la Recherche, depuis la page d’un post, et la Recherche vous attend dix minutes après l’avoir quittée.",
+          "communityFeedAddress": "Le feed d’une communauté a sa propre adresse.",
+          "youAreHere": "La carte « Vous êtes ici » sur la carte des communautés.",
+          "botMessages": "Les messages privés de l’accompagnement, sur Bluesky et Mastodon, arrivent de nouveau."
+        },
+        "v3_1_1": {
+          "repliesLive": "Les réponses sous un post s’affichent en direct, et vous pouvez supprimer la vôtre.",
+          "postPage": "Chaque post a sa page.",
+          "emoji": "Un sélecteur d’emojis pour écrire vos réponses.",
+          "profileCard": "La carte de profil montre le dernier post de la personne.",
+          "viewChoice": "Votre choix entre Carte et Liste est gardé.",
+          "bookmarkThumbnails": "Les signets ont des vignettes.",
+          "consentErrors": "Les Réglages ne bloquent plus quand on change ses consentements plusieurs fois de suite, et une erreur s’y affiche clairement."
+        },
+        "v3_1_0": {
+          "bookmarks": "Les signets : gardez un post de Bluesky, de Mastodon ou une vidéo YouTube pour plus tard.",
+          "replies": "Les réponses sous les posts : les lire et répondre depuis GPS.social.",
+          "discoverMembers": "« Explorer incognito » permet aussi de chercher des membres.",
+          "quotedPost": "Quand un post cité n’est pas disponible, la raison s’affiche.",
+          "publicPages": "Les pages Soutenir et Mentions légales se lisent sans compte.",
+          "privacyPolicy": "La politique de confidentialité est mise à jour (données de Google et de YouTube)."
+        },
+        "v3_0": {
+          "newApp": "La nouvelle version de GPS.social : la carte des communautés, les feeds, vos relations et la recherche, dans une seule app.",
+          "desktop": "Une version pour ordinateur, avec la carte et le feed sur le même écran.",
+          "discover": "« Explorer incognito » : la carte des communautés sans créer de compte.",
+          "connections": "Des connexions à Bluesky et à Mastodon plus fiables ; la connexion Bluesky ne demande que les droits dont elle a besoin.",
+          "archiveImport": "L’import d’une archive X, plus fiable."
+        }
+      }
+    },
     "reconnectOff": {
       "title": "Désactiver la reconnexion automatique ?",
       "body": "{remaining, plural, one {Le suivi en cours s’arrête : # compte reste à suivre.} other {Le suivi en cours s’arrête : # comptes restent à suivre.}} Les abonnements déjà faits restent.",
@@ -898,7 +969,9 @@
       "cacheReset": "Vider le cache de la carte",
       "cacheResetting": "Vidage en cours…",
       "cacheResetHint": "Après un rechargement du graphe en base. Rechargez ensuite la page.",
-      "cacheResetDone": "{count, plural, =0 {Rien à vider.} one {# clé effacée. Rechargez la page.} other {# clés effacées. Rechargez la page.}}"
+      "cacheResetDone": "{count, plural, =0 {Rien à vider.} one {# clé effacée. Rechargez la page.} other {# clés effacées. Rechargez la page.}}",
+      "replayArrival": "Rejouer l’arrivée sur la carte",
+      "replayArrivalHint": "L’overlay de position et les astuces, comme à la fin de l’onboarding, sur cet appareil."
     },
     "historyPage": {
       "metaTitle": "Mon historique",
@@ -1099,6 +1172,7 @@
       "privacy": "Politique de confidentialité",
       "legal": "Mentions légales",
       "source": "Code source (GitLab)",
+      "changelog": "Historique des versions",
       "contact": "Contacter l’équipe"
     }
   },
@@ -1684,6 +1758,7 @@
     },
     "post": {
       "open": "Ouvrir le post de {name} sur {network}",
+      "openPage": "Ouvrir le post de {name}",
       "networks": "Publié sur {networks}",
       "video": "Vidéo",
       "playVideo": "Lire la vidéo ici",
@@ -1710,6 +1785,7 @@
     },
     "quote": {
       "open": "Ouvrir le post cité de {name} sur {network} (nouvel onglet)",
+      "openPage": "Ouvrir le post cité de {name}",
       "openUnavailable": "Post cité non disponible : le voir sur {network} (nouvel onglet)",
       "unavailableTitle": "Post cité non disponible",
       "seeOn": "Voir sur {network} →",
@@ -2301,5 +2377,101 @@
       "me": "Moi"
     },
     "linkedinCopied": "Texte copié : collez-le dans LinkedIn, et joignez l’image téléchargée si vous la voulez."
+  },
+  "v3Tips": {
+    "label": "Astuce",
+    "done": "Compris",
+    "next": "Suivant",
+    "skip": "Passer les astuces",
+    "close": "Fermer l’astuce",
+    "counter": "{index} / {total}",
+    "counterLabel": "Astuce {index} sur {total}",
+    "tips": {
+      "map_you": {
+        "title": "Ce point, c’est vous",
+        "text": "Les couleurs sont des communautés : des gens qui se suivent beaucoup entre eux. Touchez-en une pour l’ouvrir.",
+        "textDesktop": "Les couleurs sont des communautés : des gens qui se suivent beaucoup entre eux. Cliquez sur une couleur pour ouvrir sa fiche."
+      },
+      "map_lasso": {
+        "title": "Le « @ » : toute une zone d’un coup",
+        "text": "Rapprochez-vous d’un coin de la carte, puis touchez @ : vous voyez les comptes à l’écran et pouvez les suivre ensemble.",
+        "textDesktop": "Rapprochez-vous d’un coin de la carte, puis cliquez sur @ : vous voyez les comptes à l’écran et pouvez les suivre ensemble."
+      },
+      "map_list": {
+        "title": "La carte ou la liste",
+        "text": "Voici les communautés en liste, une par une, avec leurs sujets du moment. La carte, elle, les place selon qui suit qui : touchez ici pour y revenir.",
+        "textDesktop": "Voici les communautés en liste, une par une, avec leurs sujets du moment. La carte, elle, les place selon qui suit qui : cliquez ici pour y revenir."
+      },
+      "relations_here": {
+        "title": "Ici, vos relations",
+        "text": "Les personnes que vous suivez et celles qui vous suivent, sur tous vos réseaux. Revenez-y par cet onglet.",
+        "textDesktop": "Les personnes que vous suivez et celles qui vous suivent, sur tous vos réseaux. Revenez-y par cette entrée."
+      },
+      "relations_to_follow": {
+        "title": "Vos contacts, retrouvés",
+        "text": "« À suivre » : les personnes de vos réseaux retrouvées sur Bluesky et Mastodon. Suivez-les toutes d’un coup, ou une par une."
+      },
+      "feed_here": {
+        "title": "Ici, vos feeds",
+        "text": "Les posts de vos réseaux et de votre communauté, au même endroit. Revenez-y par cet onglet."
+      },
+      "feed_tabs": {
+        "title": "Choisissez ce que vous lisez",
+        "text": "Mes abonnements, Global, ou le feed d’une communauté : passez de l’un à l’autre ici."
+      },
+      "feed_actions": {
+        "title": "Vos gestes partent sur vos réseaux",
+        "text": "♡ et ↻ agissent sur Bluesky ou Mastodon, depuis votre compte. Le signet garde le post ici, pour plus tard."
+      },
+      "search_field": {
+        "title": "Une personne ou une communauté",
+        "text": "Cherchez par son nom ou son pseudo. En dessous, sans rien taper : votre communauté et des personnes à découvrir."
+      }
+    }
+  },
+  "v3Howto": {
+    "metaTitle": "Comment ça marche · GPS.social",
+    "title": "Comment ça marche",
+    "close": "Fermer la page Comment ça marche",
+    "settingsRow": "Comment ça marche",
+    "settingsRowDescription": "Ce que fait GPS.social, écran par écran",
+    "rail": "Comment ça marche",
+    "intro": "GPS.social vous aide à retrouver, sur Bluesky et Mastodon, les personnes que vous suiviez ailleurs, et à découvrir les communautés autour de vous.",
+    "sections": {
+      "contacts": {
+        "title": "Retrouver vos contacts",
+        "text": "Reliez X (par votre archive), Bluesky, Mastodon ou LinkedIn : GPS.social retrouve les personnes que vous suiviez et vous les propose dans Relations.",
+        "link": "Relier un réseau"
+      },
+      "map": {
+        "title": "La carte des communautés",
+        "text": "Chaque point est un compte ; les couleurs, des communautés de gens qui se suivent beaucoup entre eux. Rapprochez-vous pour voir les sous-communautés, puis les comptes. Le « @ » montre les comptes d’une zone.",
+        "link": "Voir la carte"
+      },
+      "follow": {
+        "title": "Suivre",
+        "text": "Dans Relations, suivez vos contacts un par un ou tous d’un coup. Avec la reconnexion automatique, ceux qui arrivent plus tard sont suivis pour vous.",
+        "link": "Mes relations"
+      },
+      "feed": {
+        "title": "Les feeds",
+        "text": "Mes abonnements, Global ou le feed d’une communauté. ♡ et ↻ partent sur Bluesky ou Mastodon, depuis votre compte ; le signet garde un post ici.",
+        "link": "Lire le feed"
+      },
+      "search": {
+        "title": "Chercher",
+        "text": "Une personne ou une communauté, par son nom ou son pseudo.",
+        "link": "Rechercher"
+      },
+      "data": {
+        "title": "Vos données, vos choix",
+        "text": "Vous décidez si votre nom apparaît sur la carte et si vos posts entrent dans les feeds. « Mon historique » liste ce que vous avez fait ici ; vous pouvez supprimer votre compte à tout moment.",
+        "link": "Mes réglages"
+      }
+    },
+    "replay": "Revoir les astuces",
+    "replayDone": "C’est noté : les astuces reviendront sur chaque écran.",
+    "contact": "Une question ? <link>Contacter l’équipe</link>",
+    "position": "Calculer ma position →"
   }
 }

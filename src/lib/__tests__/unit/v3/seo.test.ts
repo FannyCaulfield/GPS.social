@@ -33,7 +33,7 @@ describe('robots.txt', () => {
   })
 
   it('la beta ferme tout et ne donne pas de sitemap', async () => {
-    process.env.NEXTAUTH_URL = 'https://app.beta.v2.helloquitx.com'
+    process.env.NEXTAUTH_URL = 'https://beta.example.org'
     expect(robots()).toEqual({ rules: { userAgent: '*', disallow: ['/'] } })
     expect(sitemap()).toEqual([])
   })

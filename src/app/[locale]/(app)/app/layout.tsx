@@ -16,6 +16,7 @@ import { InviteBanner } from '@/components/v3/invite/InviteEntries';
 import { InviteProvider } from '@/components/v3/invite/InviteProvider';
 import { VideoShareProvider } from '@/components/v3/feed/VideoShareProvider';
 import { ThemeRoot } from '@/components/v3/ThemeRoot';
+import { TipBubble } from '@/components/v3/TipBubble';
 import { SurveyBanner } from '@/components/v3/survey/SurveyEntries';
 import { ViewerAccountsProvider } from '@/components/v3/ViewerAccountsProvider';
 import { accountCardTargets } from '@/lib/onboarding/accountCardTargets';
@@ -58,12 +59,16 @@ export const dynamic = 'force-dynamic';
  * tous les onglets, le bandeau du haut « en cours » au retour d'un détour, puis celui de fin quand
  * les syncs en cours à l'arrivée sont finis ; rien n'est lu en continu si rien ne tourne.
  * L'avis des beta testeurs (`SurveyBanner`, 13/11) : le bandeau du haut, à chaque visite tant que la
- * première partie n'est pas envoyée, quand le haut de l'écran est libre.
- * Inviter son réseau (`InviteProvider`, 10/12, `docs/etat/ETAT_invitation.md`) : une sheet Publier en
+ * première partie n'est pas envoyée, après l'overlay de position. Les bandeaux du haut (récupération, avis
+ * beta, invitation) partagent une colonne : affichés ensemble, ils s'empilent (11/12).
+ * Inviter son réseau (`InviteProvider`, 10/12) : une sheet Publier en
  * mode invitation pour toute l'app (`openInvite` : le bandeau `InviteBanner`, une seule fois après
  * Communauté, Feeds et Relations vus ; les Réglages ; la barre desktop ; la carte « Vous êtes ici »).
- * Partager une vidéo YouTube (`VideoShareProvider`, 10/12, `docs/etat/ETAT_feeds_actions.md`) : la sheet
+ * Partager une vidéo YouTube (`VideoShareProvider`, 10/12) : la sheet
  * Publier, la vidéo jointe, ouverte par « Partager » de toute carte vidéo de l'app (`openShare`).
+ * Le tutoriel (`TipBubble`, 10/12) : une astuce au premier passage sur la
+ * carte, Relations, Feeds et la Recherche — une bulle à côté de l'élément montré, une à la fois, quand ni
+ * overlay ni sheet n'occupe l'écran, sous les bandeaux du haut ; retenue sur l'appareil.
  * Desktop (à partir de 1024px, DK1, `docs/etat/ETAT_desktop.md`) : le shell passe en ligne — la
  * barre latérale (`DesktopRail`, cachée sous le seuil) à gauche, `<main>` à droite ; la NavTab et
  * l'en-tête mobile sont cachés en CSS. `AppViewModePing` : `app_view_desktop` / `app_view_mobile`.
@@ -100,11 +105,17 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <FeedConsentPrompt hasPostingAccount={viewer.linked.bluesky || viewer.linked.mastodon} />
         </Suspense>
         {notice ? <IdentityNotice notice={notice} /> : null}
-        <AppSyncWatcher />
-        {/* L'avis des beta testeurs (13/11, sur la beta seulement) : le bandeau, à chaque visite. */}
-        <SurveyBanner />
-        {/* Inviter son réseau (10/12) : le bandeau, une seule fois, jamais avec celui de l'avis beta. */}
-        <InviteBanner />
+        {/* Les bandeaux du haut (11/12) : une seule colonne, l'un sous l'autre, jamais l'un sur l'autre. Par-dessus
+            l'en-tête, au-dessus de la colonne ; pas par-dessus une sheet (z-50). */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex flex-col items-center gap-2 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] desktop:left-[88px]">
+          <AppSyncWatcher />
+          {/* L'avis des beta testeurs (13/11, sur la beta seulement) : le bandeau, à chaque visite. */}
+          <SurveyBanner />
+          {/* Inviter son réseau (10/12) : le bandeau, une seule fois, jamais à une visite où celui de l'avis beta est dû. */}
+          <InviteBanner />
+        </div>
+        {/* Le tutoriel (10/12) : la bulle d'une astuce au premier passage sur un écran, quand l'écran est libre. */}
+        <TipBubble />
         <AppViewModePing />
         {/* La page d'entrée dans l'app : « ← » d'une fiche de post n'en sort pas (04/12). */}
         <AppEntryNote />

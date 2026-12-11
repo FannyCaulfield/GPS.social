@@ -117,6 +117,7 @@ function CommunityColumn({ state, unsupported = false, onSeeMap, onSeeFeed, onOp
                   size={card.size}
                   share={card.share}
                   post={card.post}
+                  openPostInApp
                   now={state.at}
                   influencers={card.influencers}
                   rank={card.rank}
@@ -279,6 +280,7 @@ function CommunityMosaic({
                 size={chosen.size}
                 share={chosen.share}
                 post={chosen.post}
+                openPostInApp
                 now={at}
                 influencers={chosen.influencers}
                 rank={chosen.rank}

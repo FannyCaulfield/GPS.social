@@ -5,6 +5,7 @@ import { GearSix, Graph, Megaphone, UsersFour, type Icon } from '@phosphor-icons
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { APP_TABS, tabForPath, type AppTab } from '@/lib/v3/appTabs';
+import { tipAnchor } from '@/lib/v3/tips';
 
 /**
  * NavTab — barre d'onglets en bas de l'app v3. Figma kJkLML7HU3it5iJ2aT2yQP : composant 1:1420,
@@ -22,6 +23,8 @@ import { APP_TABS, tabForPath, type AppTab } from '@/lib/v3/appTabs';
  *   (`translate`), jamais `display: none` ni `visibility` : elle reste atteignable au clavier, et
  *   `onFocus` la fait revenir. Hauteur fixe de 85px + zone sûre, reprise par `--v3-nav-space`
  *   (globals.css) : la changer ici demande de la changer là.
+ * - Les onglets Feeds et Relations portent le repère des astuces « Ici, vos feeds » et « Ici, vos relations »
+ *   (tutoriel, 11/12).
  */
 
 const ICONS: Record<AppTab, Icon> = { map: Graph, network: UsersFour, feed: Megaphone, settings: GearSix };
@@ -60,6 +63,7 @@ export function NavTab({
               <Link
                 href={href}
                 aria-current={isActive ? 'page' : undefined}
+                {...tipAnchor(id === 'feed' ? 'feed_here' : id === 'network' ? 'relations_here' : null)}
                 className={clsx(
                   'flex h-15 flex-col items-center justify-center gap-1 rounded-field',
                   'font-body text-micro leading-flat font-medium whitespace-nowrap',

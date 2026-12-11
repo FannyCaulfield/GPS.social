@@ -166,6 +166,8 @@ const COLOR_GROUPS: ColorGroup[] = [
       { token: '--color-panel-border', utility: 'border-panel', usage: 'Desktop : contour du panneau de l’accueil', backdrop: 'bg-panel' },
       { token: '--color-reading-ring', utility: 'border-reading', usage: 'Desktop : bord du post lu du panneau (DK4, box-shadow) ; rose plein en dark', backdrop: 'bg-panel' },
       { token: '--color-reading-glow', utility: 'border-reading-glow', usage: 'Desktop : halo du post lu du panneau (DK4, box-shadow)', backdrop: 'bg-panel' },
+      { token: '--color-tip', utility: 'bg-(--color-tip)', usage: 'La bulle d’une astuce (tutoriel, 10/12) : light, le fond des toasts ; dark, la surface violet nuit des sheets' },
+      { token: '--color-tip-border', utility: 'border-(--color-tip-border)', usage: 'Le bord de la bulle d’une astuce (dark seulement)', backdrop: 'bg-(--color-tip)' },
       { token: '--color-tab-border', utility: 'border-tab', usage: 'Contour des onglets de Relations', backdrop: 'bg-surface-soft' },
       { token: '--color-map-control-border', utility: 'border-map-control', usage: 'Carte : bouton d’échelle au repos', backdrop: 'bg-surface-raised' },
       { token: '--color-text-on-bg-accent', utility: 'border-on-bg-accent', usage: 'Cadre du bloc « Connectez-vous » (Relations)', backdrop: 'bg-page' },

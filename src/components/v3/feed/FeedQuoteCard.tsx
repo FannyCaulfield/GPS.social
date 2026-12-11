@@ -6,6 +6,8 @@ import type { ReactNode } from 'react';
 import type { FeedMedia, FeedQuote } from '@/lib/types/feed';
 import { authorHandle, authorName, safeHttpUrl } from '@/lib/v3/feedScreen';
 import { trackUmami } from '@/lib/v3/umami';
+import { Link } from '@/i18n/navigation';
+import { feedPostPagePath } from '@/lib/v3/postView';
 import { MediaTile, PostMedia, shownMedia } from '@/components/v3/feed/FeedPostCard';
 
 /**
@@ -16,8 +18,9 @@ import { MediaTile, PostMedia, shownMedia } from '@/components/v3/feed/FeedPostC
  * comprenait pas) : tout son texte, puis ses images comme celles d'un post (`PostMedia`). Rendu par FeedScreen sous un post qui cite (`post.quote`, route
  * `GET /api/contents/feed`, service migration 026).
  *
- * - Tout le bloc ouvre le post cité sur son réseau, nouvel onglet, posé au-dessus du lien étiré de
- *   la carte ; le texte d'origine est du texte simple (aucun lien cliquable : pas d'ancre dans une
+ * - Tout le bloc ouvre le post cité, posé au-dessus du lien étiré de la carte : **sa fiche**
+ *   (`/app/post/…`, même onglet) avec `openInApp` (30/11 : l'app, pas l'admin), sinon son réseau,
+ *   nouvel onglet ; le texte d'origine est du texte simple (aucun lien cliquable : pas d'ancre dans une
  *   ancre) ; ni compteurs, ni actions, ni citation dans la citation (un niveau).
  * - Umami (05/11) : `feed_quote_open` / `feed_quote_unavailable_open` `{network}` au tap.
  * - `compactMedia` (Fanny, 26/11 : deux grandes images l'une sous l'autre « rend chelou ») : quand le
@@ -33,7 +36,14 @@ import { MediaTile, PostMedia, shownMedia } from '@/components/v3/feed/FeedPostC
 const BLOCK = 'relative z-10 flex flex-col gap-1 border-l-4 border-strong py-1 pl-3';
 const LINK = 'text-left transition-opacity duration-150 hover:opacity-80 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive';
 
-function QuoteLink({ href, label, onOpen, children }: { href: string | null; label: string; onOpen: () => void; children: ReactNode }) {
+function QuoteLink({ href, page = null, label, onOpen, children }: { href: string | null; page?: string | null; label: string; onOpen: () => void; children: ReactNode }) {
+  if (page) {
+    return (
+      <Link href={page} prefetch={false} aria-label={label} onClick={onOpen} className={clsx(BLOCK, LINK)}>
+        {children}
+      </Link>
+    );
+  }
   if (!href) return <div className={BLOCK}>{children}</div>;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label} onClick={onOpen} className={clsx(BLOCK, LINK)}>
@@ -56,10 +66,12 @@ function QuoteThumbnail({ media }: { media: readonly FeedMedia[] }) {
   );
 }
 
-export function FeedQuoteCard({ quote, compactMedia = false }: { quote: FeedQuote; compactMedia?: boolean }) {
+export function FeedQuoteCard({ quote, compactMedia = false, openInApp = false }: { quote: FeedQuote; compactMedia?: boolean; openInApp?: boolean }) {
   const t = useTranslations('v3Feed');
   const network = t(`networks.${quote.platform}`);
   const href = safeHttpUrl(quote.url);
+  // La fiche du post cité (30/11), dans l'app seulement ; un post cité non disponible garde « Voir sur … ».
+  const page = openInApp && quote.status !== 'unavailable' ? feedPostPagePath(quote) : null;
 
   if (quote.status === 'unavailable') {
     return (
@@ -79,7 +91,7 @@ export function FeedQuoteCard({ quote, compactMedia = false }: { quote: FeedQuot
   const media = shownMedia(quote.media);
   const textBlock = text ? <p className="min-w-0 flex-1 font-body text-label leading-[1.3] font-medium break-words whitespace-pre-line text-strong">{text}</p> : null;
   return (
-    <QuoteLink href={href} label={t('quote.open', { name, network })} onOpen={() => trackUmami('feed_quote_open', { network: quote.platform })}>
+    <QuoteLink href={href} page={page} label={page ? t('quote.openPage', { name }) : t('quote.open', { name, network })} onOpen={() => trackUmami('feed_quote_open', { network: quote.platform })}>
       <span className="flex min-w-0 items-baseline gap-2">
         <span className="min-w-0 truncate font-display text-label leading-[normal] text-title">{name}</span>
         {handle && handle !== name ? <span className="min-w-0 truncate font-body text-micro leading-[normal] font-medium text-subtle">{handle}</span> : null}

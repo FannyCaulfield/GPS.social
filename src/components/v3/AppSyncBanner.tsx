@@ -741,17 +741,15 @@ function AppSyncTracker({ watch: initialWatch, tracked: initialTracked, seen: in
   return (
     <>
       {readResults ? <ResultsReader onResults={setResults} /> : null}
-      {/* En haut de l'app, par-dessus l'en-tête, au-dessus de la colonne ; pas par-dessus une sheet (z-50).
-          `data-v3-top-banner` : le bandeau de l'avis des beta testeurs attend qu'il soit parti. */}
-      <div data-v3-top-banner className="pointer-events-none absolute inset-x-0 top-0 z-40 flex justify-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))] desktop:left-[88px]">
-        <div className="pointer-events-auto w-full max-w-[380px]">
-          <AppSyncBannerContent
-            view={stage === 'running' ? { kind: 'running', lines, compact } : { kind: 'finished', ...finished }}
-            onLineFilled={onLineFilled}
-            onOpen={open}
-            onClose={close}
-          />
-        </div>
+      {/* Dans la colonne des bandeaux du haut (layout de `/app`), le premier ; `data-v3-top-banner` : la bulle
+          d'une astuce se pose sous lui. */}
+      <div data-v3-top-banner="" className="pointer-events-auto w-full max-w-[380px]">
+        <AppSyncBannerContent
+          view={stage === 'running' ? { kind: 'running', lines, compact } : { kind: 'finished', ...finished }}
+          onLineFilled={onLineFilled}
+          onOpen={open}
+          onClose={close}
+        />
       </div>
       <BottomSheet open={errorSheetOpen} onOpenChange={(next) => (next ? undefined : close())} label={t('label')}>
         <AppSyncErrorSheetContent finished={finished} onClose={close} onReconnect={reconnectJob} />

@@ -38,6 +38,8 @@
   --color-panel-border: rgba(33, 22, 82, 0.08);
   --color-reading-ring: rgba(214, 52, 111, 0.8); /* desktop DK4 : bord du post lu du panneau (esquisse D3 v2, --color-brand à 80 %) */
   --color-reading-glow: rgba(214, 52, 111, 0.35); /* desktop DK4 : halo du post lu */
+  --color-tip: #180f40; /* la bulle d'une astuce (tutoriel, 10/12) : light, le fond des toasts (--color-surface-inverse) */
+  --color-tip-border: transparent;
   --color-panel-solid: rgba(245, 245, 247, 0.88); /* en-tête collé dans le panneau (pastilles), sous le flou */
   /* Desktop (DK2) : les textes de la fiche du panneau (esquisse D2 v2 134:9012, dark : blancs) ; en
      light, déduit : bleu nuit. Son fond : `.v3-fiche` (globals.css). */
@@ -226,6 +228,8 @@
   --color-panel-border: rgba(255, 255, 255, 0.08);
   --color-reading-ring: #d6346f; /* dark : --color-brand plein (à 80 %, il se perdait sur le verre foncé, 06/11) */
   --color-reading-glow: rgba(214, 52, 111, 0.7);
+  --color-tip: #1e1550; /* dark : la surface violet nuit des sheets, avec une bordure */
+  --color-tip-border: rgba(220, 212, 255, 0.28);
   --color-panel-solid: rgba(24, 15, 64, 0.85);
   --color-surface-soft: rgba(105, 73, 246, 0.3);
   --color-search-active: #d3c9fd;

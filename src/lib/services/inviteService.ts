@@ -6,7 +6,7 @@ import { isSafeImageUrl } from '@/lib/security/safeImageFetch'
 import { pickInviteSubs, type InviteData, type InviteSubPlace } from '@/lib/v3/invite'
 
 /**
- * Inviter son réseau (10/12/2026 ; `docs/etat/ETAT_invitation.md`) : de quoi écrire le texte et
+ * Inviter son réseau (10/12/2026) : de quoi écrire le texte et
  * dessiner l'image, pour `GET /api/invite` et `GET /api/invite/image`. Rien n'est gardé ici : chaque
  * morceau vient d'un service qui a déjà son cache.
  * - `found` : la somme des `matched` de l'écran Résultat (`onboardingResultsService`, même cache) ;

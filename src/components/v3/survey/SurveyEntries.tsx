@@ -108,17 +108,17 @@ export function SurveyBannerContent({ onOpen, onClose }: { onOpen: () => void; o
   );
 }
 
-/** Ce qui occupe déjà le haut de l'écran : une couche bloquante, ou le bandeau de la récupération des réseaux. */
-const TOP_TAKEN = '[data-v3-blocking-overlay], [data-v3-top-banner]';
+/** Ce qui occupe l'écran : l'overlay de position. Les autres bandeaux du haut ne le retiennent pas : ils s'empilent (11/12). */
+const TOP_TAKEN = '[data-v3-blocking-overlay]';
 const CHECK_MS = 1000;
 
 /**
  * Le bandeau « Vous testez la beta : donnez-nous votre avis → » (13/11), posé par le layout de
  * `/app` : dès la 1ʳᵉ visite (un onglet ouvert sur `/app`), à chaque visite ; sa croix le cache
  * jusqu'à la visite suivante, la première partie (Contexte) envoyée le retire pour de bon (Fanny, 20/11),
- * retenu sur l'appareil. Il attend que le haut de
- * l'écran soit libre (bandeau de la récupération, overlay de position) et ne s'affiche pas sur la page de
- * l'avis. Umami : `beta_survey_banner_view` (une fois), `beta_survey_open_banner`, `beta_survey_banner_close`.
+ * retenu sur l'appareil. Il attend l'overlay de position,
+ * se range sous le bandeau de la récupération s'il est là (la colonne des bandeaux du haut, layout de `/app`)
+ * et ne s'affiche pas sur la page de l'avis. Umami : `beta_survey_banner_view` (une fois), `beta_survey_open_banner`, `beta_survey_banner_close`.
  */
 export function SurveyBanner() {
   const pathname = usePathname();
@@ -157,16 +157,16 @@ export function SurveyBanner() {
 
   if (!shown || !state) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex justify-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))] desktop:left-[88px]">
-      <div className="pointer-events-auto w-full max-w-[380px]">
-        <SurveyBannerContent
-          onOpen={() => trackUmami(BETA_SURVEY_EVENTS.openBanner)}
-          onClose={() => {
-            trackUmami(BETA_SURVEY_EVENTS.bannerClose);
-            setState(writeSurveyState({ closedVisit: state.visits }));
-          }}
-        />
-      </div>
+    // `data-v3-top-banner` (11/12) : marqué comme les autres bandeaux du haut, pour que la bulle d'une astuce se
+    // pose sous lui au lieu de le couvrir.
+    <div data-v3-top-banner="" className="pointer-events-auto w-full max-w-[380px]">
+      <SurveyBannerContent
+        onOpen={() => trackUmami(BETA_SURVEY_EVENTS.openBanner)}
+        onClose={() => {
+          trackUmami(BETA_SURVEY_EVENTS.bannerClose);
+          setState(writeSurveyState({ closedVisit: state.visits }));
+        }}
+      />
     </div>
   );
 }

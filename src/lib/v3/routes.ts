@@ -97,6 +97,12 @@ export const V3_APP_DONATE_PATH = `${V3_APP_PATH}/soutenir`;
  */
 export const V3_APP_SURVEY_PATH = `${V3_APP_PATH}/avis`;
 /**
+ * La page « Comment ça marche » dans l'app (le tutoriel, 10/12) : les
+ * liens « → » vers chaque écran et « Revoir les astuces ». Ouverte par Réglages › À propos et la carte
+ * « À propos » de la barre desktop ; sur desktop, dans le panneau, comme la page du don.
+ */
+export const V3_APP_HOWTO_PATH = `${V3_APP_PATH}/comment-ca-marche`;
+/**
  * La fiche d'un post (27/11) : `/app/post/<id>`, `<id>` = l'adresse du post en base64url
  * (`src/lib/v3/postView.ts`).
  */
@@ -114,6 +120,8 @@ export const V3_SETTINGS_HISTORY_PATH = `${V3_APP_SETTINGS_PATH}/history`;
 export const V3_SETTINGS_BOOKMARKS_PATH = `${V3_APP_SETTINGS_PATH}/bookmarks`;
 /** Réglages › Mentions légales (« À propos », 10/11). */
 export const V3_SETTINGS_LEGAL_PATH = `${V3_APP_SETTINGS_PATH}/legal`;
+/** Réglages › Historique des versions (« À propos », 11/12) : les versions publiées depuis la 3.0. */
+export const V3_SETTINGS_CHANGELOG_PATH = `${V3_APP_SETTINGS_PATH}/changelog`;
 /** La politique de confidentialité : page publique (connecté ou non), au dessin du v3 depuis le 13/11 ; ouverte par « À propos ». */
 export const PRIVACY_POLICY_PATH = '/privacy_policy';
 /**
@@ -123,6 +131,8 @@ export const PRIVACY_POLICY_PATH = '/privacy_policy';
  */
 export const PUBLIC_DONATE_PATH = '/soutenir';
 export const PUBLIC_LEGAL_PATH = '/mentions-legales';
+/** « Comment ça marche » sans compte (la page est publique) : ouverte depuis la Landing et `/discover`. */
+export const PUBLIC_HOWTO_PATH = '/comment-ca-marche';
 /**
  * « Revenir à l'appli » de la page 404 et des pages publiques (politique de confidentialité 13/11,
  * Soutenir et Mentions légales 26/11) : l'app pour

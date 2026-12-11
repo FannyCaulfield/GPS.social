@@ -62,6 +62,7 @@ import { MeCardSheet, type MeCardCommunityFrom, type MeCardData } from './MeCard
 import { useInvite } from '@/components/v3/invite/InviteProvider';
 import { meCardFollowers, meCardFollowing } from '@/lib/v3/map/meCard';
 import { useClusterShapes } from './useClusterShapes';
+import { TIP_LIST_VIEW_EVENT } from '@/lib/v3/tips';
 
 /** deck.gl ne tourne que dans le navigateur : import dynamique, sans SSR. */
 const MapCanvas = dynamic(() => import('./MapCanvas').then((module) => module.MapCanvas), { ssr: false });
@@ -962,6 +963,14 @@ export function CommunityMap({
     },
     [closeSelection],
   );
+  // Le tutoriel (11/12) : « La carte ou la liste » montre la liste — la bulle la demande en paraissant (pas un
+  // geste de la personne : pas de `map_view_list_click`).
+  useEffect(() => {
+    if (isPublic) return;
+    const showListForTip = () => applyView('list');
+    window.addEventListener(TIP_LIST_VIEW_EVENT, showListForTip);
+    return () => window.removeEventListener(TIP_LIST_VIEW_EVENT, showListForTip);
+  }, [isPublic, applyView]);
   const switchView = useCallback(
     (next: 'map' | 'list') => {
       trackUmami(`map_view_${next}_click`);
@@ -1466,6 +1475,8 @@ export function CommunityMap({
           namesStatus={namesStatus}
           me={shownMe}
           meLabel={t('me')}
+          // Le tutoriel (10/12) : le repère de l'astuce « Ce point, c'est vous », sur l'accueil seulement.
+          meTip={onHome && !isPublic}
           labelFor={labelFor}
           hueFor={hueFor}
           bubbleLabelFor={bubbleLabelFor}

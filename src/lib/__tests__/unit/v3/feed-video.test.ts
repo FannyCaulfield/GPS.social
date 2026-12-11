@@ -138,8 +138,19 @@ describe('où le lecteur existe (17/11 : jamais dans l’admin)', () => {
     expect(FEED_SCREEN.match(/\bplayVideos\b/g)?.length).toBe(2)
   })
 
+  it('la fiche d’un post, les cartes de profil, la recherche de posts (ProfilePostCard) lisent aussi les vidéos (30/11)', () => {
+    const card = read('src/components/v3/relations/ProfilePostCard.tsx')
+    expect(card).toContain('<FeedVideoPlaybackProvider>')
+    expect(card.match(/\bplayVideos\b/g)?.length).toBe(2)
+  })
+
+  it('une seule vidéo à la fois dans toute l’app : lancer une vidéo arrête celle des autres providers', () => {
+    const player = read('src/components/v3/feed/FeedVideoPlayer.tsx')
+    expect(player).toContain('window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: id }))')
+    expect(player).toContain('if ((event as CustomEvent<string>).detail !== id) setActive(null)')
+  })
+
   it.each([
-    'src/components/v3/relations/ProfilePostCard.tsx',
     'src/components/v3/feed/FeedQuoteCard.tsx',
   ])('%s ne lit pas les vidéos', (path) => {
     const source = read(path)

@@ -372,6 +372,8 @@ export function FeedScreen({
   /* ── Ce qui s'affiche ────────────────────────────────────────────────── */
 
   const posts = feed.response?.posts ?? [];
+  // Le tutoriel (10/12) : le premier post qui a ses gestes ♡ ↻ (une vidéo YouTube n'en a pas).
+  const firstNetworkPostIndex = posts.findIndex((post) => post.platform !== 'youtube');
   const body = feedBody({ loading: feed.loading, response: feed.response, code: feed.code });
   // Umami (02/12) : le temps d'attente du feed, de l'ouverture de l'écran aux premiers posts (ou au feed
   // vide), `perf_feed_ready_*` avec le feed regardé. Un feed repris de la mémoire (F12) s'affiche sans
@@ -858,8 +860,11 @@ export function FeedScreen({
                         pending={{ like: actions.isPending(post.uri, 'like'), repost: actions.isPending(post.uri, 'repost') }}
                         onBookmark={() => void bookmarks.toggle(post)}
                         bookmarkPending={bookmarks.isPending(post.uri)}
-                        quote={post.quote ? <FeedQuoteCard quote={post.quote} compactMedia={shownMedia(post.media).length > 0} /> : null}
+                        quote={post.quote ? <FeedQuoteCard quote={post.quote} compactMedia={shownMedia(post.media).length > 0} openInApp /> : null}
                         playVideos
+                        openInApp
+                        // Le tutoriel (10/12) : la rangée d'actions du premier post Bluesky ou Mastodon de la liste.
+                        tipActions={index === firstNetworkPostIndex}
                       />
                     )}
                   </li>

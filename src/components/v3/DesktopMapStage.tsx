@@ -18,7 +18,7 @@ import type { GraphVersion } from '@/lib/types/graphMap';
 import { desktopMapMode, isDesktopHomePath, type HomeSelection } from '@/lib/v3/desktop';
 import { mapAccountParam } from '@/lib/v3/mapAccount';
 import { communityParam, focusSubParam, subCommunityParam } from '@/lib/v3/mapParams';
-import { V3_APP_COMMUNITY_PATH, V3_COMMUNITY_FEED_PARAM, V3_MAP_ACCOUNT_PARAM } from '@/lib/v3/routes';
+import { V3_APP_COMMUNITY_PATH, V3_COMMUNITY_FEED_PARAM, V3_FROM_ONBOARDING_PARAM, V3_FROM_ONBOARDING_VALUE, V3_MAP_ACCOUNT_PARAM } from '@/lib/v3/routes';
 
 /**
  * DK5 (06/11 ; `docs/etat/ETAT_desktop.md`) : ce que la carte du layout de `/app` partage avec
@@ -46,6 +46,8 @@ export function DesktopAppProviders({ children }: { children: ReactNode }) {
   const feedFromAddress = known && params.get(V3_COMMUNITY_FEED_PARAM) === '1';
   // `feed=1` sans communauté : l'entrée Feed de la barre (13/11), le panneau déplié sur le feed.
   const feedPanel = home && params.get(V3_COMMUNITY_FEED_PARAM) === '1';
+  // La fin de l'onboarding (11/12) : le panneau déplié, l'overlay de position sur tout l'écran.
+  const fromOnboarding = home && params.get(V3_FROM_ONBOARDING_PARAM) === V3_FROM_ONBOARDING_VALUE;
   const selection = useMemo<HomeSelection>(
     () => (selectionKey ? { community: Number(selectionKey.split(':')[0]), sub: selectionKey.split(':')[1] || null } : null),
     [selectionKey],
@@ -60,6 +62,7 @@ export function DesktopAppProviders({ children }: { children: ReactNode }) {
           onSearch={desktopMapMode(pathname) === 'search'}
           feedFromAddress={feedFromAddress}
           feedPanel={feedPanel}
+          fromOnboarding={fromOnboarding}
           pathname={pathname}
         >
           <RelationsMapProvider>

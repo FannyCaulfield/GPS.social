@@ -21,7 +21,7 @@ import { trackUmami } from '@/lib/v3/umami';
 import { useInvite } from './InviteProvider';
 
 /**
- * Les entrées « Inviter mon réseau » (10/12/2026 ; `docs/etat/ETAT_invitation.md`) : le bandeau du haut
+ * Les entrées « Inviter mon réseau » (10/12/2026) : le bandeau du haut
  * de l'app (une seule fois), la ligne des Réglages (section « À propos », au-dessus de « Soutenir
  * GPS.social »), l'entrée « Inviter » de la barre desktop (au-dessus de « Soutenir »). La carte « Vous
  * êtes ici » a la sienne (`MeCardSheet`, « Partager ma position »). Toutes ouvrent `openInvite`.
@@ -85,17 +85,18 @@ export function InviteBannerContent({ onOpen, onClose }: { onOpen: () => void; o
   );
 }
 
-/** Ce qui occupe déjà le haut de l'écran : une couche bloquante, ou un autre bandeau. */
-const TOP_TAKEN = '[data-v3-blocking-overlay], [data-v3-top-banner]';
+/** Ce qui occupe l'écran : l'overlay de position. Les autres bandeaux du haut ne le retiennent pas : ils s'empilent (11/12). */
+const TOP_TAKEN = '[data-v3-blocking-overlay]';
 const CHECK_MS = 1000;
 
 /**
- * « Vos contacts ne sont pas tous ici. Invitez-les » (G, `312:43`), posé par le layout de `/app` : une
+ * « Vos contacts ne sont pas tous ici. Invitez-les » (G), posé par le layout de `/app` : une
  * fois Communauté, Feeds et Relations vus (sur desktop, l'accueil vaut Communauté et Feeds), il paraît
  * à la visite suivante, une seule fois — toucher ouvre la sheet, la croix le retire pour de bon. Il
- * attend que le haut de l'écran soit libre et ne paraît jamais à une visite où celui de l'avis beta est
- * dû (il attend une autre visite). Retenu sur l'appareil (`localStorage`), rien en base. Il se marque
- * `data-v3-top-banner` : celui de l'avis beta l'attend. Umami : `invite_banner_click`,
+ * attend l'overlay de position, se range sous le bandeau de la récupération s'il est là (la colonne des
+ * bandeaux du haut, layout de `/app`) et ne paraît jamais à une visite où celui de l'avis beta est dû (il
+ * attend une autre visite). Retenu sur l'appareil (`localStorage`), rien en base. `data-v3-top-banner` : la
+ * bulle d'une astuce se pose sous lui. Umami : `invite_banner_click`,
  * `invite_banner_dismiss`.
  */
 export function InviteBanner() {
@@ -146,20 +147,18 @@ export function InviteBanner() {
   if (!shown || !state || !invite) return null;
   const finish = () => setState(writeInviteState({ ...readInviteState(), done: true }));
   return (
-    <div data-v3-top-banner="" className="pointer-events-none absolute inset-x-0 top-0 z-40 flex justify-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))] desktop:left-[88px]">
-      <div className="pointer-events-auto w-full max-w-[380px]">
-        <InviteBannerContent
-          onOpen={() => {
-            trackUmami('invite_banner_click');
-            finish();
-            invite.openInvite({ from: 'banner' });
-          }}
-          onClose={() => {
-            trackUmami('invite_banner_dismiss');
-            finish();
-          }}
-        />
-      </div>
+    <div data-v3-top-banner="" className="pointer-events-auto w-full max-w-[380px]">
+      <InviteBannerContent
+        onOpen={() => {
+          trackUmami('invite_banner_click');
+          finish();
+          invite.openInvite({ from: 'banner' });
+        }}
+        onClose={() => {
+          trackUmami('invite_banner_dismiss');
+          finish();
+        }}
+      />
     </div>
   );
 }

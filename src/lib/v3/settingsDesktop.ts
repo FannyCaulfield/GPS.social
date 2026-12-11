@@ -3,6 +3,7 @@ import {
   V3_SETTINGS_ARCHIVE_PATH,
   V3_SETTINGS_CONSENT_PATH,
   V3_SETTINGS_IDENTITY_PATH,
+  V3_SETTINGS_CHANGELOG_PATH,
   V3_SETTINGS_LEGAL_PATH,
   V3_SETTINGS_NEWSLETTERS_PATH,
   V3_SETTINGS_HISTORY_PATH,
@@ -22,7 +23,7 @@ import {
  * la section des archives paraissait vide ; comme D10). Sous le seuil, rien ne change : toutes les
  * sections, l'une sous l'autre.
  */
-/** « À propos » en dernier (10/11), comme sur mobile ; sa sous-page : Mentions légales. */
+/** « À propos » en dernier (10/11), comme sur mobile ; ses sous-pages : Mentions légales, Historique des versions (11/12). */
 export const SETTINGS_SECTIONS = ['networks', 'data', 'account', 'about'] as const
 export type SettingsSectionKey = (typeof SETTINGS_SECTIONS)[number]
 
@@ -74,6 +75,7 @@ const SUB_PAGE_SECTIONS: ReadonlyArray<readonly [string, SettingsSectionKey]> = 
   [V3_SETTINGS_IDENTITY_PATH, 'account'],
   [V3_SETTINGS_ARCHIVE_PATH, 'networks'],
   [V3_SETTINGS_LEGAL_PATH, 'about'],
+  [V3_SETTINGS_CHANGELOG_PATH, 'about'],
 ]
 
 /**

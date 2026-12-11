@@ -10,6 +10,8 @@ import type { FeedReportReason } from '@/lib/v3/feedReport';
 import type { V3Theme } from '@/lib/v3/theme';
 import type { AppSyncNetworks } from '@/lib/v3/appSyncSheet';
 import type { SurveyStepId } from '@/lib/v3/betaSurvey';
+import { HOWTO_SECTIONS } from '@/lib/v3/howto';
+import { TIP_EVENT_KINDS, TIP_HANDOFF_EVENTS, TIP_IDS } from '@/lib/v3/tips';
 
 /**
  * Umami n'est utilisé que sur le parcours v3 (le script est chargé par
@@ -39,7 +41,7 @@ import type { SurveyStepId } from '@/lib/v3/betaSurvey';
  * « À propos » (10/11) : `rail_about_click` (la carte « À propos » ouverte depuis la barre
  * desktop), puis un nom par lien et par endroit — `rail_about_<lien>_click` dans la carte,
  * `settings_about_<lien>_click` dans la section des Réglages (mobile et desktop) ; `<lien>` :
- * `privacy`, `legal`, `source`, `contact` (ABOUT_EVENTS, `src/lib/v3/about.ts`). « Contacter
+ * `privacy`, `legal`, `source`, `changelog` (11/12), `contact` (ABOUT_EVENTS, `src/lib/v3/about.ts`). « Contacter
  * l'équipe » compte aussi `support_open`.
  * Le don (13/11) : `rail_donate_click` (l'entrée « Soutenir » de la barre desktop),
  * `settings_donate_click` (la ligne « Soutenir GPS.social » des Réglages), `donate_sheet_open`
@@ -202,14 +204,16 @@ function umamiEventList() {
     'rail_about_privacy_click',
     'rail_about_legal_click',
     'rail_about_source_click',
+    'rail_about_changelog_click',
     'rail_about_contact_click',
     'settings_about_privacy_click',
     'settings_about_legal_click',
     'settings_about_source_click',
+    'settings_about_changelog_click',
     'settings_about_contact_click',
     'rail_donate_click',
     'settings_donate_click',
-    // Inviter son réseau (Fanny, 10/12 ; docs/etat/ETAT_invitation.md) : `invite_post_error` et
+    // Inviter son réseau (10/12) : `invite_post_error` et
     // `invite_image_error` portent `{code}` ; jamais le texte du post ni l'adresse de la photo.
     'invite_banner_click',
     'invite_banner_dismiss',
@@ -244,6 +248,20 @@ function umamiEventList() {
     'discover_donate_click',
     'discover_privacy_click',
     'discover_legal_click',
+    // Le tutoriel (10/12 ; TIP_IDS, HOWTO_SECTIONS) : par astuce, la bulle
+    // affichée, « Compris » / « Suivant » / ✕, « Passer les astuces » ; l'interrupteur des Réglages (la valeur
+    // posée sur l'appareil) ; les entrées de la page « Comment ça marche », « Revoir les astuces », ses liens « → ».
+    ...TIP_IDS.flatMap((a) => TIP_EVENT_KINDS.map((b) => `tip_${a}_${b}` as const)),
+    // Mobile (11/12) : « Suivant » de la dernière astuce d'un écran, qui ouvre l'onglet suivant (carte → Feed → Relations).
+    ...TIP_HANDOFF_EVENTS,
+    'settings_tutorial_on',
+    'settings_tutorial_off',
+    'settings_howto_open',
+    'rail_about_howto_click',
+    'landing_howto_click',
+    'discover_howto_click',
+    'howto_replay_tips_click',
+    ...HOWTO_SECTIONS.map((a) => `howto_${a}_click` as const),
     // Avis des beta testeurs (13/11, questionnaire du designer le 20/11 ; BETA_SURVEY_EVENTS, SURVEY_STEPS) :
     // exception assumée à « jamais de texte saisi » — les réponses en données, les textes libres et l'e-mail tels quels.
     'beta_survey_open_settings',

@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FEED_VIDEO_PLAY_EVENTS, HLS_LIGHT_CONFIG, isHlsUrl, type FeedVideoNetwork } from '@/lib/v3/feedVideo';
 import { trackUmami } from '@/lib/v3/umami';
 
@@ -9,10 +9,11 @@ import { trackUmami } from '@/lib/v3/umami';
  * Lire une vidéo dans le feed (17/11 ; règles : `src/lib/v3/feedVideo.ts`). NON DESSINÉ :
  * le lecteur prend la place de l'image fixe, dans la même boîte.
  *
- * - **Un seul lecteur à la fois** : `FeedVideoPlaybackProvider` (posé par `FeedScreen` autour de la
- *   liste, et nulle part ailleurs) garde la vidéo en cours ; en lancer une autre détruit la première.
- *   Sans provider (admin, carte de profil, vitrine), `useFeedVideo` rend null : l'image fixe et son
- *   rond Play, le tap ouvre le post.
+ * - **Un seul lecteur à la fois, dans toute l'app** : `FeedVideoPlaybackProvider` (posé par
+ *   `FeedScreen` autour de la liste, et par `ProfilePostCard` : fiche d'un post, cartes de profil,
+ *   recherche de posts, 30/11) garde la vidéo en cours ; en lancer une autre, sous n'importe
+ *   quel provider, détruit la première. Sans provider (admin, vitrine), `useFeedVideo` rend null :
+ *   l'image fixe et son rond Play, le tap ouvre le post.
  * - **Créé au tap, jamais avant** ; **détruit** quand il sort entièrement de l'écran (défilement,
  *   panneau replié ou caché), quand une autre vidéo part, quand la pastille change (le provider est
  *   recréé), quand on quitte l'écran. Détruire = `hls.destroy()`, la source retirée, `load()` :
@@ -39,15 +40,32 @@ type Playback = {
 
 const PlaybackContext = createContext<Playback | null>(null);
 
+/** Une vidéo lancée sous un provider arrête celle des autres (30/11) : une seule à la fois dans l'app. */
+const PLAY_EVENT = 'v3-feed-video-play';
+
 export function FeedVideoPlaybackProvider({ children }: { children: ReactNode }) {
+  const id = useId();
   const [active, setActive] = useState<string | null>(null);
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
-  const play = useCallback((key: string) => setActive(key), []);
+  const play = useCallback(
+    (key: string) => {
+      setActive(key);
+      window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: id }));
+    },
+    [id],
+  );
   const stop = useCallback((key: string) => setActive((current) => (current === key ? null : current)), []);
   const fail = useCallback((key: string) => {
     setFailed((current) => new Set(current).add(key));
     setActive((current) => (current === key ? null : current));
   }, []);
+  useEffect(() => {
+    const onPlay = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== id) setActive(null);
+    };
+    window.addEventListener(PLAY_EVENT, onPlay);
+    return () => window.removeEventListener(PLAY_EVENT, onPlay);
+  }, [id]);
   const value = useMemo(() => ({ active, failed, play, stop, fail }), [active, failed, play, stop, fail]);
   return <PlaybackContext.Provider value={value}>{children}</PlaybackContext.Provider>;
 }

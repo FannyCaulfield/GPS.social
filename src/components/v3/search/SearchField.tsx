@@ -5,6 +5,7 @@ import { MagnifyingGlass, X } from '@phosphor-icons/react';
 import { useTranslations } from 'next-intl';
 import { useId, type Ref } from 'react';
 import { SEARCH_INPUT_MAX_LENGTH } from '@/lib/v3/searchScreen';
+import { tipAnchor } from '@/lib/v3/tips';
 
 /**
  * Champ de recherche — Figma « SearchField » 93:8191 : 356×56, rayon 12, bordure violette, loupe
@@ -27,6 +28,7 @@ export function SearchField({
   onClear,
   onSubmit,
   hint,
+  tip = false,
   className,
 }: {
   ref?: Ref<HTMLInputElement>;
@@ -36,6 +38,8 @@ export function SearchField({
   onSubmit?: () => void;
   /** Texte sous le champ (« trois caractères au moins ») ; la région d'annonce reste montée. */
   hint?: string | null;
+  /** Le tutoriel (10/12) : le champ est l'élément montré par l'astuce « Une personne ou une communauté ». */
+  tip?: boolean;
   className?: string;
 }) {
   const t = useTranslations('v3Search.field');
@@ -55,6 +59,7 @@ export function SearchField({
         {t('label')}
       </label>
       <div
+        {...tipAnchor(tip ? 'search_field' : null)}
         className={clsx(
           'group flex h-14 items-center gap-3 rounded-field border-control border-interactive pr-1.5 pl-4 text-interactive',
           'transition-[box-shadow,color] duration-150 motion-reduce:transition-none',

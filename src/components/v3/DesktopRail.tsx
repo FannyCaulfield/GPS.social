@@ -11,6 +11,7 @@ import { SurveyRailEntry } from '@/components/v3/survey/SurveyEntries';
 import { Link, usePathname } from '@/i18n/navigation';
 import { DESKTOP_TABS, desktopRailEntry, isDonatePath, type DesktopTab } from '@/lib/v3/appTabs';
 import { homePanelShowsFiche } from '@/lib/v3/desktop';
+import { tipAnchor } from '@/lib/v3/tips';
 import { DONATE_EVENTS } from '@/lib/v3/donate';
 import { V3_APP_COMMUNITY_PATH, V3_APP_DONATE_PATH } from '@/lib/v3/routes';
 import { trackUmami } from '@/lib/v3/umami';
@@ -123,6 +124,7 @@ export function DesktopRail({ active, className }: { active?: DesktopTab | null;
                 href={href}
                 onClick={() => onEntry(id)}
                 aria-current={isActive ? 'page' : undefined}
+                {...tipAnchor(id === 'network' ? 'relations_here' : null)}
                 className={railEntryClasses(isActive)}
               >
                 <TabIcon aria-hidden="true" focusable="false" size={28} className="shrink-0" />
@@ -136,7 +138,7 @@ export function DesktopRail({ active, className }: { active?: DesktopTab | null;
         <div aria-hidden="true" className="w-12 border-t border-rail" />
         {/* L'avis des beta testeurs (13/11), sur la beta seulement : à côté de « Soutenir ». */}
         <SurveyRailEntry entryClassName={railEntryClasses} onOpen={onPanelEntry} />
-        {/* Inviter son réseau (10/12, esquisse F2 307:203) : la sheet de l'invitation, au-dessus de « Soutenir ». */}
+        {/* Inviter son réseau (10/12, esquisse F2) : la sheet de l'invitation, au-dessus de « Soutenir ». */}
         <InviteRailEntry entryClassName={railEntryClasses} />
         <Link
           href={V3_APP_DONATE_PATH}

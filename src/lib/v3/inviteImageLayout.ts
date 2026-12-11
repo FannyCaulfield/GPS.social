@@ -1,8 +1,8 @@
 import { toMapSpace } from '@/lib/v3/map/view'
 
 /**
- * L'image « ma place dans ma communauté » (10/12/2026, variante D « galaxie » choisie par Fanny ;
- * `docs/etat/ETAT_invitation.md`) : la mise en page, pure. Pas de bulles : un nuage de points comme sur
+ * L'image « ma place dans ma communauté » (10/12/2026, variante D « galaxie ») :
+ * la mise en page, pure. Pas de bulles : un nuage de points comme sur
  * la carte — un amas par sous-communauté, posé là où est le disque de son calcul (085), tourné comme
  * la carte (`toMapSpace`) ; la photo à ma place (le « Vous » de `map/me`), son étiquette « Moi · ma
  * sous-communauté » ; les autres sous-communautés nommées en légende, sans se chevaucher (une légende

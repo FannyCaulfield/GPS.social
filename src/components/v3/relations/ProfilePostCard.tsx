@@ -10,6 +10,7 @@ import { FeedQuoteCard } from '@/components/v3/feed/FeedQuoteCard';
 import { FeedReportSheet, reportTargetOf, type FeedReportTarget } from '@/components/v3/feed/FeedReportSheet';
 import { FeedVideoCard } from '@/components/v3/feed/FeedVideoCard';
 import { useVideoShare } from '@/components/v3/feed/VideoShareProvider';
+import { FeedVideoPlaybackProvider } from '@/components/v3/feed/FeedVideoPlayer';
 import { useViewerAccounts } from '@/components/v3/ViewerAccountsProvider';
 import { useFeedActions } from '@/hooks/useFeedActions';
 import { useFeedBookmarks } from '@/hooks/useFeedBookmarks';
@@ -50,7 +51,13 @@ export function ProfilePostCard({
   source,
   onPostChange,
   initialRepliesOpen = false,
+  openOnNetwork = false,
 }: {
+  /**
+   * Le tap ouvre le post sur son réseau (la fiche du post elle-même) ; sinon sa fiche, `/app/post/…`
+   * (30/11). Une vidéo YouTube ouvre toujours YouTube.
+   */
+  openOnNetwork?: boolean;
   post: FeedPost;
   now: number;
   /** La fiche d'un post (27/11) : les réponses dépliées d'emblée. */
@@ -129,48 +136,54 @@ export function ProfilePostCard({
 
   return (
     <>
-      {reported ? null : post.platform === 'youtube' ? (
-        <FeedVideoCard
-          post={post}
-          now={now}
-          onReport={openReport}
-          onBookmark={() => void bookmarks.toggle(post)}
-          bookmarkPending={bookmarks.isPending(post.uri)}
-          onShare={share && post.platform === 'youtube' ? () => share.openShare(post, source ? 'profile' : 'post') : undefined}
-          onOpenPost={onOpenPost}
-        />
-      ) : (
-        <FeedPostCard
-          post={post}
-          now={now}
-          onAction={(action) => void actions.act(post, action)}
-          pending={{ like: actions.isPending(post.uri, 'like'), repost: actions.isPending(post.uri, 'repost') }}
-          onReport={openReport}
-          onReplies={() => toggleReplies()}
-          onTeaser={() => toggleReplies('teaser')}
-          repliesOpen={repliesOpen}
-          replies={
-            repliesOpen ? (
-              <FeedPostReplies
-                post={post}
-                linked={linked}
-                reconnecting={reconnecting}
-                onConnect={(network) => connectNetwork(network, null)}
-                onReconnect={(network) => void reconnectNetwork(network, 'feed_reply_reconnect_click')}
-                onReport={openReplyReport}
-                onCollapse={() => toggleReplies()}
-                hidden={hiddenReplies}
-                now={now}
-                onCountChange={(update) => updatePost(post.uri, (current) => ({ ...current, replies: update(current.replies) }))}
-              />
-            ) : null
-          }
-          onBookmark={() => void bookmarks.toggle(post)}
-          bookmarkPending={bookmarks.isPending(post.uri)}
-          quote={post.quote ? <FeedQuoteCard quote={post.quote} compactMedia={shownMedia(post.media).length > 0} /> : null}
-          onOpenPost={onOpenPost}
-        />
-      )}
+      {/* Les vidéos se lisent ici, comme dans Feeds (30/11) ; une seule à la fois dans toute l'app. */}
+      <FeedVideoPlaybackProvider>
+        {reported ? null : post.platform === 'youtube' ? (
+          <FeedVideoCard
+            post={post}
+            now={now}
+            onReport={openReport}
+            onBookmark={() => void bookmarks.toggle(post)}
+            bookmarkPending={bookmarks.isPending(post.uri)}
+            onShare={share && post.platform === 'youtube' ? () => share.openShare(post, source ? 'profile' : 'post') : undefined}
+            onOpenPost={onOpenPost}
+            playVideos
+          />
+        ) : (
+          <FeedPostCard
+            post={post}
+            now={now}
+            onAction={(action) => void actions.act(post, action)}
+            pending={{ like: actions.isPending(post.uri, 'like'), repost: actions.isPending(post.uri, 'repost') }}
+            onReport={openReport}
+            onReplies={() => toggleReplies()}
+            onTeaser={() => toggleReplies('teaser')}
+            repliesOpen={repliesOpen}
+            replies={
+              repliesOpen ? (
+                <FeedPostReplies
+                  post={post}
+                  linked={linked}
+                  reconnecting={reconnecting}
+                  onConnect={(network) => connectNetwork(network, null)}
+                  onReconnect={(network) => void reconnectNetwork(network, 'feed_reply_reconnect_click')}
+                  onReport={openReplyReport}
+                  onCollapse={() => toggleReplies()}
+                  hidden={hiddenReplies}
+                  now={now}
+                  onCountChange={(update) => updatePost(post.uri, (current) => ({ ...current, replies: update(current.replies) }))}
+                />
+              ) : null
+            }
+            onBookmark={() => void bookmarks.toggle(post)}
+            bookmarkPending={bookmarks.isPending(post.uri)}
+            quote={post.quote ? <FeedQuoteCard quote={post.quote} compactMedia={shownMedia(post.media).length > 0} openInApp /> : null}
+            onOpenPost={onOpenPost}
+            openInApp={!openOnNetwork}
+            playVideos
+          />
+        )}
+      </FeedVideoPlaybackProvider>
 
       <FeedActionSheet
         state={actions.sheet}

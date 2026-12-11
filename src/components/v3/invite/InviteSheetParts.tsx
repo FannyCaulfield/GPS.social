@@ -11,8 +11,8 @@ import { INVITE_IMAGE_FILENAME, linkedInShareUrl, xShareUrl, type InviteScope } 
 import { trackUmami } from '@/lib/v3/umami';
 
 /**
- * Les morceaux de la sheet Publier en mode invitation (10/12/2026 ; esquisses C `306:51`, D `306:183`,
- * E `307:31`) : le choix « Ma communauté » / « Ma sous-communauté », l'état de l'image (elle se dessine,
+ * Les morceaux de la sheet Publier en mode invitation (10/12/2026 ; esquisses C, D,
+ * E) : le choix « Ma communauté » / « Ma sous-communauté », l'état de l'image (elle se dessine,
  * elle a échoué, elle est retirée), « Ailleurs ». Sans état propre à la sheet : `InviteProvider` les
  * pose dans `FeedComposeSheet` (`slots`) ; la vitrine les montre seuls.
  */
@@ -128,7 +128,7 @@ function OutlineButton({ icon: Glyph, label, ariaLabel, onClick, disabled }: { i
  * fichier, sinon le texte et son lien), « Copier le texte et le lien » quand rien d'autre n'est possible ;
  * sur desktop, copier, télécharger l'image, LinkedIn (le lien), X (le texte) dans un nouvel onglet.
  * LinkedIn ne prend que l'adresse (ni texte ni image venus d'un autre site) : le texte est copié avant
- * d'ouvrir l'onglet, et la sheet dit de le coller (10/12, Fanny) ; l'aperçu du lien vient des balises de la landing.
+ * d'ouvrir l'onglet, et la sheet dit de le coller (10/12) ; l'aperçu du lien vient des balises de la landing.
  * `primary` : sans réseau lié, « Partager… » est l'action principale (maquette D). Umami :
  * `invite_native_share_click` / `_done`, `invite_copy_click`, `invite_image_download_click`,
  * `invite_linkedin_click`, `invite_x_click`. Jamais le texte.

@@ -1,15 +1,16 @@
 'use client';
 
 import clsx from 'clsx';
-import { ArrowUpRight, CaretRight, EnvelopeSimple, GitlabLogo, Scales, ShieldCheck, X, type Icon } from '@phosphor-icons/react';
+import { ArrowUpRight, CaretRight, EnvelopeSimple, GitlabLogo, Lightbulb, Scales, ShieldCheck, Tag, X, type Icon } from '@phosphor-icons/react';
 import { useTranslations } from 'next-intl';
 import { forwardRef, type ReactNode } from 'react';
 import { Link } from '@/i18n/navigation';
 import { ABOUT_EVENTS, ABOUT_LINKS, ABOUT_TARGETS, type AboutLink } from '@/lib/v3/about';
+import { V3_APP_HOWTO_PATH } from '@/lib/v3/routes';
 import { trackUmami } from '@/lib/v3/umami';
 import { AboutHosting } from './AboutHosting';
 
-export const ABOUT_ICONS: Record<AboutLink, Icon> = { privacy: ShieldCheck, legal: Scales, source: GitlabLogo, contact: EnvelopeSimple };
+export const ABOUT_ICONS: Record<AboutLink, Icon> = { privacy: ShieldCheck, legal: Scales, source: GitlabLogo, changelog: Tag, contact: EnvelopeSimple };
 
 const ROW_CLASSES = clsx(
   'flex w-full items-center gap-3 rounded-field px-2 py-2.5 text-left',
@@ -20,7 +21,7 @@ const ROW_CLASSES = clsx(
 /**
  * La carte « À propos » de la barre latérale desktop (10/11 ; esquisse F1 `173:8909`, carte
  * `173:9623` ; non dessinée) : en verre, comme la modale de Relations — le titre, le
- * texte d'hébergement, les quatre liens (`ABOUT_LINKS`), puis le logo du CNRS, l'année et la version.
+ * texte d'hébergement, « Comment ça marche » (le tutoriel, 10/12), les cinq liens (`ABOUT_LINKS`), puis le logo du CNRS, l'année et la version.
  * Composant d'affichage : `DesktopRailAbout` la pose contre la barre, l'ouvre et la ferme.
  *
  * `onNavigate` : un lien suivi (la carte se ferme) ; `onContact` : « Contacter l'équipe » (la
@@ -32,6 +33,7 @@ export const AboutRailCard = forwardRef<
   { id?: string; titleId: string; onNavigate: () => void; onContact: () => void; onClose: () => void; className?: string }
 >(function AboutRailCard({ id, titleId, onNavigate, onContact, onClose, className }, ref) {
   const t = useTranslations('v3About');
+  const tHowto = useTranslations('v3Howto');
 
   const row = (link: AboutLink, trailing: Icon): ReactNode => {
     const LinkIcon = ABOUT_ICONS[link];
@@ -73,6 +75,21 @@ export const AboutRailCard = forwardRef<
       </header>
       <p className="font-body text-caption leading-copy text-on-bg-muted">{t('hosting')}</p>
       <ul className="flex flex-col gap-0.5">
+        {/* Le tutoriel (10/12) : « Comment ça marche », en tête des liens. Umami : `rail_about_howto_click`. */}
+        <li>
+          <Link
+            href={V3_APP_HOWTO_PATH}
+            className={ROW_CLASSES}
+            onClick={() => {
+              trackUmami('rail_about_howto_click');
+              onNavigate();
+            }}
+          >
+            <Lightbulb aria-hidden="true" focusable="false" size={20} className="shrink-0 text-on-bg-muted" />
+            <span className="min-w-0 flex-1 font-body text-label leading-[normal] font-medium text-on-bg">{tHowto('rail')}</span>
+            <CaretRight aria-hidden="true" focusable="false" size={16} className="shrink-0 text-on-bg-muted" />
+          </Link>
+        </li>
         {ABOUT_LINKS.map((link) => {
           const target = ABOUT_TARGETS[link];
           const track = () => trackUmami(ABOUT_EVENTS.rail[link]);

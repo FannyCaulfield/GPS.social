@@ -1,5 +1,5 @@
 /**
- * Ce que lisent les moteurs de recherche (10/12/2026, `docs/etat/ETAT_shell_app.md`) : `robots.txt`
+ * Ce que lisent les moteurs de recherche (10/12/2026) : `robots.txt`
  * (`src/app/robots.ts`), `sitemap.xml` (`src/app/sitemap.ts`), l'adresse canonique et les langues d'une
  * page publique, le nom du site. Avant : un `robots.txt` posé par nginx qui fermait `/fr/` et `/en/`,
  * c'est-à-dire tout le site — Google montrait « OpenPortability » et « No information is available ».

@@ -1,5 +1,5 @@
 /**
- * Inviter son réseau (10/12/2026 ; état : `docs/etat/ETAT_invitation.md`) — ce qui ne touche ni au
+ * Inviter son réseau (10/12/2026) — ce qui ne touche ni au
  * navigateur ni à la base : le lien, le chiffre montré, le choix du texte et de la description de
  * l'image, les liens d'« Ailleurs », la règle du bandeau. Lu par le navigateur ET par les routes
  * (`/api/invite`, `/api/invite/image`).
@@ -23,7 +23,7 @@ export const INVITE_LINK = `https://gps.social/landing?${INVITE_LANDING_PARAM}=$
 /** Ce que l'image écrit en bas, sans `https://`. */
 export const INVITE_SITE = 'gps.social';
 
-/** Pas de chiffre sous 10 contacts retrouvés (Fanny, 10/12). */
+/** Pas de chiffre sous 10 contacts retrouvés (10/12). */
 export const INVITE_FOUND_MIN = 10;
 
 /** Le chiffre à montrer, ou null (moins de 10, ou illisible). */

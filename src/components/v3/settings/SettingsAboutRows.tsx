@@ -1,6 +1,6 @@
 'use client';
 
-import { Heart } from '@phosphor-icons/react';
+import { Heart, Lightbulb } from '@phosphor-icons/react';
 import { useSession } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -10,22 +10,23 @@ import { ABOUT_ICONS } from '@/components/v3/about/AboutRailCard';
 import { SupportSheet, type SupportSheetProps } from '@/components/v3/SupportSheet';
 import { ABOUT_EVENTS, ABOUT_LINKS, ABOUT_TARGETS } from '@/lib/v3/about';
 import { DONATE_EVENTS } from '@/lib/v3/donate';
-import { V3_APP_DONATE_PATH } from '@/lib/v3/routes';
+import { V3_APP_DONATE_PATH, V3_APP_HOWTO_PATH } from '@/lib/v3/routes';
 import { trackUmami } from '@/lib/v3/umami';
 import { SettingsRow } from './SettingsRow';
 
 /**
  * Le contenu de la section « À propos » des Réglages (10/11 ; esquisse M1 `174:9023`) — en
- * bas de la page sur mobile, une entrée du menu de gauche sur desktop. Les quatre liens de
+ * bas de la page sur mobile, une entrée du menu de gauche sur desktop. Les cinq liens de
  * `ABOUT_LINKS` en lignes de Réglages (confidentialité et code source dans un nouvel onglet, flèche
- * oblique ; mentions légales en sous-page ; « Contacter l'équipe » ouvre la SupportSheet), puis,
+ * oblique ; mentions légales et historique des versions en sous-page ; « Contacter l'équipe » ouvre la SupportSheet), puis,
  * centrés et en petit, le logo du CNRS, le texte d'hébergement, l'année et la version. Le même
  * contenu que la carte de la barre desktop (`AboutRailCard`).
  *
  * En tête de la section (esquisse M1 : « Soutenir GPS.social », chantier Don, 10/11) : la ligne vers
  * la page du don (`V3_APP_DONATE_PATH`), cœur Phosphor `Heart` ; Umami `settings_donate_click`. Au-dessus
- * (10/12, `docs/etat/ETAT_invitation.md`, esquisse F1 `307:175`) : « Inviter mon réseau », qui ouvre la
- * sheet de l'invitation (`InviteSettingsRow`).
+ * (10/12, esquisse F1) : « Inviter mon réseau », qui ouvre la
+ * sheet de l'invitation (`InviteSettingsRow`). Dessous : « Comment ça
+ * marche », la page `V3_APP_HOWTO_PATH` ; Umami `settings_howto_open`.
  *
  * Umami : `settings_about_<lien>_click` ; le contact compte aussi `support_open`.
  * `sendSupport` : remplaçable pour la vitrine /dev/components (aucun vrai envoi).
@@ -33,12 +34,21 @@ import { SettingsRow } from './SettingsRow';
 export function SettingsAboutRows({ sendSupport }: { sendSupport?: SupportSheetProps['send'] } = {}) {
   const t = useTranslations('v3About');
   const tDonate = useTranslations('v3Donate');
+  const tHowto = useTranslations('v3Howto');
   const { data: session } = useSession();
   const [supportOpen, setSupportOpen] = useState(false);
 
   return (
     <>
       <InviteSettingsRow />
+      <SettingsRow
+        kind="link"
+        href={V3_APP_HOWTO_PATH}
+        icon={<Lightbulb size={24} />}
+        label={tHowto('settingsRow')}
+        description={tHowto('settingsRowDescription')}
+        onClick={() => trackUmami('settings_howto_open')}
+      />
       <SettingsRow
         kind="link"
         href={V3_APP_DONATE_PATH}

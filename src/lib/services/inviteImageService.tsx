@@ -15,7 +15,7 @@ import {
 import type { InviteImageRequest, InviteImageTexts } from '@/lib/v3/inviteImageRequest'
 
 /**
- * Le dessin de l'image de l'invitation (10/12/2026, la galaxie, variante D choisie par Fanny), par `next/og`
+ * Le dessin de l'image de l'invitation (10/12/2026, la galaxie, variante D), par `next/og`
  * (`ImageResponse`, Satori) : il suit la mise en page pure (`inviteImageLayout`) — les points en un seul
  * SVG, la lueur, les légendes, la photo cerclée de rose avec son étiquette ; à droite le titre, le chiffre,
  * le logo. Rien n'est gardé, ni en base ni sur disque. Le fond : le violet nuit des sheets, assombri.
@@ -24,7 +24,7 @@ import type { InviteImageRequest, InviteImageTexts } from '@/lib/v3/inviteImageR
  *   `src/app/tokens.css`, la seule source des couleurs, une fois par processus ;
  * - les polices : General Sans (Regular, Semibold, Bold), les fichiers de l'app (`public/fonts`), chargés
  *   une fois ; Fragment Mono (les titres de l'app) vient de Google et n'est pas dans le dépôt : l'image
- *   écrit tout en General Sans (écart noté pour David) ;
+ *   écrit tout en General Sans (écart noté pour le design) ;
  * - le logo : `public/v3/logo/gps-social-dark.svg` ;
  * - la photo : `fetchSafeImage` (garde SSRF), redessinée en PNG carré par `sharp` ; tout échec → « Moi ».
  * Les fichiers lus ici sont ajoutés au build autonome par `next.invite-image.js` (`outputFileTracingIncludes`).

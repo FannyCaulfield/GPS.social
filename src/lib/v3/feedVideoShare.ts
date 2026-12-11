@@ -1,6 +1,6 @@
 /**
- * Partager une vidéo YouTube du feed sur Bluesky et / ou Mastodon (réunion du 08/12/2026 ;
- * état : `docs/etat/ETAT_feeds_actions.md`) — règles pures, communes à l'écran et à la route.
+ * Partager une vidéo YouTube du feed sur Bluesky et / ou Mastodon (réunion du 08/12/2026)
+ * — règles pures, communes à l'écran et à la route.
  *
  * Décidé le 10/12 : le champ est pré-rempli avec le titre de la vidéo, modifiable ; l'adresse
  * part HORS du champ — sur Bluesky dans la carte de lien seule (`app.bsky.embed.external`, elle ne

@@ -829,7 +829,7 @@ export function FeedParts() {
 
       <Demo
         label="L’interrupteur « Vérifiés » (08/12) — éteint, allumé"
-        note="L’icône seule, à gauche de « Mes abonnements » (Fanny, 10/12), hors de la rangée qui défile ; il filtre la pastille en cours aux comptes Certifiés ou Vérifiés (feed calculé par le service). Phosphor SealCheck, en contour éteint, plein allumé ; le lecteur d’écran lit « Comptes vérifiés ou certifiés uniquement » (aria-pressed) ; desktop : une bulle au survol, comme 🌐 Global. Il répond au tap. Non dessiné."
+        note="L’icône seule, à gauche de « Mes abonnements » (10/12), hors de la rangée qui défile ; il filtre la pastille en cours aux comptes Certifiés ou Vérifiés (feed calculé par le service). Phosphor SealCheck, en contour éteint, plein allumé ; le lecteur d’écran lit « Comptes vérifiés ou certifiés uniquement » (aria-pressed) ; desktop : une bulle au survol, comme 🌐 Global. Il répond au tap. Non dessiné."
       >
         <Screen className="flex flex-col gap-2 py-2">
           <LiveTabs pills={PILLS} withVerified />
@@ -1088,7 +1088,7 @@ export function FeedParts() {
       </Demo>
       <Demo
         label="Lecteur vidéo du feed (17/11 ; non dessiné)"
-        note="À gauche, l’écran Feeds (sous FeedVideoPlaybackProvider, playVideos) : le rond Play est un bouton, le tap lance la vidéo à la place de l’image, une seule à la fois, détruite quand elle sort de l’écran ; commandes du navigateur, son allumé. La vidéo Bluesky de démo a une adresse fictive : son échec ramène l’image, et le tap ouvre alors le post. Une vidéo Mastodon sans adresse à lire garde le rond en repère. Le reste de chaque carte ouvre toujours le post (ou YouTube). À droite, les mêmes cartes ailleurs (admin, carte de profil) : aucun lecteur."
+        note="À gauche, l’écran Feeds, et aussi la fiche d’un post, les cartes de profil, la recherche de posts (ProfilePostCard ; sous FeedVideoPlaybackProvider, playVideos) : le rond Play est un bouton, le tap lance la vidéo à la place de l’image, une seule à la fois dans toute l’app, détruite quand elle sort de l’écran ; commandes du navigateur, son allumé. La vidéo Bluesky de démo a une adresse fictive : son échec ramène l’image, et le tap ouvre alors le post. Une vidéo Mastodon sans adresse à lire garde le rond en repère. Le reste de chaque carte ouvre toujours le post (ou YouTube). À droite, les mêmes cartes dans l’admin : aucun lecteur."
       >
         <VideoPlayerDemo />
       </Demo>

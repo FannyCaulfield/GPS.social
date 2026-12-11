@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, type CSSProperties, type KeyboardEvent } from
 import { SubTooltip } from '@/components/v3/map/MapControls';
 import { useCommunities } from '@/components/v3/CommunitiesProvider';
 import { pillKey, type FeedPill, type FeedPillItem } from '@/lib/v3/feedScreen';
+import { tipAnchor } from '@/lib/v3/tips';
 
 /**
  * Pastilles des feeds — Figma « Tabs-Feeds » (75:7490) : « Mes abonnements », un filet, 🌐 Global
@@ -57,7 +58,7 @@ export function FeedTabs({
    */
   onRemoveCommunity?: () => void;
   /**
-   * L'interrupteur « Vérifiés » (08/12 ; à gauche de « Mes abonnements », Fanny 10/12) : en tête du bandeau,
+   * L'interrupteur « Vérifiés » (08/12 ; à gauche de « Mes abonnements », 10/12) : en tête du bandeau,
    * hors de la rangée qui défile (il reste à l'écran quand on fait défiler les pastilles) et hors du
    * tablist (ce n'est pas un onglet : un bouton à deux états, `aria-pressed`). Absent : pas
    * d'interrupteur (vitrine, barre de la fiche).
@@ -107,7 +108,7 @@ export function FeedTabs({
     <div className="group/feedtabs relative flex min-w-0 flex-col">
     <div className="flex min-w-0 items-center">
     {verified ? <VerifiedToggle on={verified.on} onToggle={verified.onToggle} /> : null}
-    <div ref={rowRef} role="tablist" aria-label={t('label')} onKeyDown={onKeyDown} className={clsx('scrollbar-hidden flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1', verified ? 'pr-6 pl-2' : 'px-6', className)}>
+    <div ref={rowRef} role="tablist" aria-label={t('label')} onKeyDown={onKeyDown} {...tipAnchor('feed_tabs')} className={clsx('scrollbar-hidden flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1', verified ? 'pr-6 pl-2' : 'px-6', className)}>
       {pills.map((item) => {
         const selected = item.key === activeKey;
         const global = item.pill.kind === 'global';
@@ -183,8 +184,8 @@ export function FeedTabs({
   );
 }
 /**
- * L'interrupteur « Vérifiés » (08/12, icône choisie par Fanny ; l'icône seule à gauche de « Mes
- * abonnements », avec sa bulle, Fanny 10/12) : une pastille ronde de la même famille, l'icône du badge
+ * L'interrupteur « Vérifiés » (08/12 ; l'icône seule à gauche de « Mes
+ * abonnements », avec sa bulle, 10/12) : une pastille ronde de la même famille, l'icône du badge
  * (Phosphor `SealCheck`, en contour éteint, pleine allumé) ; allumé, au fond de la marque comme une
  * pastille cochée ; un filet le sépare des pastilles. Le lecteur d'écran lit « Comptes vérifiés ou
  * certifiés uniquement » et son état (`aria-pressed`). La bulle : celle de 🌐 Global (`SubTooltip`),

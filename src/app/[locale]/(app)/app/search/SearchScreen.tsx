@@ -350,6 +350,7 @@ export function SearchScreen({ linked, reconnect }: { linked: AccountCardLinked;
           >
             <SearchField
               ref={inputRef}
+              tip
               value={search.input}
               onChange={search.setInput}
               onClear={() => {

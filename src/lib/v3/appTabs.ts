@@ -1,4 +1,4 @@
-import { V3_APP_COMMUNITY_PATH, V3_APP_DONATE_PATH, V3_COMMUNITY_FEED_PARAM, V3_APP_FEED_PATH, V3_APP_NETWORK_PATH, V3_APP_PATH, V3_APP_SEARCH_PATH, V3_APP_SETTINGS_PATH, V3_APP_SURVEY_PATH } from './routes';
+import { V3_APP_COMMUNITY_PATH, V3_APP_DONATE_PATH, V3_APP_HOWTO_PATH, V3_COMMUNITY_FEED_PARAM, V3_APP_FEED_PATH, V3_APP_NETWORK_PATH, V3_APP_PATH, V3_APP_SEARCH_PATH, V3_APP_SETTINGS_PATH, V3_APP_SURVEY_PATH } from './routes';
 
 /**
  * Onglets de l'app v3, dans l'ordre de la NavTab. Libellés Figma (Communautés, Relations, Feeds,
@@ -30,8 +30,8 @@ export function tabForPath(pathname: string | null | undefined): AppTab | null {
     if (path === V3_APP_PATH) return 'map';
     if (MAP_PATHS.some((href) => path === href || path.startsWith(`${href}/`))) return 'map';
     // « Soutenir GPS.social » s'ouvre depuis les Réglages sur mobile : leur onglet y reste allumé.
-    // Et l'avis des beta testeurs (13/11), ouvert de même depuis les Réglages.
-    if (path === V3_APP_DONATE_PATH || path === V3_APP_SURVEY_PATH) return 'settings';
+    // Et l'avis des beta testeurs (13/11), ouvert de même depuis les Réglages ; « Comment ça marche » (10/12) aussi.
+    if (path === V3_APP_DONATE_PATH || path === V3_APP_SURVEY_PATH || path === V3_APP_HOWTO_PATH) return 'settings';
     const tab = APP_TABS.find((candidate) => candidate.id !== 'map' && (path === candidate.href || path.startsWith(`${candidate.href}/`)));
     if (tab) return tab.id;
   }

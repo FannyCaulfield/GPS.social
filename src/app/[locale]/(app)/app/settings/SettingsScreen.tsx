@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { ArrowsClockwise, BookmarkSimple, Check, ClockCounterClockwise, DownloadSimple, EnvelopeSimple, IdentificationCard, Pulse, Shield, Translate, Trash } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowsClockwise, BookmarkSimple, Check, ClockCounterClockwise, DownloadSimple, EnvelopeSimple, IdentificationCard, Pulse, Shield, Translate, Trash } from '@phosphor-icons/react';
 import { signOut, useSession } from 'next-auth/react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
@@ -13,6 +13,7 @@ import { ProfilePreview } from '@/components/v3/settings/ProfilePreview';
 import { SettingsNetworkIcon } from '@/components/v3/settings/SettingsNetworkIcon';
 import { SettingsRow } from '@/components/v3/settings/SettingsRow';
 import { SettingsAboutRows } from '@/components/v3/settings/SettingsAboutRows';
+import { TutorialSettingsRow } from '@/components/v3/settings/TutorialSettingsRow';
 import { SurveySettingsRow } from '@/components/v3/survey/SurveyEntries';
 import { SettingsSection } from '@/components/v3/settings/SettingsSection';
 import { AppScreenTitle } from '@/components/v3/AppScreenTitle';
@@ -46,8 +47,12 @@ import { effectiveFeedConsent, feedConsentStep } from '@/lib/v3/feedConsent';
 import { automaticJobToStop } from '@/lib/v3/followJobSheet';
 import { profileCommunityPreview, type ProfileCommunityTags } from '@/lib/v3/memberIdentity';
 import { settingsSectionAnchorId, type SettingsSectionKey } from '@/lib/v3/settingsDesktop';
+import { writeTipsState, withTipsOn } from '@/lib/v3/tips';
 import { trackSettingsToggle, trackSettingsToggleRetry, trackUmami } from '@/lib/v3/umami';
 import {
+  V3_APP_PATH,
+  V3_FROM_ONBOARDING_PARAM,
+  V3_FROM_ONBOARDING_VALUE,
   V3_LANDING_PATH,
   V3_NETWORK_PATH,
   V3_SETTINGS_CONSENT_PATH,
@@ -144,7 +149,7 @@ export function SettingsScreen({
   profileTags?: ProfileCommunityTags | null;
   /** Le badge « Soutien » de ma carte (133, page serveur). */
   supporter?: boolean;
-  /** Bouton de dev « Vider le cache de la carte » (serveur en DEV_CACHE_RESET=on, la beta). */
+  /** Outils de dev « Vider le cache de la carte » et « Rejouer l'arrivée sur la carte » (serveur en DEV_CACHE_RESET=on, la beta). */
   devCacheReset?: boolean;
   /** Une sheet ouverte d'emblée, pour l'aperçu de `/admin/textes` ; jamais dans l'app. */
   initialSheet?: SettingsSheet;
@@ -390,6 +395,14 @@ export function SettingsScreen({
       setFailure({ code: result.code, retry: canRetry(result.code) ? () => void resetGraphCache() : undefined });
     }
   }, []);
+  // Outil de dev (11/12) : rejouer l'arrivée sur la carte comme à la fin de l'onboarding — l'overlay de position
+  // (`?from=onboarding`), le panneau desktop déplié, les astuces remises à zéro sur l'appareil. Une page rechargée :
+  // l'état du panneau, gardé pour la visite, repart de l'arrivée. Ce qui vit en base (la sheet du partage des posts)
+  // ne revient pas.
+  const replayArrival = useCallback(() => {
+    writeTipsState(withTipsOn());
+    window.location.assign(`/${locale}${V3_APP_PATH}?${V3_FROM_ONBOARDING_PARAM}=${V3_FROM_ONBOARDING_VALUE}`);
+  }, [locale]);
   const confirmDelete = async () => {
     if (!deletion || deletion.pending) return;
     trackUmami(deletion.code ? 'settings_delete_retry' : 'settings_delete_confirm');
@@ -582,6 +595,8 @@ export function SettingsScreen({
               </div>
             </div>
           </div>
+          {/* Le tutoriel (10/12) : à la place prévue par la maquette, sous « Visibilité sur le graphe ». */}
+          <TutorialSettingsRow />
           <SettingsRow
             kind="switch"
             label={t('data.automaticReconnect')}
@@ -659,6 +674,13 @@ export function SettingsScreen({
             <p role="status" aria-live="polite" className="px-4 font-body text-field leading-copy text-subtle">
               {cacheReset.deleted !== null ? t('dev.cacheResetDone', { count: cacheReset.deleted }) : null}
             </p>
+            <SettingsRow
+              kind="button"
+              icon={<ArrowCounterClockwise size={24} />}
+              label={t('dev.replayArrival')}
+              description={t('dev.replayArrivalHint')}
+              onClick={replayArrival}
+            />
           </SettingsSection>
         ) : null}
 

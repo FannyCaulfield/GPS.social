@@ -14,6 +14,7 @@ import communitiesActiveIcon from '@/../public/v3/map/degree-communities-active.
 import networkGlyph from '@/../public/v3/map/degree-network-glyph.svg';
 import networkActiveGlyph from '@/../public/v3/map/degree-network-glyph-active.svg';
 import lassoIcon from '@/../public/v3/map/btn-lasso.svg';
+import { tipAnchor } from '@/lib/v3/tips';
 
 /**
  * Les contrôles posés sur la carte — Figma, section « Composants » 93:6851. Chacun arrive sur la
@@ -190,7 +191,7 @@ export function MapOptions({
       ) : null}
       {lasso ? (
         <ControlTooltip content={{ title: t('tooltips.lassoTitle'), lines: [t('tooltips.lasso'), t('tooltips.lassoAction')] }}>
-          <button type="button" aria-label={t('lasso')} onClick={onLasso} className={clsx('peer block size-11 rounded-pill transition-opacity duration-150 hover:opacity-85 motion-reduce:transition-none', FOCUS)}>
+          <button type="button" aria-label={t('lasso')} onClick={onLasso} {...tipAnchor('map_lasso')} className={clsx('peer block size-11 rounded-pill transition-opacity duration-150 hover:opacity-85 motion-reduce:transition-none', FOCUS)}>
             <Image src={lassoIcon.src} alt="" width={44} height={44} unoptimized />
           </button>
         </ControlTooltip>
@@ -250,6 +251,7 @@ export function ActionSwitchView({ view, onSwitch, className }: { view: 'map' | 
       type="button"
       aria-label={view === 'map' ? t('toList') : t('toMap')}
       onClick={onSwitch}
+      {...tipAnchor('map_list')}
       className={clsx(
         'flex size-12 items-center justify-center rounded-pill border-2 border-interactive bg-map-switch text-brand shadow-map-switch',
         'transition-opacity duration-150 hover:opacity-85 motion-reduce:transition-none',
