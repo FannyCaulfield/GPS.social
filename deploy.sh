@@ -165,4 +165,12 @@ fi
 
 echo "==> redémarrage de $SERVICE"
 sudo systemctl restart "$SERVICE"
+
+# Les copies de l'app sur d'autres ports (<service>-copie@<port>.service, derrière l'upstream de nginx) :
+# relancées aussi, sinon elles serviraient l'ancien build, effacé. Aucune copie active : rien à faire.
+COPIES="$(systemctl list-units --type=service --state=active --no-legend --plain "${SERVICE%.service}-copie@*" | awk '{print $1}')"
+for copie in $COPIES; do
+  echo "==> redémarrage de $copie"
+  sudo systemctl restart "$copie"
+done
 echo "==> terminé"

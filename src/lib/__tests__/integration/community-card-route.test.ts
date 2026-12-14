@@ -4,7 +4,7 @@ import { RATE_LIMIT_CONFIGS } from '@/lib/validation/rate-limit'
 /**
  * GET /api/communities/card (fiche d'une communauté, lots 1 et 2 du 13/10). Route et service
  * réels ; middleware, comptage, stats d'abonnés, feed, signalements, repository, Redis et logger
- * mockés (`TEST_SKIP_DB=1`). La fonction SQL des comptes influents (migration 067) est testée sur
+ * mockés (`TEST_SKIP_DB=1`). Les fonctions SQL des comptes influents (067, 189) sont testées sur
  * vraie base dans pg-community-top-accounts.test.ts.
  */
 
@@ -12,9 +12,12 @@ const mockCommunitySize = vi.fn()
 const mockStats = vi.fn()
 const mockGetFeed = vi.fn()
 const mockReportedByAnyone = vi.fn()
-const mockTopAccounts = vi.fn()
+const mockCandidates = vi.fn()
+const mockAmong = vi.fn()
 const mockRedisGet = vi.fn()
 const mockRedisSet = vi.fn()
+const mockRedisSetNxEx = vi.fn()
+const mockRedisDel = vi.fn()
 const mockLogError = vi.fn()
 const mockLogWarning = vi.fn()
 const mockHas = vi.fn()
@@ -36,8 +39,8 @@ vi.mock('@/lib/services/searchRowNetworks', async () => {
   const { toSearchAccount } = await import('@/lib/v3/search')
   return { toSearchAccountsWithNetworks: async (_user: string, rows: any[]) => rows.map(toSearchAccount) }
 })
-vi.mock('@/lib/repositories/network/pg-search-repository', () => ({ pgSearchRepository: { communityTopAccounts: mockTopAccounts } }))
-vi.mock('@/lib/redis', () => ({ redis: { get: mockRedisGet, set: mockRedisSet } }))
+vi.mock('@/lib/repositories/network/pg-search-repository', () => ({ pgSearchRepository: { communityTopCandidates: mockCandidates, communityTopAccountsAmong: mockAmong } }))
+vi.mock('@/lib/redis', () => ({ redis: { get: mockRedisGet, set: mockRedisSet, setNxEx: mockRedisSetNxEx, del: mockRedisDel } }))
 vi.mock('@/lib/log_utils', () => ({
   default: { logError: mockLogError, logWarning: mockLogWarning, logInfo: vi.fn(), logDebug: vi.fn() },
 }))
@@ -70,9 +73,13 @@ beforeEach(() => {
   mockStats.mockResolvedValue({ data: { communities: [{ community: 6, count: 153, percentage: 51 }], totalFollowersInGraph: 300 }, error: null })
   mockGetFeed.mockResolvedValue({ mode: 'community', posts: [post('a', 3, 1), post('b', 40, 5), post('c', 900, 80)], meta: {} })
   mockReportedByAnyone.mockResolvedValue(new Set())
-  mockTopAccounts.mockResolvedValue([row()])
+  mockCandidates.mockResolvedValue([{ identityId: IDENTITY, followers: 42 }])
+  // Comme la vraie : rien à relire sans candidat.
+  mockAmong.mockImplementation(async (_user: string, candidates: Array<{ community: number }>) => candidates.map((c) => row({ community: c.community })))
   mockRedisGet.mockResolvedValue(null)
   mockRedisSet.mockResolvedValue(true)
+  mockRedisSetNxEx.mockResolvedValue(true)
+  mockRedisDel.mockResolvedValue(true)
   // Le catalogue de la version en cours (C6) : 0 à 9 et 14, une communauté au-delà de dix.
   mockHas.mockImplementation(async (community: number) => (community >= 0 && community <= 9) || community === 14)
   mockCurrentVersion.mockResolvedValue({ id: 3, calculatedAt: '2025-11-02T23:00:00.000Z' })
@@ -85,7 +92,7 @@ describe('GET /api/communities/card', () => {
     expect(res.data.code).toBe('ERR_AUTH_REQUIRED')
     expect(mockCommunitySize).not.toHaveBeenCalled()
     expect(mockGetFeed).not.toHaveBeenCalled()
-    expect(mockTopAccounts).not.toHaveBeenCalled()
+    expect(mockAmong).not.toHaveBeenCalled()
   })
 
   it('400 : communauté absente, hors de la version en cours, pas un nombre, paramètre inconnu', async () => {
@@ -112,8 +119,10 @@ describe('GET /api/communities/card', () => {
     expect(res.data.post.uri).toBe('b')
     expect(mockGetFeed).toHaveBeenCalledWith('user-1', 'community', 6)
     expect(mockStats).toHaveBeenCalledWith('user-1')
-    // Huit comptes lus (09/11 : la mosaïque desktop de 4 × 2 ; le mobile en montre trois).
-    expect(mockTopAccounts).toHaveBeenCalledWith('user-1', 6, 8)
+    // Huit comptes lus (09/11 : la mosaïque desktop de 4 × 2 ; le mobile en montre trois), parmi seize de
+    // la liste commune (189).
+    expect(mockCandidates).toHaveBeenCalledWith(6, 16)
+    expect(mockAmong).toHaveBeenCalledWith('user-1', [{ identityId: IDENTITY, followers: 42, community: 6 }], 8)
     // Une ligne de la recherche (S8 : ce qu'elle affiche) + followers ; un compte déjà suivi y est.
     expect(res.data.influencers).toHaveLength(1)
     expect(res.data.influencers[0]).toMatchObject({
@@ -171,21 +180,27 @@ describe('GET /api/communities/card', () => {
     expect(sets[0][2]).toBe(300)
     // En cache : la base n'est pas relue pour eux.
     const cached = JSON.parse(sets[0][1])
-    mockTopAccounts.mockClear()
+    mockAmong.mockClear()
     mockRedisGet.mockImplementation(async (key: string) => (key.startsWith('community:card:influencers:') ? JSON.stringify(cached) : null))
     const again = await card({ community: '6' })
-    expect(mockTopAccounts).not.toHaveBeenCalled()
+    expect(mockAmong).not.toHaveBeenCalled()
     expect(again.data.influencers).toEqual(cached)
     // En échec : servie sans eux, rien de gardé.
     mockRedisGet.mockResolvedValue(null)
     mockRedisSet.mockClear()
-    mockTopAccounts.mockRejectedValue(new Error('down'))
+    mockAmong.mockRejectedValue(new Error('down'))
     expect((await card({ community: '6' })).data.influencers).toEqual([])
     expect(mockRedisSet.mock.calls.filter(([key]) => String(key).startsWith('community:card:influencers:'))).toHaveLength(0)
   })
 
   it('post en cache signalé depuis : recalculé', async () => {
-    mockRedisGet.mockResolvedValue(JSON.stringify(post('b', 40, 5)))
+    // Comme Redis : la clé effacée n'est plus lue.
+    let stale: string | null = JSON.stringify(post('b', 40, 5))
+    mockRedisGet.mockImplementation(async (key: string) => (key === 'community:top_post:3:6' ? stale : null))
+    mockRedisDel.mockImplementation(async (key: string) => {
+      if (key === 'community:top_post:3:6') stale = null
+      return true
+    })
     mockReportedByAnyone.mockImplementation(async (uris: string[]) => new Set(uris.includes('b') ? ['b'] : []))
     const res = await card({ community: '6' })
     expect(mockGetFeed).toHaveBeenCalledTimes(1)
@@ -203,8 +218,8 @@ describe('GET /api/communities/card', () => {
     mockGetFeed.mockRejectedValue(new Error('feed down'))
     mockStats.mockResolvedValue({ data: null, error: new Error('db down') })
     mockCommunitySize.mockResolvedValue(null)
-    // Sans la migration 067 : la fonction n'existe pas.
-    mockTopAccounts.mockRejectedValue(Object.assign(new Error('function does not exist'), { code: '42883' }))
+    // Sans la migration 189 : les fonctions n'existent pas.
+    mockCandidates.mockRejectedValue(Object.assign(new Error('function does not exist'), { code: '42883' }))
     const res = await card({ community: '6' })
     expect(res.status).toBeUndefined()
     expect(res.data).toEqual({ community: 6, size: null, share: null, post: null, influencers: [] })
@@ -222,10 +237,23 @@ describe('GET /api/communities/card', () => {
   it('feed vide, aucun abonné dans le graphe, aucun compte influent', async () => {
     mockGetFeed.mockResolvedValue({ mode: 'community', posts: [], meta: {} })
     mockStats.mockResolvedValue({ data: { communities: [], totalFollowersInGraph: 0 }, error: null })
-    mockTopAccounts.mockResolvedValue([])
+    mockCandidates.mockResolvedValue([])
     const res = await card({ community: '0' })
     expect(res.data).toEqual({ community: 0, size: 141_794, share: null, post: null, influencers: [] })
     expect(mockRedisSet).toHaveBeenCalledWith('community:top_post:3:0', 'none', 300)
+  })
+
+  it('le post : un seul appel au service feed pour des fiches ouvertes en même temps (14/12)', async () => {
+    let release!: () => void
+    mockGetFeed.mockImplementation(() => new Promise((resolve) => {
+      release = () => resolve({ mode: 'community', posts: [post('b', 40, 5)], meta: {} })
+    }))
+    const pending = Promise.all([card({ community: '6' }), card({ community: '6' }), card({ community: '6' })])
+    await vi.waitFor(() => expect(mockGetFeed).toHaveBeenCalled())
+    release()
+    const results = await pending
+    expect(mockGetFeed).toHaveBeenCalledTimes(1)
+    for (const res of results) expect(res.data.post.uri).toBe('b')
   })
 
   it('a sa limite de débit', () => {

@@ -5,7 +5,7 @@ import { queryNetwork } from '@/lib/database'
 import { pgSearchRepository } from '@/lib/repositories/network/pg-search-repository'
 
 /**
- * Migration 067 sur une vraie base (fiche d'une communauté, S7) : network.community_top_accounts,
+ * Migrations 067 et 189 sur une vraie base (fiche d'une communauté, S7 ; liste commune, 14/12) : network.community_top_accounts,
  * les « comptes influents » — les comptes montrables d'une communauté les plus suivis par les
  * membres, ceux que je suis compris, droits relus à chaque appel.
  *
@@ -37,6 +37,12 @@ const canRun = process.env.TEST_SKIP_DB !== '1' && !!fixtureUser && (
     `SELECT to_regprocedure('network.community_top_accounts(uuid,integer,integer)') IS NOT NULL
             AND to_regprocedure('network.search_handle_avatar(uuid,text,text)') IS NOT NULL
             AND to_regprocedure('network.last_post_owner(uuid)') IS NOT NULL AS ok`
+  )
+).rows[0]?.ok === true
+// 189 : appliquée seulement là où elle l'est (le reste du fichier tourne sans).
+const has189 = canRun && (
+  await queryNetwork<{ ok: boolean }>(
+    `SELECT to_regprocedure('network.community_top_candidates(integer,integer)') IS NOT NULL AS ok`
   )
 ).rows[0]?.ok === true
 
@@ -232,5 +238,61 @@ describe.skipIf(!canRun)('fiche de communauté : les comptes influents (067)', (
     await expect(top(users.alice, -1, 3)).rejects.toMatchObject({ code: '22023' })
     await expect(top(users.alice, C, 0)).rejects.toMatchObject({ code: '22023' })
     await expect(top(users.alice, C, 21)).rejects.toMatchObject({ code: '22023' })
+  })
+  // 189 (14/12) : la liste commune (une heure dans Redis) + ce qui est à la lectrice, relu à chaque appel.
+  describe.skipIf(!has189)('189 : la liste commune et la part propre à la lectrice', () => {
+    const among = async (user: string, communities: number[], limit = 8) => {
+      const candidates = (await Promise.all(communities.map(async (community) =>
+        (await pgSearchRepository.communityTopCandidates(community, 16)).map((c) => ({ ...c, community })),
+      ))).flat()
+      return pgSearchRepository.communityTopAccountsAmong(user, candidates, limit)
+    }
+
+    it('la liste commune : sans lectrice, donc avec Alice ; par membres qui la suivent', async () => {
+      const ids = (await pgSearchRepository.communityTopCandidates(C, 16)).map(c => c.identityId)
+      expect(ids[0]).toBe(id.dora)
+      expect(ids).toContain(id.alice)
+      for (const name of ['eve', 'zed', 'lone', 'nox', 'otto'] as const) expect(ids).not.toContain(id[name])
+    })
+
+    it('les mêmes lignes que community_top_accounts, pour chaque lectrice', async () => {
+      for (const user of [users.alice, users.dora]) {
+        const before = await pgSearchRepository.communityTopAccounts(user, C, 8)
+        const after = await among(user, [C])
+        expect(after).toEqual(before)
+      }
+    })
+
+    it('plusieurs communautés en un appel : chacune ses lignes, la limite par communauté', async () => {
+      const rows = await among(users.alice, [C, C2], 1)
+      expect(rows.map(r => [r.community, r.identity_id])).toEqual([[C, id.dora], [C2, id.otto]])
+    })
+
+    it('le droit se relit à chaque appel : un retrait après le calcul de la liste commune se voit tout de suite', async () => {
+      const candidates = (await pgSearchRepository.communityTopCandidates(C, 16)).map((c) => ({ ...c, community: C }))
+      await fx(`UPDATE consent.consent_names SET is_active = false WHERE user_id = $1::uuid`, [users.dora])
+      try {
+        const ids = (await pgSearchRepository.communityTopAccountsAmong(users.alice, candidates, 8)).map(r => r.identity_id)
+        expect(ids).not.toContain(id.dora)
+        expect(ids).toContain(id.paula)
+      } finally {
+        await fx(`UPDATE consent.consent_names SET is_active = true WHERE user_id = $1::uuid`, [users.dora])
+      }
+    })
+
+    it('22023 : listes de longueurs différentes, limite hors 1..20 ; aucune ligne sans candidat', async () => {
+      await expect(queryNetwork(
+        `SELECT * FROM network.community_top_accounts_among($1::uuid, ARRAY[1, 2], ARRAY[$2::uuid], ARRAY[1], 8)`,
+        [users.alice, id.dora],
+      )).rejects.toMatchObject({ code: '22023' })
+      await expect(queryNetwork(
+        `SELECT * FROM network.community_top_accounts_among($1::uuid, ARRAY[1], ARRAY[$2::uuid], ARRAY[1], 21)`,
+        [users.alice, id.dora],
+      )).rejects.toMatchObject({ code: '22023' })
+      expect((await queryNetwork(
+        `SELECT * FROM network.community_top_accounts_among($1::uuid, '{}'::integer[], '{}'::uuid[], '{}'::integer[], 8)`,
+        [users.alice],
+      )).rows).toEqual([])
+    })
   })
 })

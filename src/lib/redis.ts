@@ -167,6 +167,22 @@ class RedisClient {
     }
   }
 
+  /**
+   * SET NX EX en une commande : pose la clé avec sa durée si elle n'existe pas (atomique).
+   * true : posée ; false : existait déjà ; null : Redis injoignable (l'appelant choisit son repli).
+   */
+  async setNxEx(key: string, value: string, ttlSeconds: number): Promise<boolean | null> {
+    try {
+      await this.ensureConnection();
+      const result = await this.client.set(key, value, 'EX', ttlSeconds, 'NX');
+      return result === 'OK';
+    } catch (error) {
+      const errorString = error instanceof Error ? error.message : String(error);
+      logger.logError('Redis', 'Failed to SET NX EX', errorString, 'system', { key, ttlSeconds });
+      return null;
+    }
+  }
+
   // ===== Set helpers =====
   async sadd(key: string, members: string[] | string): Promise<number> {
     try {

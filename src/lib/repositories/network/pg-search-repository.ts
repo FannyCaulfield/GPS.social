@@ -28,6 +28,12 @@ export function searchTimeoutMs(list: SearchList): number {
   return list === 'linked' ? SEARCH_LINKED_TIMEOUT_MS : SEARCH_ACCOUNTS_TIMEOUT_MS
 }
 
+/** Plafond du calcul de la liste commune des comptes influents d'une communauté (189), une fois par heure. */
+export const COMMUNITY_CANDIDATES_TIMEOUT_MS = 15_000
+
+/** Une ligne de la liste commune des comptes influents d'une communauté (189). */
+export type CommunityCandidate = { identityId: string; followers: number }
+
 export type SearchAccountsResult = {
   rows: SearchAccountRow[]
   /** false : aucun suivi connu de la personne (network.search_following_known). */
@@ -214,6 +220,64 @@ export const pgSearchRepository = {
     } catch (error) {
       logger.logError('Repository', 'pgSearchRepository.communityTopAccounts',
         error instanceof Error ? error.message : String(error), userId, { community })
+      throw error
+    }
+  },
+
+  /**
+   * La liste commune des comptes influents d'une communauté (network.community_top_candidates, 189) :
+   * des identités et leur nombre de membres qui les suivent, sans lectrice — jamais montrée telle
+   * quelle (communityTopAccountsAmong). Lecture seule ; calculée au plus une fois par heure pour toute
+   * la plateforme, d'où un plafond plus large (à froid, après un redémarrage de Postgres, l'ancien
+   * calcul a dépassé 5 s en prod).
+   */
+  async communityTopCandidates(community: number, limit: number): Promise<CommunityCandidate[]> {
+    try {
+      return await capped(async (client) => {
+        const res = await client.query(
+          `SELECT identity_id, followers FROM network.community_top_candidates($1::integer, $2::integer)`,
+          [community, limit]
+        )
+        return res.rows.map((row) => ({ identityId: String(row.identity_id), followers: Number(row.followers) }))
+      }, COMMUNITY_CANDIDATES_TIMEOUT_MS)
+    } catch (error) {
+      logger.logError('Repository', 'pgSearchRepository.communityTopCandidates',
+        error instanceof Error ? error.message : String(error), 'system', { community })
+      throw error
+    }
+  },
+
+  /**
+   * Les comptes influents de plusieurs communautés pour une lectrice (network.community_top_accounts_among,
+   * 189), à partir de leurs listes communes : les lignes de community_top_accounts, droit d'apparaître et
+   * pseudo relus, la lectrice retirée, `limit` par communauté au plus, dans l'ordre reçu. ÉCRIT (062) une
+   * fois, donc une transaction, plafonnée.
+   */
+  async communityTopAccountsAmong(
+    userId: string,
+    candidates: ReadonlyArray<CommunityCandidate & { community: number }>,
+    limit: number,
+  ): Promise<Array<SearchAccountRow & { followers: number }>> {
+    if (candidates.length === 0) return []
+    try {
+      return await capped(async (client) => {
+        const res = await client.query(
+          `SELECT person_key, identity_id, name, avatar_url, community, relation, accounts, follow,
+                  handle, handle_network, level, common_relations, followers, handle_avatar_url
+           FROM network.community_top_accounts_among($1::uuid, $2::integer[], $3::uuid[], $4::integer[], $5::integer)`,
+          [
+            userId,
+            candidates.map((c) => c.community),
+            candidates.map((c) => c.identityId),
+            candidates.map((c) => c.followers),
+            limit,
+          ]
+        )
+        return res.rows.map((row) => ({ ...toRow(row), followers: Number(row.followers) }))
+      })
+    } catch (error) {
+      logger.logError('Repository', 'pgSearchRepository.communityTopAccountsAmong',
+        error instanceof Error ? error.message : String(error), userId, { candidates: candidates.length })
       throw error
     }
   },

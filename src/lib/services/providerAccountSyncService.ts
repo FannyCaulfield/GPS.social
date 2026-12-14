@@ -5,8 +5,17 @@ import { redis } from '@/lib/redis'
 export type ProviderAccountSyncProvider = 'bluesky'
 
 const SUPPORTED_PROVIDERS: ProviderAccountSyncProvider[] = ['bluesky']
-const DEFAULT_PRESENCE_TOUCH_THROTTLE_SECONDS = 10;
+/**
+ * La présence d'un membre (`"next-auth".users.last_seen_at`) s'écrit une fois par jour au plus
+ * (décision du 14/12/2026). Avant : toutes les 10 s, depuis chaque appel d'API, et les 6 à 10
+ * appels parallèles d'un écran faisaient la queue sur la même ligne en tenant des connexions du
+ * pool nextAuth (relevé en test de charge). Le verrou Redis évite même la requête ; sans Redis, la
+ * condition de l'UPDATE garde la même limite.
+ */
+const PRESENCE_TOUCH_INTERVAL_SECONDS = 24 * 60 * 60
 const PRESENCE_REFRESH_WINDOW_MINUTES = 120
+/** La recherche de comptes à rafraîchir : une fois par fenêtre de rafraîchissement et par membre. */
+const PROVIDER_ACCOUNT_SYNC_CHECK_INTERVAL_SECONDS = PRESENCE_REFRESH_WINDOW_MINUTES * 60
 const PROVIDER_ACCOUNT_SYNC_QUEUE_NAME = process.env.WORKER_RUNTIME_PROVIDER_ACCOUNT_SYNC_QUEUE || 'provider_account_sync:pending'
 const PROVIDER_ACCOUNT_SYNC_REDIS_DEDUPE_TTL_SECONDS = 60
 
@@ -161,33 +170,26 @@ export async function touchUserPresence(
   provider?: ProviderAccountSyncProvider
 ): Promise<{ touched: boolean; queuedJobs: ProviderAccountSyncJobRow[] }> {
   const { pgUserRepository } = await import('@/lib/repositories/auth/pg-user-repository')
-  const throttleSeconds = DEFAULT_PRESENCE_TOUCH_THROTTLE_SECONDS
-  const throttleMinutes = throttleSeconds / 60
 
-  logger.logInfo('Presence', 'touchUserPresence', 'Processing user presence touch request', userId, {
-    provider: provider ?? null,
-    throttleSeconds,
-    throttleMinutes,
-  })
+  // Un seul appel par fenêtre fait le travail ; les appels parallèles d'un même écran s'arrêtent
+  // ici. Redis injoignable (null) : on passe, la base garde ses propres conditions.
+  const syncCheck = await redis.setNxEx(`presence:sync_check:${userId}`, '1', PROVIDER_ACCOUNT_SYNC_CHECK_INTERVAL_SECONDS)
+  const queuedJobs = syncCheck === false ? [] : await enqueueProviderAccountSyncJobsForUser(userId, provider)
 
-  const queuedJobs = await enqueueProviderAccountSyncJobsForUser(userId, provider)
+  const touchGate = await redis.setNxEx(`presence:touch:${userId}`, '1', PRESENCE_TOUCH_INTERVAL_SECONDS)
+  const touched = touchGate === false
+    ? false
+    : await pgUserRepository.touchLastSeen(userId, PRESENCE_TOUCH_INTERVAL_SECONDS / 60)
 
-  const touched = await pgUserRepository.touchLastSeen(userId, throttleMinutes)
-  if (!touched) {
-    logger.logInfo('Presence', 'touchUserPresence', 'Skipped user presence touch because throttle window is still active', userId, {
+  if (touched || queuedJobs.length > 0) {
+    logger.logInfo('Presence', 'touchUserPresence', 'User presence processed', userId, {
       provider: provider ?? null,
-      throttleSeconds,
-      throttleMinutes,
+      touched,
+      queuedJobCount: queuedJobs.length,
+      queuedJobIds: queuedJobs.map(job => Number(job.id)),
+      queuedProviders: queuedJobs.map(job => job.provider),
     })
   }
-
-  logger.logInfo('Presence', 'touchUserPresence', 'Completed user presence touch processing', userId, {
-    provider: provider ?? null,
-    touched,
-    queuedJobCount: queuedJobs.length,
-    queuedJobIds: queuedJobs.map(job => Number(job.id)),
-    queuedProviders: queuedJobs.map(job => job.provider),
-  })
 
   return { touched, queuedJobs }
 }

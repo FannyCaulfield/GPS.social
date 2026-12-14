@@ -878,6 +878,9 @@
       "intro": "Ce qui a changé sur GPS.social, version après version, depuis la 3.0. Le détail technique est sur <link>le dépôt GitLab</link>.",
       "version": "Version {version}",
       "versions": {
+        "v3_1_8": {
+          "speed": "La carte, sa vue Liste, la recherche et Relations restent rapides quand beaucoup de monde est connecté en même temps."
+        },
         "v3_1_7": {
           "tutorial": "Des astuces au premier passage sur chaque écran (à couper dans les Réglages), et une page « Comment ça marche ».",
           "changelog": "L’historique des versions, dans « À propos ».",

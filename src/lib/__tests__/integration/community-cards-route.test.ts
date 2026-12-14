@@ -11,9 +11,12 @@ const mockCommunities = vi.fn()
 const mockStats = vi.fn()
 const mockGetFeed = vi.fn()
 const mockReportedByAnyone = vi.fn()
-const mockTopAccounts = vi.fn()
+const mockCandidates = vi.fn()
+const mockAmong = vi.fn()
 const mockRedisGet = vi.fn()
 const mockRedisSet = vi.fn()
+const mockRedisSetNxEx = vi.fn()
+const mockRedisDel = vi.fn()
 const mockLogError = vi.fn()
 const mockLogWarning = vi.fn()
 
@@ -27,8 +30,8 @@ vi.mock('@/lib/services/searchService', () => ({ searchService: { communitySize:
 vi.mock('@/lib/services/followerCommunityStats', () => ({ getOwnFollowerCommunityStats: mockStats }))
 vi.mock('@/lib/services/feedService', () => ({ feedService: { getFeed: mockGetFeed } }))
 vi.mock('@/lib/services/feedReportService', () => ({ feedReportService: { reportedByAnyoneAmong: mockReportedByAnyone } }))
-vi.mock('@/lib/repositories/network/pg-search-repository', () => ({ pgSearchRepository: { communityTopAccounts: mockTopAccounts } }))
-vi.mock('@/lib/redis', () => ({ redis: { get: mockRedisGet, set: mockRedisSet } }))
+vi.mock('@/lib/repositories/network/pg-search-repository', () => ({ pgSearchRepository: { communityTopCandidates: mockCandidates, communityTopAccountsAmong: mockAmong } }))
+vi.mock('@/lib/redis', () => ({ redis: { get: mockRedisGet, set: mockRedisSet, setNxEx: mockRedisSetNxEx, del: mockRedisDel } }))
 vi.mock('@/lib/log_utils', () => ({
   default: { logError: mockLogError, logWarning: mockLogWarning, logInfo: vi.fn(), logDebug: vi.fn() },
 }))
@@ -65,9 +68,12 @@ beforeEach(() => {
   })
   mockGetFeed.mockImplementation(async (_user: string, _mode: string, id: number) => ({ mode: 'community', posts: [post(`p${id}`, id)], meta: {} }))
   mockReportedByAnyone.mockResolvedValue(new Set())
-  mockTopAccounts.mockImplementation(async (_user: string, id: number) => [row(id)])
+  mockCandidates.mockResolvedValue([{ identityId: IDENTITY, followers: 7 }])
+  mockAmong.mockImplementation(async (_user: string, candidates: Array<{ community: number }>) => candidates.map((c) => row(c.community)))
   mockRedisGet.mockResolvedValue(null)
   mockRedisSet.mockResolvedValue(true)
+  mockRedisSetNxEx.mockResolvedValue(true)
+  mockRedisDel.mockResolvedValue(true)
 })
 
 describe('GET /api/communities/cards', () => {
@@ -95,10 +101,14 @@ describe('GET /api/communities/cards', () => {
     expect(six.size).toBe(141_794)
     expect(six.post.uri).toBe('p6')
     expect(six.influencers[0]).toMatchObject({ identityId: IDENTITY, followers: 7 })
-    // Un seul calcul de la part ; un appel 070 et un post par communauté.
+    // Un seul calcul de la part ; la liste commune et un post par communauté ; UN appel pour ce qui est à moi (189).
     expect(mockStats).toHaveBeenCalledTimes(1)
-    expect(mockTopAccounts).toHaveBeenCalledTimes(4)
-    expect(mockTopAccounts).toHaveBeenCalledWith('user-1', 10, 8)
+    expect(mockCandidates).toHaveBeenCalledTimes(4)
+    expect(mockCandidates).toHaveBeenCalledWith(10, 16)
+    expect(mockAmong).toHaveBeenCalledTimes(1)
+    expect(mockAmong.mock.calls[0][0]).toBe('user-1')
+    expect(mockAmong.mock.calls[0][1].map((c: any) => c.community).sort((a: number, b: number) => a - b)).toEqual([0, 5, 6, 10])
+    expect(mockAmong.mock.calls[0][2]).toBe(8)
     expect(mockGetFeed).toHaveBeenCalledTimes(4)
   })
 
@@ -118,9 +128,11 @@ describe('GET /api/communities/cards', () => {
     expect(JSON.stringify(value)).not.toContain('p6')
     // Le post : clé par version ET par numéro (C6).
     expect(mockRedisSet).toHaveBeenCalledWith('community:top_post:3:6', expect.any(String), 300)
+    // La liste commune des comptes influents : une heure, par version et par communauté, sans personne (189).
+    expect(mockRedisSet).toHaveBeenCalledWith('community:top_candidates:3:6', JSON.stringify([{ identityId: IDENTITY, followers: 7 }]), 3600)
   })
 
-  it('en cache : ni la part ni 070 ne sont relues', async () => {
+  it('en cache : ni la part ni les comptes influents ne sont relus', async () => {
     mockRedisGet.mockImplementation(async (key: string) =>
       key === 'community:cards:user-1:3'
         ? JSON.stringify({ shares: [[0, 1], [6, 2], [5, 3], [10, 4]], influencers: [[6, [{ id: 'x', followers: 1 }]]] })
@@ -128,13 +140,15 @@ describe('GET /api/communities/cards', () => {
     )
     const res = await cards()
     expect(mockStats).not.toHaveBeenCalled()
-    expect(mockTopAccounts).not.toHaveBeenCalled()
+    expect(mockCandidates).not.toHaveBeenCalled()
+    expect(mockAmong).not.toHaveBeenCalled()
     expect(res.data.cards.map((c: any) => c.community)).toEqual([10, 5, 6, 0])
     expect(res.data.cards.find((c: any) => c.community === 6).influencers).toEqual([{ id: 'x', followers: 1 }])
   })
 
   it('un bloc en échec : la liste part quand même, et n’est pas gardée', async () => {
-    mockTopAccounts.mockRejectedValue(Object.assign(new Error('function does not exist'), { code: '42883' }))
+    // Sans la migration 189 : les fonctions n'existent pas.
+    mockCandidates.mockRejectedValue(Object.assign(new Error('function does not exist'), { code: '42883' }))
     mockGetFeed.mockRejectedValue(new Error('feed down'))
     const res = await cards()
     expect(res.status).toBeUndefined()
@@ -145,6 +159,26 @@ describe('GET /api/communities/cards', () => {
     }
     expect(mockRedisSet.mock.calls.some(([key]) => String(key).startsWith('community:cards:'))).toBe(false)
     expect(mockLogError).not.toHaveBeenCalled()
+  })
+
+  it('liste commune en cache : la base ne la recalcule pas, seul ce qui est à moi est relu', async () => {
+    mockRedisGet.mockImplementation(async (key: string) =>
+      key.startsWith('community:top_candidates:3:') ? JSON.stringify([{ identityId: IDENTITY, followers: 9 }]) : null,
+    )
+    const res = await cards()
+    expect(mockCandidates).not.toHaveBeenCalled()
+    expect(mockAmong).toHaveBeenCalledTimes(1)
+    expect(mockAmong.mock.calls[0][1]).toContainEqual({ identityId: IDENTITY, followers: 9, community: 6 })
+    expect(res.data.cards[0].influencers).toHaveLength(1)
+  })
+
+  it('ce qui est à moi en échec : la liste part sans comptes influents, rien de personnel gardé', async () => {
+    mockAmong.mockRejectedValue(new Error('down'))
+    const res = await cards()
+    for (const c of res.data.cards) expect(c.influencers).toEqual([])
+    expect(mockRedisSet.mock.calls.some(([key]) => String(key).startsWith('community:cards:'))).toBe(false)
+    // La liste commune, elle, est bonne : gardée.
+    expect(mockRedisSet.mock.calls.some(([key]) => String(key).startsWith('community:top_candidates:'))).toBe(true)
   })
 
   it('503 sans version en cours', async () => {

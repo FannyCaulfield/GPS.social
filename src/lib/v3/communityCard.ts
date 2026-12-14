@@ -20,6 +20,14 @@ export const COMMUNITY_INFLUENCERS_LIMIT = 8
 /** Les comptes influents montrés sur mobile (la fiche, la liste) : trois lignes, comme la maquette. */
 export const COMMUNITY_INFLUENCERS_MOBILE = 3
 
+/**
+ * La liste commune des comptes influents d'une communauté (189, 14/12) : recalculée au plus une
+ * fois par heure pour toute la plateforme ; le droit d'apparaître est revérifié à chaque lecture. Huit
+ * de marge au-delà des huit montrés : la lectrice elle-même, ceux qui se sont retirés depuis le calcul.
+ */
+export const COMMUNITY_CANDIDATES_LIMIT = 16
+export const COMMUNITY_CANDIDATES_TTL_SECONDS = 3600
+
 /** Les sous-communautés montrées avant « Voir + » dans le bloc de la fiche (10/11). */
 export const COMMUNITY_SUBS_COLLAPSED = 5
 

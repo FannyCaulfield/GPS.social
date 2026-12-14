@@ -19,6 +19,12 @@ vi.mock('@/lib/redis', () => ({
       redisStore.set(key, value)
       return true
     }),
+    setNxEx: vi.fn(async (key: string, value: string) => {
+      if (redisStore.has(key)) return false
+      redisStore.set(key, value)
+      return true
+    }),
+    del: vi.fn(async (key: string) => redisStore.delete(key)),
   },
 }))
 vi.mock('@/lib/log_utils', () => ({
@@ -149,6 +155,22 @@ describe('GET /api/graph/v3/map/clusters', () => {
     const res = await call(Q)
     expect(res.data.estimated).toBe(3)
     expect(res.headers?.['Cache-Control']).toBe('public, max-age=300, s-maxage=300')
+  })
+
+  it('charge (14/12) : dix lectures à la fois, cache vide — UN calcul, tous servis ; durée selon les disques', async () => {
+    const { redis } = await import('@/lib/redis')
+    const replies = await Promise.all(Array.from({ length: 10 }, () => call(Q)))
+    expect(replies.every((r) => (r.status ?? 200) === 200 && r.data.clusters.length === 3)).toBe(true)
+    const computed = mockClientQuery.mock.calls.filter(([text]) => String(text).includes('percentile_cont'))
+    expect(computed).toHaveLength(1)
+    const key = `graph:map:clusters:4:r${MAP_CLUSTERS_REVISION}`
+    expect(redis.set).toHaveBeenCalledWith(key, expect.any(String), 300)
+    expect(redisStore.has(`${key}:lock`)).toBe(false)
+
+    redisStore.clear()
+    clusterRows = CLUSTER_ROWS.map((row, i) => ({ ...row, disc_cx: 0.1 * (i + 1), disc_cy: 0.2, disc_r: 0.01 }))
+    await call(Q)
+    expect(redis.set).toHaveBeenCalledWith(key, expect.any(String), 24 * 3600)
   })
 
   it('`v` d’une autre version : la version en cours, en no-store (disques du calcul ou estimés)', async () => {

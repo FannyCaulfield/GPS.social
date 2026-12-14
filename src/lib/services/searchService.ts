@@ -156,6 +156,29 @@ async function withoutHiddenStrangers(accounts: SearchAccount[]): Promise<Search
 }
 
 /**
+ * « Pertinent pour vous » à champ vide : la base relit le droit d'apparaître et les comptes de chaque clé
+ * reçue (jusqu'à 500), pour n'en rendre que 3 (la page) ou 20 (« Tout voir »). On ne lui passe que
+ * la tête du classement ; si elle rend moins que la limite (des clés devenues non montrables ou déjà
+ * suivies), on relit avec le classement entier : la liste est la même qu'avant, en moins cher.
+ * Avec une saisie, la saisie filtre les clés : le classement entier, tout de suite.
+ */
+const RELEVANT_HEAD_PER_ROW = 10
+const RELEVANT_HEAD_MIN = 50
+
+async function relevantPage(
+  userId: string, list: SearchList, query: string | null, limit: number, keys: string[] | null, after: string | null,
+) {
+  const head = list === 'relevant' && query === null && keys
+    ? keys.slice(0, Math.max(RELEVANT_HEAD_MIN, limit * RELEVANT_HEAD_PER_ROW))
+    : null
+  if (head && head.length < keys!.length) {
+    const page = await pgSearchRepository.searchAccounts(userId, list, query, limit, head, after)
+    if (page.rows.length >= limit) return page
+  }
+  return pgSearchRepository.searchAccounts(userId, list, query, limit, keys, after)
+}
+
+/**
  * « Tous » à champ vide se lit par pages (S6) : une ligne de plus que la page dit s'il y a une
  * suite, et le curseur est la clé de tri de la dernière ligne RENDUE. La base choisit la graine
  * du jour et ne rend rien au-delà du rang 100 : la suite s'arrête d'elle-même.
@@ -167,8 +190,7 @@ async function accountsFor(
   try {
     const paged = list === 'all' && query === null
     const keys = await keysFor(userId, list)
-    const { rows, followingKnown } = await pgSearchRepository.searchAccounts(
-      userId, list, query, paged ? limit + 1 : limit, keys, paged ? after : null)
+    const { rows, followingKnown } = await relevantPage(userId, list, query, paged ? limit + 1 : limit, keys, paged ? after : null)
     if (paged) {
       const page = rows.slice(0, limit)
       const last = page[page.length - 1]

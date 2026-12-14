@@ -1,4 +1,4 @@
-import { queryNextAuth } from '../../database'
+import { queryNextAuth, transactionNextAuth } from '../../database'
 import type { DBUser } from '../../types/database'
 import logger from '../../log_utils'
 
@@ -144,7 +144,12 @@ export const pgUserRepository = {
 
   async touchLastSeen(userId: string, throttleMinutes = 15): Promise<boolean> {
     try {
-      const result = await queryNextAuth<{ id: string }>(
+      // Sans attendre le disque (synchronous_commit off, pour cette transaction seulement) : une
+      // présence perdue sur un arrêt brutal est sans conséquence, et l'attente du journal tenait
+      // une connexion du pool nextAuth, celui qui relit la session à chaque requête.
+      const result = await transactionNextAuth(async (client) => {
+        await client.query('SET LOCAL synchronous_commit = off')
+        return client.query<{ id: string }>(
         // previous_seen_at (052) : une nouvelle visite commence après 30 min sans appel ; la visite
         // précédente est alors l'ancien last_seen_at (frontière « Nouveaux depuis votre dernière
         // visite » d'À suivre). Les deux dans le même UPDATE : pas de course.
@@ -161,7 +166,8 @@ export const pgUserRepository = {
            )
          RETURNING id`,
         [userId, String(throttleMinutes)]
-      )
+        )
+      })
 
       return Boolean(result.rows[0])
     } catch (error) {

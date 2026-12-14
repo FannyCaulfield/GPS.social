@@ -28,6 +28,7 @@
 import { ApiError } from '@/lib/api-errors'
 import logger from '@/lib/log_utils'
 import { redis } from '@/lib/redis'
+import { readShared, SharedCacheBusyError, type SharedCacheOptions } from '@/lib/sharedCache'
 import { pgGraphMapRepository } from '@/lib/repositories/graph/pg-graph-map-repository'
 import { pgViewerCommunityRepository } from '@/lib/repositories/graph/pg-viewer-community-repository'
 import { mapMeKey, memberJobsFingerprint } from '@/lib/services/memberPlaceCache'
@@ -155,6 +156,48 @@ async function writeCache(key: string, value: unknown, ttl: number): Promise<voi
 }
 
 /**
+ * Les sous-communautés (3 s) et les noms (1 s) sont communs à tout le monde et gardés quelques minutes :
+ * à l'expiration, chaque lecture en cours relançait le calcul (test de charge du 14/12 : une dizaine à la
+ * fois). Calculés UNE fois par expiration, tous processus confondus (`readShared`). Plus long que le délai
+ * de la requête (10 s) ; une lecture qui attend plus longtemps rend 503, comme un délai dépassé.
+ */
+const MAP_SHARED_LOCK: SharedCacheOptions = { lockSeconds: 20, waitMs: 12_000 }
+
+/** Un calcul qu'on ne garde pas sous cette clé (aucune version, ou une autre version entre-temps). */
+class NotShared<T> {
+  constructor(readonly value: T) {}
+}
+
+async function sharedMapRead<T extends { version: GraphVersion }>(
+  version: GraphVersion,
+  keyOf: (version: number) => string,
+  ttlOf: (value: T) => number,
+  parse: (raw: string | null) => T | null,
+  compute: () => Promise<T | null>,
+): Promise<T | null> {
+  const key = keyOf(version.id)
+  try {
+    const raw = await readShared(key, (text) => ttlOf(JSON.parse(text) as T), async () => {
+      const value = await compute()
+      if (!value || value.version.id !== version.id) {
+        if (value) await writeCache(keyOf(value.version.id), value, ttlOf(value))
+        throw new NotShared(value)
+      }
+      return JSON.stringify(value)
+    }, MAP_SHARED_LOCK)
+    const parsed = parse(raw)
+    if (parsed) return parsed
+    // Entrée illisible : effacée, et la base répond pour cette lecture.
+    await redis.del(key).catch(() => undefined)
+    return await compute()
+  } catch (error) {
+    if (error instanceof NotShared) return error.value as T | null
+    if (error instanceof SharedCacheBusyError) throw new ApiError(503, 'ERR_SRV_UNAVAILABLE', 'Graph map still being computed')
+    throw error
+  }
+}
+
+/**
  * Les noms de la carte, celui d'un membre remplacé par son identité (102), sauf « séparément », avec
  * sa photo (DK3 : l'infobulle d'un nom ; une personne morale n'en a pas, l'initiale s'affiche). Une
  * lecture pour tous les noms ; jamais bloquant (sans 102 : les noms de network.map_names).
@@ -259,15 +302,17 @@ export const graphMapService = {
   /** Toutes les sous-communautés de la version en cours, masquées comprises (Redis, 24 h). */
   async allClusters(): Promise<GraphMapClustersResponse | null> {
     const version = await this.currentVersion()
-    if (version) {
-      const cached = parseCached<GraphMapClustersResponse>(await readCache(clustersKey(version.id)), 'clusters')
-      if (cached && Number.isInteger(cached.estimated)) return cached
+    const ttl = (response: GraphMapClustersResponse) => (response.estimated > 0 ? CLUSTERS_ESTIMATED_TTL_SECONDS : CLUSTERS_TTL_SECONDS)
+    const compute = () => capped('Graph map clusters', () => pgGraphMapRepository.clusters())
+    if (!version) {
+      const response = await compute()
+      if (response) await writeCache(clustersKey(response.version.id), response, ttl(response))
+      return response
     }
-    const response = await capped('Graph map clusters', () => pgGraphMapRepository.clusters())
-    if (response) {
-      await writeCache(clustersKey(response.version.id), response, response.estimated > 0 ? CLUSTERS_ESTIMATED_TTL_SECONDS : CLUSTERS_TTL_SECONDS)
-    }
-    return response
+    return sharedMapRead(version, clustersKey, ttl, (raw) => {
+      const cached = parseCached<GraphMapClustersResponse>(raw, 'clusters')
+      return cached && Number.isInteger(cached.estimated) ? cached : null
+    }, compute)
   },
 
   /** Le fond de la version en cours. null : aucune version en cours. */
@@ -291,14 +336,16 @@ export const graphMapService = {
   /** Tous les noms de la carte (5 minutes dans Redis). null : aucune version en cours. */
   async allNames(): Promise<GraphMapNamesResponse | null> {
     const version = await this.currentVersion()
-    if (version) {
-      const cached = parseCached<GraphMapNamesResponse>(await readCache(namesKey(version.id)), 'names')
-      if (cached) return cached
+    const compute = async () => {
+      const read = await capped('Graph map names', () => pgGraphMapRepository.names())
+      return read ? { ...read, names: await withMemberNames(read.names) } : null
     }
-    const read = await capped('Graph map names', () => pgGraphMapRepository.names())
-    const response = read ? { ...read, names: await withMemberNames(read.names) } : null
-    if (response) await writeCache(namesKey(response.version.id), response, NAMES_TTL_SECONDS)
-    return response
+    if (!version) {
+      const response = await compute()
+      if (response) await writeCache(namesKey(response.version.id), response, NAMES_TTL_SECONDS)
+      return response
+    }
+    return sharedMapRead(version, namesKey, () => NAMES_TTL_SECONDS, (raw) => parseCached<GraphMapNamesResponse>(raw, 'names'), compute)
   },
 
   /**

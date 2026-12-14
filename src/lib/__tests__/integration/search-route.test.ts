@@ -392,6 +392,61 @@ describe('GET /api/search', () => {
       expect(mockSearchAccounts).toHaveBeenCalledWith('user-1', 'relevant', null, 20, [`i:${B}`], null)
     })
 
+    describe('`relevant` à champ vide : la tête du classement d’abord (charge, 14/12)', () => {
+      const ids = (n: number, from = 0) =>
+        Array.from({ length: n }, (_, i) => `i:00000000-0000-4000-8000-${String(from + i).padStart(12, '0')}`)
+      const rowsFor = (keys: string[]) => keys.map((key) => person(key.slice(2)))
+
+      it('page à 3 lignes : les 50 premières clés seulement, une lecture', async () => {
+        const ranking = ids(300)
+        rankings([], ranking)
+        mockSearchAccounts.mockResolvedValue(found(rowsFor(ranking.slice(0, 3))))
+        const res = await search({ list: 'relevant', limit: '3' })
+        expect(mockSearchAccounts).toHaveBeenCalledTimes(1)
+        expect(mockSearchAccounts).toHaveBeenCalledWith('user-1', 'relevant', null, 3, ranking.slice(0, 50), null)
+        expect(res.data.accounts.map((a: any) => a.id)).toEqual(ranking.slice(0, 3))
+      })
+
+      it('« Tout voir » (20 lignes) : les 200 premières clés', async () => {
+        const ranking = ids(500)
+        rankings([], ranking)
+        mockSearchAccounts.mockResolvedValue(found(rowsFor(ranking.slice(0, 20))))
+        await search({ list: 'relevant' })
+        expect(mockSearchAccounts).toHaveBeenCalledTimes(1)
+        expect(mockSearchAccounts).toHaveBeenCalledWith('user-1', 'relevant', null, 20, ranking.slice(0, 200), null)
+      })
+
+      it('la tête rend moins que la limite : relue avec le classement entier, même liste qu’avant', async () => {
+        const ranking = ids(300)
+        rankings([], ranking)
+        const late = [ranking[0], ranking[120], ranking[250]]
+        mockSearchAccounts
+          .mockResolvedValueOnce(found(rowsFor([ranking[0]])))
+          .mockResolvedValueOnce(found(rowsFor(late)))
+        const res = await search({ list: 'relevant', limit: '3' })
+        expect(mockSearchAccounts).toHaveBeenCalledTimes(2)
+        expect(mockSearchAccounts).toHaveBeenLastCalledWith('user-1', 'relevant', null, 3, ranking, null)
+        expect(res.data.accounts.map((a: any) => a.id)).toEqual(late)
+      })
+
+      it('classement plus court que la tête, ou une saisie : le classement entier, une lecture', async () => {
+        const short = ids(30)
+        rankings([], short)
+        mockSearchAccounts.mockResolvedValue(found([]))
+        await search({ list: 'relevant', limit: '3' })
+        expect(mockSearchAccounts).toHaveBeenCalledTimes(1)
+        expect(mockSearchAccounts).toHaveBeenCalledWith('user-1', 'relevant', null, 3, short, null)
+
+        mockSearchAccounts.mockClear()
+        mockRedisGet.mockResolvedValue(null)
+        const ranking = ids(300)
+        rankings([], ranking)
+        await search({ list: 'relevant', q: 'martin' })
+        expect(mockSearchAccounts).toHaveBeenCalledTimes(1)
+        expect(mockSearchAccounts).toHaveBeenCalledWith('user-1', 'relevant', 'martin', 20, ranking, null)
+      })
+    })
+
     it('cache : l’ordre seulement, 5 minutes, une clé pour tout le monde (`popular`) et une par personne (`relevant`)', async () => {
       rankings(['x:1'], [`i:${B}`])
       await search({ list: 'relevant' })

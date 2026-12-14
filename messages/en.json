@@ -878,6 +878,9 @@
       "intro": "What changed on GPS.social, version by version, since 3.0. The technical details are in <link>the GitLab repository</link>.",
       "version": "Version {version}",
       "versions": {
+        "v3_1_8": {
+          "speed": "The map, its List view, search and Connections stay fast when many people are signed in at the same time."
+        },
         "v3_1_7": {
           "tutorial": "Tips the first time you visit each screen (can be turned off in Settings), and a “How it works” page.",
           "changelog": "The version history, in “About”.",

@@ -1,6 +1,7 @@
 import logger from '@/lib/log_utils'
 import { redis } from '@/lib/redis'
-import { pgSearchRepository } from '@/lib/repositories/network/pg-search-repository'
+import { pgSearchRepository, type CommunityCandidate } from '@/lib/repositories/network/pg-search-repository'
+import { readShared, type SharedCacheOptions } from '@/lib/sharedCache'
 import { feedReportService } from '@/lib/services/feedReportService'
 import { ApiError } from '@/lib/api-errors'
 import { feedService } from '@/lib/services/feedService'
@@ -10,6 +11,8 @@ import { searchService } from '@/lib/services/searchService'
 import type { CommunityCardResponse, CommunityCardsResponse, CommunityInfluencer } from '@/lib/types/community'
 import { isNetworkPost, type FeedNetworkPost } from '@/lib/types/feed'
 import {
+  COMMUNITY_CANDIDATES_LIMIT,
+  COMMUNITY_CANDIDATES_TTL_SECONDS,
   COMMUNITY_CARDS_CONCURRENCY,
   COMMUNITY_CARDS_TTL_SECONDS,
   COMMUNITY_INFLUENCERS_LIMIT,
@@ -22,6 +25,7 @@ import {
 } from '@/lib/v3/communityCard'
 import { feedReportUris, withoutReportedPosts } from '@/lib/v3/feedReport'
 import { toSearchAccountsWithNetworks } from '@/lib/services/searchRowNetworks'
+import type { SearchAccountRow } from '@/lib/v3/search'
 
 /**
  * La fiche d'une communauté (GET /api/communities/card). Quatre lectures indépendantes, aucune
@@ -47,6 +51,13 @@ async function part<T>(userId: string, name: string, fallback: T, read: () => Pr
 const postKey = (version: number | null, community: number) => `community:top_post:${version ?? 'none'}:${community}`
 /** Marque « aucun post » : on ne relit pas le feed à chaque fiche d'une communauté sans post. */
 const NO_POST = 'none'
+/** Le service feed répond en 5 s au plus (FEED_API_TIMEOUT_MS) : le verrou dure plus, l'attente un peu plus. */
+const POST_LOCK: SharedCacheOptions = { lockSeconds: 15, waitMs: 6_000 }
+
+/** La liste commune des comptes influents, par version et par communauté (189). */
+const candidatesKey = (version: number | null, community: number) => `community:top_candidates:${version ?? 'none'}:${community}`
+/** Son calcul est plafonné à 15 s (COMMUNITY_CANDIDATES_TIMEOUT_MS). */
+const CANDIDATES_LOCK: SharedCacheOptions = { lockSeconds: 30, waitMs: 16_000 }
 
 async function reportedByAnyone(post: FeedNetworkPost): Promise<boolean> {
   return (await feedReportService.reportedByAnyoneAmong(feedReportUris([post]))).size > 0
@@ -55,7 +66,9 @@ async function reportedByAnyone(post: FeedNetworkPost): Promise<boolean> {
 /**
  * Le post de la fiche : le plus populaire de la communauté sur 48 h, que personne n'a signalé
  * (13/10). Calculé une fois par communauté toutes les 5 minutes, pour tout le monde — pas
- * à chaque fiche ouverte : le feed de la communauté fait jusqu'à 200 posts.
+ * à chaque fiche ouverte : le feed de la communauté fait jusqu'à 200 posts. Un seul appel au service
+ * feed par communauté à l'expiration, quel que soit le nombre de fiches et de listes ouvertes
+ * (`readShared`, 14/12 : sans verrou, chaque liste en cours relançait les 16 appels).
  * Le cache ne donne aucun droit durable : un post signalé APRÈS sa mise en cache est revérifié à
  * chaque lecture (une petite requête) et recalculé ; un post retiré du service (consentement,
  * suppression) y reste au plus 5 minutes, comme dans les feeds.
@@ -64,31 +77,83 @@ async function reportedByAnyone(post: FeedNetworkPost): Promise<boolean> {
  */
 async function topPost(userId: string, version: number | null, community: number, now: number): Promise<FeedNetworkPost | null> {
   const key = postKey(version, community)
-  const cached = await redis.get(key).catch(() => null)
-  if (cached === NO_POST) return null
-  if (cached) {
+  // Calculé par cette lecture : les signalements viennent d'être écartés, pas besoin de les relire.
+  let fresh: string | null = null
+  const compute = async () => {
+    // Les vidéos YouTube (Y3) n'entrent pas : le post de la fiche est celui d'un membre, classé par ♡ + ↻.
+    const posts = (await feedService.getFeed(userId, 'community', community)).posts.filter(isNetworkPost)
+    const reported = await feedReportService.reportedByAnyoneAmong(feedReportUris(posts))
+    const best = mostPopularPost(withoutReportedPosts(posts, reported), now)
+    fresh = best ? JSON.stringify(withoutViewerState(best)) : NO_POST
+    return fresh
+  }
+  // undefined : signalé depuis sa mise en cache, ou illisible.
+  const read = async (): Promise<FeedNetworkPost | null | undefined> => {
+    const raw = await readShared(key, COMMUNITY_POST_TTL_SECONDS, compute, POST_LOCK)
+    if (raw === NO_POST) return null
     try {
-      const post = JSON.parse(cached) as FeedNetworkPost
-      if (!(await reportedByAnyone(post))) return post
+      const post = JSON.parse(raw) as FeedNetworkPost
+      if (raw === fresh) return post
+      return (await reportedByAnyone(post)) ? undefined : post
     } catch {
-      // Entrée illisible : on relit le feed.
+      return undefined
     }
   }
 
-  // Les vidéos YouTube (Y3) n'entrent pas : le post de la fiche est celui d'un membre, classé par ♡ + ↻.
-  const posts = (await feedService.getFeed(userId, 'community', community)).posts.filter(isNetworkPost)
-  const reported = await feedReportService.reportedByAnyoneAmong(feedReportUris(posts))
-  const best = mostPopularPost(withoutReportedPosts(posts, reported), now)
-  const post = best ? withoutViewerState(best) : null
-  await redis.set(key, post ? JSON.stringify(post) : NO_POST, COMMUNITY_POST_TTL_SECONDS).catch(() => undefined)
-  return post
+  const post = await read()
+  if (post !== undefined) return post
+  // Recalculé une fois (le nouveau calcul écarte les posts signalés).
+  await redis.del(key).catch(() => false)
+  return (await read()) ?? null
 }
 
-async function influencers(userId: string, community: number): Promise<CommunityInfluencer[]> {
-  const rows = await pgSearchRepository.communityTopAccounts(userId, community, COMMUNITY_INFLUENCERS_LIMIT)
+/**
+ * La liste commune des comptes influents d'une communauté (189) : gardée une heure par version et par
+ * communauté, pour toute la plateforme ; jamais montrée telle quelle (`influencersOf`).
+ */
+async function topCandidates(version: number | null, community: number): Promise<CommunityCandidate[]> {
+  const key = candidatesKey(version, community)
+  const raw = await readShared(
+    key,
+    COMMUNITY_CANDIDATES_TTL_SECONDS,
+    async () => JSON.stringify(await pgSearchRepository.communityTopCandidates(community, COMMUNITY_CANDIDATES_LIMIT)),
+    CANDIDATES_LOCK,
+  )
+  try {
+    const value = JSON.parse(raw) as CommunityCandidate[]
+    if (Array.isArray(value)) return value
+  } catch {
+    // Illisible : effacée ci-dessous, recalculée au prochain appel.
+  }
+  await redis.del(key).catch(() => false)
+  throw new Error(`Unreadable community candidates: ${key}`)
+}
+
+/**
+ * Les comptes influents de communautés, pour une lectrice (14/12) : la liste commune de chacune
+ * (une heure), puis UN appel pour ce qui est à elle — droit d'apparaître relu, elle-même retirée, ses
+ * suivis, sa relation, les relations en commun (189). Une lecture en échec laisse les communautés
+ * concernées sans comptes influents ; `onFail` le dit (rien n'est gardé).
+ */
+async function influencersOf(
+  userId: string,
+  version: number | null,
+  communities: readonly number[],
+  onFail: () => void,
+): Promise<Map<number, CommunityInfluencer[]>> {
+  const lists = await mapWithConcurrency(communities, COMMUNITY_CARDS_CONCURRENCY, (community) =>
+    part<CommunityCandidate[]>(userId, 'candidates', [], () => topCandidates(version, community), onFail),
+  )
+  const candidates = communities.flatMap((community, index) => lists[index].map((c) => ({ ...c, community })))
+  const rows = await part<Array<SearchAccountRow & { followers: number }>>(userId, 'influencers', [], () =>
+    pgSearchRepository.communityTopAccountsAmong(userId, candidates, COMMUNITY_INFLUENCERS_LIMIT), onFail)
   // Des lignes de recherche (S8) : ce qu'elles affichent ; les comptes s'ouvrent avec la carte.
-  const accounts = await toSearchAccountsWithNetworks(userId, rows, 'communityService.influencers')
-  return rows.map((row, index) => ({ ...accounts[index], followers: row.followers }))
+  const accounts = rows.length > 0 ? await toSearchAccountsWithNetworks(userId, rows, 'communityService.influencers') : []
+  const out = new Map<number, CommunityInfluencer[]>(communities.map((community) => [community, []]))
+  rows.forEach((row, index) => {
+    if (row.community != null) out.get(row.community)?.push({ ...accounts[index], followers: row.followers })
+  })
+  return out
 }
 
 /** Les comptes influents d'une sous-communauté (084). */
@@ -153,15 +218,13 @@ async function personal(userId: string, version: number, communities: readonly n
   const fail = () => {
     failed = true
   }
-  const [stats, influencerLists] = await Promise.all([
+  const [stats, tops] = await Promise.all([
     part(userId, 'share', null, () => shareOf(userId), fail),
-    mapWithConcurrency(communities, COMMUNITY_CARDS_CONCURRENCY, (community) =>
-      part<CommunityInfluencer[]>(userId, 'influencers', [], () => influencers(userId, community), fail),
-    ),
+    influencersOf(userId, version, communities, fail),
   ])
   const value: PersonalCards = {
     shares: communities.map((community) => [community, communityShare(stats, community)]),
-    influencers: communities.map((community, index) => [community, influencerLists[index]]),
+    influencers: communities.map((community) => [community, tops.get(community) ?? []]),
   }
   if (!failed) await redis.set(cardsKey(userId, version), JSON.stringify(value), COMMUNITY_CARDS_TTL_SECONDS).catch(() => undefined)
   return value
@@ -174,12 +237,12 @@ export const communityService = {
       searchService.communitySize(community),
       part(userId, 'share', null, async () => communityShare(await shareOf(userId), community)),
       part<FeedNetworkPost | null>(userId, 'post', null, () => topPost(userId, version, community, now)),
-      // Sans la migration 067 : la fonction n'existe pas, la fiche part sans ce bloc.
+      // Sans la migration 189 : les fonctions n'existent pas, la fiche part sans ce bloc.
       (async () => {
         let failed = false
         return cachedInfluencers(
           influencersKey(userId, version, String(community)),
-          () => part<CommunityInfluencer[]>(userId, 'influencers', [], () => influencers(userId, community), () => { failed = true }),
+          async () => (await influencersOf(userId, version, [community], () => { failed = true })).get(community) ?? [],
           () => failed,
         )
       })(),
@@ -214,8 +277,8 @@ export const communityService = {
    * Toutes les cartes de communauté d'un coup, déjà triées (la vue Liste de la carte, C4) : les
    * communautés de la version en cours du graphe (jamais dix en dur), leur taille (la même que la
    * carte), la part de mon réseau (un seul calcul, celui de Relations), le post (cache commun) et
-   * les comptes influents (070, une communauté à la fois, COMMUNITY_CARDS_CONCURRENCY en même
-   * temps). Aucun bloc n'est bloquant, comme la fiche. Sans version en cours : 503.
+   * les comptes influents (189 : la liste commune de chaque communauté, une heure, puis un appel pour
+   * ce qui est à moi). Aucun bloc n'est bloquant, comme la fiche. Sans version en cours : 503.
    */
   async cards(userId: string, now = Date.now()): Promise<CommunityCardsResponse> {
     const graph = await graphMapService.communities()
