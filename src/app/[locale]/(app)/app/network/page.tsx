@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { AppHeader } from '@/components/v3/AppHeader';
 import { instanceHost, resolveSyncNetworkIds } from '@/lib/onboarding/syncNetworkIds';
 import { pgFediverseInstanceRepository } from '@/lib/repositories/instances/pg-fediverse-instance-repository';
@@ -33,7 +33,7 @@ export default async function AppNetworkPage({
 }) {
   const rawTab = (await searchParams)[V3_RELATIONS_TAB_PARAM];
   const initialTab = MY_NETWORK_TABS.find((tab) => tab === rawTab) ?? null;
-  const user = (await auth())?.user;
+  const user = (await getSession())?.user;
   const accounts = user?.social_accounts ?? [];
 
   const syncIds = await resolveSyncNetworkIds(

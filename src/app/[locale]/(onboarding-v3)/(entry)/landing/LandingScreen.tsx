@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import type { CSSProperties } from 'react';
+import type { ComponentProps, CSSProperties } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { PublicLinks } from '@/components/v3/about/PublicLinks';
@@ -19,6 +19,14 @@ import networksDark from '@/../public/v3/landing/networks-dark.svg';
 import networksLight from '@/../public/v3/landing/networks-light.svg';
 import { OnboardingShell, Stage, fluid } from '../../OnboardingShell';
 import { LandingStats } from './LandingStats';
+
+/**
+ * « Explorer incognito » sans préchargement (15/12/2026) : chaque vue de la Landing faisait rendre
+ * `/discover` par le serveur, rarement ouverte ensuite.
+ */
+function LinkWithoutPrefetch(props: ComponentProps<typeof Link>) {
+  return <Link {...props} prefetch={false} />;
+}
 
 const BENEFIT_KEYS = ['network', 'communities', 'contents'] as const;
 
@@ -115,7 +123,7 @@ export function LandingScreen() {
             </PrimaryButton>
             <div className="flex justify-center">
               <TextLink
-                as={Link}
+                as={LinkWithoutPrefetch}
                 href={V3_PUBLIC_MAP_PATH}
                 className="text-body! no-underline!"
                 onClick={() => trackUmami('onboarding_intro_incognito_click')}

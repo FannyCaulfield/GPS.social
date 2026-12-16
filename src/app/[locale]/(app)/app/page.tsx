@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { PositionLoadingOverlay } from '@/components/v3/PositionLoadingOverlay';
 import { memberIdentitiesOf } from '@/lib/services/memberIdentityService';
 import { linkedBadgeNetworks } from '@/lib/v3/positionOverlay';
@@ -33,7 +33,7 @@ export default async function AppMapPage({
 
   let overlay = null;
   if (fromOnboarding) {
-    const user = (await auth())?.user;
+    const user = (await getSession())?.user;
     const me = user?.id ? (await memberIdentitiesOf(user.id, [user.id], 'app.page')).get(user.id) : undefined;
     overlay = (
       <PositionLoadingOverlay

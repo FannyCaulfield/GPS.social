@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { isApiErrorCode } from '@/lib/client-errors';
 import { ONBOARDING_NETWORK_PARAM } from '@/lib/onboarding/callback';
 import { ONBOARDING_NETWORKS, getUnlinkedNetworks } from '@/lib/onboarding/networks';
@@ -59,7 +59,7 @@ export default async function LandingUploadPage({ searchParams }: { searchParams
   }
 
   const locale = await getLocale();
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user) redirect(`/${locale}${V3_LANDING_PATH}`);
 
   const t = await getTranslations('landingUpload.networks');

@@ -1,5 +1,6 @@
 import { auth } from "@/app/auth"
 import { redirect } from "next/navigation"
+import { ZoneIntl } from "@/i18n/ZoneIntl"
 
 export default async function PrivaryPolicyLayout({
   children,
@@ -7,5 +8,5 @@ export default async function PrivaryPolicyLayout({
   children: React.ReactNode
 }) {
 
-  return <>{children}</>
+  return <ZoneIntl zone="privacy">{children}</ZoneIntl>
 }

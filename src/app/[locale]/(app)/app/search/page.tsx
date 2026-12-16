@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { accountCardTargets } from '@/lib/onboarding/accountCardTargets';
 import { SearchScreen } from './SearchScreen';
 
@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * de quoi reconnecter un compte en un clic, comme les pages Feeds et Relations.
  */
 export default async function AppSearchPage() {
-  const user = (await auth())?.user;
+  const user = (await getSession())?.user;
   const { linked, reconnect } = await accountCardTargets(user?.social_accounts ?? []);
   return <SearchScreen linked={linked} reconnect={reconnect} />;
 }

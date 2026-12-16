@@ -193,6 +193,22 @@ describe('GET /api/communities/card', () => {
     expect(mockRedisSet.mock.calls.filter(([key]) => String(key).startsWith('community:card:influencers:'))).toHaveLength(0)
   })
 
+  it('la vue Liste déjà gardée : la fiche y prend les comptes influents, sans calcul (15/12/2026)', async () => {
+    const listed = [{ id: 'x', followers: 1 }]
+    mockRedisGet.mockImplementation(async (key: string) =>
+      key === 'community:cards:user-1:3' ? JSON.stringify({ shares: [[6, 51]], influencers: [[6, listed], [5, []]] }) : null,
+    )
+    const res = await card({ community: '6' })
+    expect(res.data.influencers).toEqual(listed)
+    expect(mockCandidates).not.toHaveBeenCalled()
+    expect(mockAmong).not.toHaveBeenCalled()
+    expect(mockRedisSet.mock.calls.filter(([key]) => String(key).startsWith('community:card:influencers:'))).toHaveLength(0)
+    // Une communauté absente de la liste gardée : calculée comme avant.
+    mockHas.mockResolvedValue(true)
+    await card({ community: '7' })
+    expect(mockAmong).toHaveBeenCalledTimes(1)
+  })
+
   it('post en cache signalé depuis : recalculé', async () => {
     // Comme Redis : la clé effacée n'est plus lue.
     let stale: string | null = JSON.stringify(post('b', 40, 5))

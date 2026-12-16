@@ -27,6 +27,7 @@
  */
 import { ApiError } from '@/lib/api-errors'
 import logger from '@/lib/log_utils'
+import { processMemo } from '@/lib/processMemo'
 import { redis } from '@/lib/redis'
 import { readShared, SharedCacheBusyError, type SharedCacheOptions } from '@/lib/sharedCache'
 import { pgGraphMapRepository } from '@/lib/repositories/graph/pg-graph-map-repository'
@@ -79,6 +80,8 @@ async function withoutHiddenPlaces(positions: FeedAuthorPositions | null): Promi
 
 const VERSION_KEY = 'graph:map:current_version'
 const VERSION_TTL_SECONDS = 300
+/** La version déjà lue, 10 s par processus (`processMemo`) : un changement de version s'y voit 10 s plus tard au plus. */
+const versionMemo = processMemo<GraphVersion | null | undefined>({ ttlMs: 10_000, maxEntries: 1 })
 const COMMUNITIES_TTL_SECONDS = 24 * 3600
 const communitiesKey = (version: number) => `graph:map:communities:${version}:r${MAP_COMMUNITIES_REVISION}`
 const CLUSTERS_TTL_SECONDS = 24 * 3600
@@ -240,17 +243,22 @@ export const graphMapService = {
    * appliquée (la carte affiche alors son état d'erreur, le reste de la page s'affiche).
    */
   async currentVersion(): Promise<GraphVersion | null> {
-    const cached = parseVersion(await readCache(VERSION_KEY))
-    if (cached) return cached
-    try {
-      const version = await pgGraphMapRepository.currentVersion()
-      if (version) await writeCache(VERSION_KEY, version, VERSION_TTL_SECONDS)
-      return version
-    } catch (error) {
-      logger.logWarning('Service', 'graphMapService.currentVersion', 'Graph version unavailable', 'system',
-        { reason: error instanceof Error ? error.message : String(error) })
-      return null
-    }
+    // Lue plusieurs fois par page (layout, page, services) : 10 s dans la mémoire du processus
+    // (charge, piste 15), par-dessus les 5 min de Redis.
+    return versionMemo.get('current', async () => {
+      const cached = parseVersion(await readCache(VERSION_KEY))
+      if (cached) return cached
+      try {
+        const version = await pgGraphMapRepository.currentVersion()
+        if (version) await writeCache(VERSION_KEY, version, VERSION_TTL_SECONDS)
+        return version
+      } catch (error) {
+        logger.logWarning('Service', 'graphMapService.currentVersion', 'Graph version unavailable', 'system',
+          { reason: error instanceof Error ? error.message : String(error) })
+        // Pas gardée : la prochaine lecture retente.
+        return undefined
+      }
+    }).then((version) => version ?? null)
   },
 
   /**

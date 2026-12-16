@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { CommunitiesProvider } from '@/components/v3/CommunitiesProvider';
 import { DiscoverScreen } from '@/components/v3/discover/DiscoverScreen';
 import { ThemeRoot } from '@/components/v3/ThemeRoot';
@@ -40,7 +40,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * illisible : sa ligne est masquée.
  */
 export default async function DiscoverPage() {
-  const elsewhere = discoverEntryRedirect((await auth())?.user);
+  const elsewhere = discoverEntryRedirect((await getSession())?.user);
   if (elsewhere) redirect(`/${await getLocale()}${elsewhere}`);
   const [catalog, version, graph, global] = await Promise.all([
     communityCatalogService.current(),

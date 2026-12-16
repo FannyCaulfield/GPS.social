@@ -1,6 +1,6 @@
 {
   "name": "openportability",
-  "version": "3.1.8",
+  "version": "3.1.9",
   "private": true,
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "dev:turbo": "next dev --turbo",
-    "prebuild": "node src/i18n/buildTextOverrides.mjs",
+    "prebuild": "node src/i18n/clientNamespaces.mjs && node src/i18n/buildTextOverrides.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",

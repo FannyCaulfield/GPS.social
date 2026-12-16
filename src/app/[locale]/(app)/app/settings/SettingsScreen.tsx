@@ -21,6 +21,7 @@ import { ThemeToggle } from '@/components/v3/settings/ThemeToggle';
 import { useSettingsLogout } from '@/components/v3/settings/useSettingsLogout';
 import { PrimaryButton } from '@/components/v3/ui/PrimaryButton';
 import { SecondaryButton } from '@/components/v3/ui/SecondaryButton';
+import { useAppStatus } from '@/hooks/useAppStatus';
 import { useArchiveImportProgress } from '@/hooks/useArchiveImportProgress';
 import { useNewsletter } from '@/hooks/useNewsLetter';
 import { Link, locales, usePathname, useRouter } from '@/i18n/navigation';
@@ -158,6 +159,7 @@ export function SettingsScreen({
   const tNetworks = useTranslations('landingUpload.networks');
   // Mes archives (04/11) : le dernier import de X et de LinkedIn, lu à l'ouverture.
   const { archives, loaded: archivesLoaded, refresh: refreshArchives } = useArchiveImportProgress();
+  const appStatus = useAppStatus();
   const xArchiveImported = archivesLoaded && archiveStatus(archives, 'twitter') === 'imported';
   const tDelete = useTranslations('v3Settings.deleteConfirm');
   const locale = useLocale();
@@ -308,11 +310,14 @@ export function SettingsScreen({
       });
       return;
     }
+    // Activer lance un job de suivi, désactiver l'arrête (côté serveur) : le dernier job connu du shell
+    // est oublié, l'écran suivant relit son statut (lot 3 de la charge, 16/12).
+    if (appStatus) appStatus.store.followJob = undefined;
     // Relations lit le réglage côté serveur (onglets, onglet d'arrivée) ; le navigateur garde une
     // page déjà vue 30 s (staleTimes.dynamic, next.config.*) : sans ceci, revenir sur Relations
     // montrait l'ancien réglage jusqu'à un rechargement (30/09). refresh() vide ce cache.
     router.refresh();
-  }, [router]);
+  }, [router, appStatus]);
 
   // Désactiver arrête le job de la reconnexion automatique (054, 30/09) : s'il tourne, on le dit
   // d'abord (« N comptes restent à suivre ») et rien ne part avant « Désactiver et arrêter ». Statut

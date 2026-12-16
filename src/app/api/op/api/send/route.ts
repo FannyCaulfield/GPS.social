@@ -49,6 +49,12 @@ import { umamiWebsiteId } from '@/lib/v3/umamiSite';
  * reçoit ici le pays du visiteur, calculé par l'app (`visitorCountry`) : `{ country: 'LT' }`. Ce
  * que le navigateur y aurait mis est remplacé.
  *
+ * Sans attendre Umami (charge, 15/12/2026) : un envoi qui porte déjà le jeton de visite du script
+ * (`x-umami-cache`) reçoit 202 et ce même jeton tout de suite ; la transmission à Umami part derrière. Seul le
+ * premier envoi d'une page attend Umami, qui donne le jeton. Conséquence : une visite de plus de 30 min sans
+ * recharger la page n'est plus coupée par Umami à 30 min (le jeton neuf ne revient plus au script) ; Umami
+ * la coupe alors à l'heure pleine.
+ *
  * La performance (02/12, `data-performance` du script ; `docs/etat/ETAT_shell_app.md` §5) : un envoi
  * `performance` par page vue — la charge d'une vue de page, sans nom ni données, plus les mesures du
  * navigateur (`ttfb`, `fcp`, `lcp`, `inp` en ms, `cls` en score ; `duration`, le temps sur la page, que
@@ -70,6 +76,11 @@ function umamiSendUrl(): string {
 export const MAX_BODY_BYTES = 16 * 1024;
 const UMAMI_HEADERS = ['x-umami-website-id', 'x-umami-hostname', 'x-umami-cache'] as const;
 const TIMEOUT_MS = 5000;
+/**
+ * Le jeton de visite qu'Umami a rendu au script (`{ cache }`), renvoyé par lui dans `x-umami-cache` : un jeton
+ * signé, en base64url avec des points. Au-delà, ou d'une autre forme, le relais attend la réponse d'Umami.
+ */
+const VISIT_TOKEN = /^[A-Za-z0-9._-]{1,2048}$/;
 
 /** Une valeur de `data` : nombre, booléen, ou texte court sans balisage (codes, routes, tranches). */
 const DataValue = z.union([
@@ -192,14 +203,29 @@ export async function POST(request: NextRequest) {
     if (value) headers[name] = value;
   }
 
-  try {
-    const response = await fetch(umamiSendUrl(), {
+  const forward = () =>
+    fetch(umamiSendUrl(), {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
       cache: 'no-store',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+
+  // 4. Sans attendre Umami quand le navigateur a déjà son jeton de visite (charge, 15/12/2026) : 202 tout de
+  // suite, avec ce même jeton, et l'envoi part derrière. Le script garde ainsi sa visite, Umami ne refait
+  // pas la session ; un envoi qu'Umami refuse ou n'entend pas se perd, comme avant.
+  const visitToken = request.headers.get('x-umami-cache');
+  if (visitToken !== null && VISIT_TOKEN.test(visitToken)) {
+    void forward()
+      .then((response) => response.body?.cancel())
+      .catch(() => undefined);
+    return Response.json({ cache: visitToken }, { status: 202 });
+  }
+
+  // Le premier envoi d'une page (le script n'a pas encore de jeton) : on attend Umami, qui le donne.
+  try {
+    const response = await forward();
     return new Response(await response.text(), {
       status: response.status,
       headers: { 'Content-Type': response.headers.get('content-type') ?? 'application/json' },

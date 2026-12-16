@@ -3,6 +3,7 @@ import { GalaxyBackground } from '@/components/v3/GalaxyBackground';
 import { OnboardingStepProvider } from '@/components/v3/OnboardingStepContext';
 import { PageTimeTracker } from '@/components/v3/PageTimeTracker';
 import { ThemeRoot } from '@/components/v3/ThemeRoot';
+import { ZoneIntl } from '@/i18n/ZoneIntl';
 
 /**
  * Layout commun du parcours v3 (le groupe ne change aucune URL) : thème, fond
@@ -18,7 +19,9 @@ import { ThemeRoot } from '@/components/v3/ThemeRoot';
  * comprise — rattaché à son adresse (le temps d'attente de la page d'import en fait partie).
  */
 export default function OnboardingV3Layout({ children }: { children: ReactNode }) {
+  // Le dictionnaire de ce layout seul : la Landing (`(entry)`) et le parcours (`onboarding/`) posent le leur.
   return (
+    <ZoneIntl zone="onboarding">
     <ThemeRoot className="v3-onboarding-shell relative isolate min-h-lvh overflow-hidden bg-page text-on-bg">
       <GalaxyBackground />
       <div className="relative mx-auto min-h-lvh w-full max-w-[412px]">
@@ -27,5 +30,6 @@ export default function OnboardingV3Layout({ children }: { children: ReactNode }
       </div>
       <PageTimeTracker event="onboarding_page_time" />
     </ThemeRoot>
+    </ZoneIntl>
   );
 }

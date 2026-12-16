@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { blueskyBotAccount, mastodonBotAccount } from '@/lib/v3/botAccounts';
 import { SupportScreen } from './SupportScreen';
 
@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * du serveur, `src/lib/v3/botAccounts.ts`).
  */
 export default async function SettingsSupportPage() {
-  const accounts = (await auth())?.user?.social_accounts ?? [];
+  const accounts = (await getSession())?.user?.social_accounts ?? [];
   return (
     <SupportScreen
       hasBluesky={accounts.some((account) => account.provider === 'bluesky')}

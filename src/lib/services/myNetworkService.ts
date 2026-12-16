@@ -23,6 +23,7 @@ import { withMemberIdentity, type MemberIdentity } from '../v3/memberIdentity'
 import { profileTwitterIds, withYoutubeChannels } from '../v3/youtubeChannel'
 import { decodeMyNetworkCursor, encodeMyNetworkCursor, type MyNetworkCommunityFilter } from '../v3/myNetworkCursor'
 import { communityCatalogService } from './communityCatalogService'
+import { relationsCountsService } from './relationsCountsService'
 import { graphMapService } from './graphMapService'
 import { linkedinAccountsOf } from './memberLinkedinService'
 import { memberYoutubeAccountsOf } from './memberYoutubeService'
@@ -241,13 +242,27 @@ export const myNetworkService = {
     try {
       if (tab === 'to_follow') {
         const after = cursor?.t === 'to_follow' ? cursor : null
+        // 193 : la première page, ses blocs et les chiffres « Mes relations » d'un seul calcul des candidats
+        // (avant : trois, avec GET /api/stats/relations), les chiffres gardés pour cette route. Sans 193, ou
+        // pour les pages suivantes : les appels d'avant.
+        const first = withUnlinked
+          ? await relationsCountsService.withCountsFromToFollow(userId, async () => {
+              const result = await pgMyNetworkRepository.getToFollowFirst(userId, limit + 1, linked, MY_NETWORK_UNLINKED_PREVIEW)
+              return { result, counts: result?.counts ?? null }
+            })
+          : null
         let toFollowPage
-        ;[toFollowPage, unlinkedRows] = await Promise.all([
-          pgMyNetworkRepository.getToFollowPage(userId, after?.at ?? null, after?.i ?? null, limit + 1, linked),
-          withUnlinked && !allLinked
-            ? pgMyNetworkRepository.getToFollowUnlinked(userId, linked, MY_NETWORK_UNLINKED_PREVIEW)
-            : Promise.resolve([]),
-        ])
+        if (first) {
+          toFollowPage = first.page
+          unlinkedRows = first.unlinked
+        } else {
+          ;[toFollowPage, unlinkedRows] = await Promise.all([
+            pgMyNetworkRepository.getToFollowPage(userId, after?.at ?? null, after?.i ?? null, limit + 1, linked),
+            withUnlinked && !allLinked
+              ? pgMyNetworkRepository.getToFollowUnlinked(userId, linked, MY_NETWORK_UNLINKED_PREVIEW)
+              : Promise.resolve([]),
+          ])
+        }
         rows = toFollowPage.rows
         newCount = toFollowPage.newCount
       } else {

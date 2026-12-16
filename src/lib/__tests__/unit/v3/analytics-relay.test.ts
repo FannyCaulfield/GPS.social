@@ -67,7 +67,8 @@ describe('le relais d’Umami', () => {
       event('feed_like_click', { network: 'bluesky' }),
       { Cookie: 'next-auth.session-token=secret', 'X-Real-IP': '8.8.8.8', 'User-Agent': 'UA', 'x-umami-cache': 'c' },
     )
-    expect((await response).status).toBe(200)
+    // Le navigateur a déjà son jeton de visite : 202 tout de suite, l'envoi part derrière (15/12/2026).
+    expect((await response).status).toBe(202)
     const [url, init] = sent.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('https://gateway.umami.is/api/send')
     const headers = init.headers as Record<string, string>
@@ -75,6 +76,33 @@ describe('le relais d’Umami', () => {
     expect(headers['X-Forwarded-For']).toBe('8.8.8.8')
     // Un autre événement passe tel quel.
     expect(JSON.parse(init.body as string).payload.data).toEqual({ network: 'bluesky' })
+  })
+
+  it('avec le jeton de visite : répond sans attendre Umami, avec ce même jeton', async () => {
+    let answer: (value: Response) => void = () => undefined
+    const pending = vi.fn(() => new Promise<Response>((resolve) => { answer = resolve }))
+    vi.stubGlobal('fetch', pending)
+    const text = JSON.stringify(event('feed_like_click'))
+    const request = new Request('https://app.example/api/op/api/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(text)), 'X-Real-IP': '8.8.8.9', 'x-umami-cache': 'eyJh.eyJi.c2ln-_' },
+      body: text,
+    }) as unknown as NextRequest
+    // Umami ne répond pas encore : la réponse est là quand même.
+    const response = await POST(request)
+    expect(response.status).toBe(202)
+    expect(await response.json()).toEqual({ cache: 'eyJh.eyJi.c2ln-_' })
+    expect(pending).toHaveBeenCalledTimes(1)
+    answer(new Response('{"cache":"t"}', { status: 200 }))
+  })
+
+  it('sans jeton (premier envoi d’une page), ou un jeton d’une autre forme : attend Umami et rend sa réponse', async () => {
+    for (const headers of [{ 'X-Real-IP': '8.8.8.10' }, { 'X-Real-IP': '8.8.8.11', 'x-umami-cache': 'pas un jeton' }]) {
+      const { response } = relay(event('feed_like_click'), headers)
+      const answered = await response
+      expect(answered.status).toBe(200)
+      expect(await answered.json()).toEqual({ cache: 't' })
+    }
   })
 
   it('visit_country reçoit le pays du visiteur, à la place de ce que le navigateur y met', async () => {

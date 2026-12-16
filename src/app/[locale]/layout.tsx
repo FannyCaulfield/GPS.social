@@ -5,10 +5,10 @@ import Script from "next/script";
 import { umamiWebsiteId } from "@/lib/v3/umamiSite";
 import "../globals.css";
 import { Providers } from "../providers";
-import { auth } from "@/app/auth";
+import { getSession } from "@/lib/auth/session";
 import { MotionWrapper } from "../_components/layouts/MotionWrapper";
-import { NextIntlClientProvider } from 'next-intl';
-import { getMessages, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { ZoneIntl } from '@/i18n/ZoneIntl';
 import { SITE_NAME, isIndexedSite, siteUrl } from '@/lib/v3/seo';
 import { Toaster } from 'sonner';
 import { fragmentMono, generalSans } from '../fonts/tokens';
@@ -62,17 +62,12 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-async function getSession() {
-  return await auth();
-}
-
 type Props = {
   children: React.ReactNode;
   params: Promise<{ locale: string }>;
 };
 
 export default async function RootLayout({ children, params }: Props) {
-  const messages = await getMessages();
   const session = await getSession();
   const { locale } = await params;
   // Le nonce de la CSP, tiré par le middleware (src/lib/security/csp.ts).
@@ -100,7 +95,9 @@ export default async function RootLayout({ children, params }: Props) {
         />
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} ${inter.className} antialiased bg-gray-800`}>
-          <NextIntlClientProvider messages={messages} locale={locale}>
+          {/* Le dictionnaire des composants client de ce layout seul (charge, piste 12) : chaque zone
+              (app, onboarding, Landing, /discover…) pose le sien dans son layout. */}
+          <ZoneIntl zone="root">
             <CspNonceProvider nonce={nonce}>
             <Providers session={session}>
               <main className="min-h-screen">
@@ -111,7 +108,7 @@ export default async function RootLayout({ children, params }: Props) {
               <Toaster position="top-right" />
             </Providers>
             </CspNonceProvider>
-          </NextIntlClientProvider>
+          </ZoneIntl>
           <VisitCountryPing />
       </body>
     </html>

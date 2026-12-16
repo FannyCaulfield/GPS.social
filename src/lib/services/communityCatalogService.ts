@@ -14,12 +14,15 @@
  * couleurs de communauté, avec un avertissement au journal).
  */
 import logger from '@/lib/log_utils'
+import { processMemo } from '@/lib/processMemo'
 import { redis } from '@/lib/redis'
 import { pgGraphMapRepository } from '@/lib/repositories/graph/pg-graph-map-repository'
 import { graphMapService } from '@/lib/services/graphMapService'
 import type { CommunityCatalog } from '@/lib/v3/communities'
 
 const CATALOG_TTL_SECONDS = 3600
+/** Le catalogue d'une version, 10 s par processus (`processMemo`). */
+const catalogMemo = processMemo<CommunityCatalog | undefined>({ ttlMs: 10_000, maxEntries: 4 })
 export const communityCatalogKey = (version: number) => `graph:catalog3:${version}`
 
 /** Une entrée de cache gardée seulement si elle a la forme attendue. */
@@ -70,8 +73,13 @@ export const communityCatalogService = {
     try {
       const version = await graphMapService.currentVersion()
       if (version) {
-        const cached = parseCatalog(await readCache(communityCatalogKey(version.id)))
-        if (cached && cached.version === version.id) return cached
+        // Déjà lu et vérifié dans ce processus il y a moins de 10 s (charge, piste 15) : le layout,
+        // la page et les services le relisaient chacun dans Redis, et le reparsaient.
+        const kept = await catalogMemo.get(String(version.id), async () => {
+          const cached = parseCatalog(await readCache(communityCatalogKey(version.id)))
+          return cached && cached.version === version.id ? cached : undefined
+        })
+        if (kept) return kept
       }
       const catalog = await pgGraphMapRepository.communityCatalog()
       if (catalog && catalog.communities.length > 0) {

@@ -1,0 +1,113 @@
+{
+  "root": [],
+  "app": [
+    "accountTransfer",
+    "apiErrors",
+    "archiveUpload",
+    "clientErrors",
+    "landingUpload.error",
+    "landingUpload.networks",
+    "landingUpload.syncWaiting",
+    "v3About",
+    "v3App",
+    "v3Badge",
+    "v3Community",
+    "v3Donate",
+    "v3Feed",
+    "v3Howto",
+    "v3Invite",
+    "v3Map",
+    "v3Organisation",
+    "v3Relations",
+    "v3Search",
+    "v3Settings",
+    "v3Support",
+    "v3Survey",
+    "v3Tips"
+  ],
+  "onboarding": [],
+  "onboardingPages": [
+    "accountTransfer",
+    "apiErrors",
+    "archiveUpload",
+    "clientErrors",
+    "landingUpload",
+    "networkSelect",
+    "onboardingHeader",
+    "onboardingResults",
+    "v3AutoReconnect",
+    "v3Community",
+    "v3Feed",
+    "v3Relations",
+    "v3Search",
+    "v3Settings",
+    "v3Support"
+  ],
+  "entry": [
+    "landing",
+    "v3About"
+  ],
+  "discover": [
+    "apiErrors",
+    "clientErrors",
+    "landing.links",
+    "landingUpload.error",
+    "v3About",
+    "v3App.header",
+    "v3Badge",
+    "v3Community",
+    "v3Discover",
+    "v3Feed",
+    "v3Invite",
+    "v3Map",
+    "v3Organisation",
+    "v3Relations",
+    "v3Search",
+    "v3Settings.error",
+    "v3Settings.theme",
+    "v3Support"
+  ],
+  "auth": [],
+  "privacy": [],
+  "howto": [
+    "apiErrors",
+    "clientErrors",
+    "landingUpload.error",
+    "v3Badge",
+    "v3Community",
+    "v3Feed",
+    "v3Howto",
+    "v3Organisation",
+    "v3Relations",
+    "v3Search",
+    "v3Settings",
+    "v3Support"
+  ],
+  "legal": [
+    "apiErrors",
+    "clientErrors",
+    "landingUpload.error",
+    "v3Support"
+  ],
+  "donate": [
+    "apiErrors",
+    "clientErrors",
+    "landingUpload.error",
+    "v3About",
+    "v3Badge",
+    "v3Community",
+    "v3Donate",
+    "v3Feed",
+    "v3Organisation",
+    "v3Relations",
+    "v3Search",
+    "v3Settings",
+    "v3Support"
+  ],
+  "dev": [
+    "*"
+  ],
+  "admin": [
+    "*"
+  ]
+}

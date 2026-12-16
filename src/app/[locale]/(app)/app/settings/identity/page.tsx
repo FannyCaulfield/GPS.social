@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import logger from '@/lib/log_utils';
 import { pgSupporterRepository } from '@/lib/repositories/network/pg-supporter-repository';
 import { pgGraphNodesRepository } from '@/lib/repositories/graph/pg-graph-nodes-repository';
@@ -47,7 +47,7 @@ async function readSupporter(userId: string): Promise<boolean> {
 // Réglages › Mon nom et ma photo (29/10 ; non dessiné). Garde de session dans le layout.
 // L'identité et les choix sont lus côté serveur ; une erreur de base (sans 102…) = écran indisponible.
 export default async function SettingsIdentityPage() {
-  const userId = (await auth())?.user?.id;
+  const userId = (await getSession())?.user?.id;
   let settings: IdentitySettings | null = null;
   let community: ProfileCommunityPreview | null = null;
   let supporter = false;

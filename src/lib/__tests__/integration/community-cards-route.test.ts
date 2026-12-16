@@ -181,6 +181,36 @@ describe('GET /api/communities/cards', () => {
     expect(mockRedisSet.mock.calls.some(([key]) => String(key).startsWith('community:top_candidates:'))).toBe(true)
   })
 
+  it('posts en cache : UNE requête de signalements pour toutes les communautés ; un post signalé depuis est recalculé (15/12/2026)', async () => {
+    mockRedisGet.mockImplementation(async (key: string) => {
+      const match = /^community:top_post:3:(\d+)$/.exec(key)
+      return match ? JSON.stringify(post(`cached${match[1]}`, 1)) : null
+    })
+    // Le post gardé de la communauté 5 a été signalé depuis sa mise en cache.
+    mockReportedByAnyone.mockImplementation(async (uris: string[]) => new Set(uris.filter((uri) => uri === 'cached5')))
+    const res = await cards()
+    const byCommunity = new Map(res.data.cards.map((c: any) => [c.community, c.post?.uri]))
+    expect(byCommunity.get(6)).toBe('cached6')
+    expect(byCommunity.get(0)).toBe('cached0')
+    // Signalé : effacé et relu ; le mock de Redis rend encore le vieux post (gardé par un autre entre-temps) : revérifié, écarté.
+    expect(mockRedisDel).toHaveBeenCalledWith('community:top_post:3:5')
+    expect(mockRedisDel.mock.calls.filter(([key]) => String(key).startsWith('community:top_post:'))).toHaveLength(1)
+    expect(byCommunity.get(5)).toBeUndefined()
+    // Une requête pour les quatre posts gardés, pas une par communauté (plus celle du post relu).
+    expect(mockReportedByAnyone).toHaveBeenCalledTimes(2)
+    expect([...mockReportedByAnyone.mock.calls[0][0]].sort()).toEqual(['cached0', 'cached10', 'cached5', 'cached6'])
+    expect(mockReportedByAnyone.mock.calls[1][0]).toEqual(['cached5'])
+    expect(mockGetFeed).not.toHaveBeenCalled()
+  })
+
+  it('signalements illisibles : aucun post gardé n’est montré sans revérification, la liste part quand même', async () => {
+    mockRedisGet.mockImplementation(async (key: string) => (key.startsWith('community:top_post:3:') ? JSON.stringify(post('cached', 1)) : null))
+    mockReportedByAnyone.mockRejectedValue(new Error('down'))
+    const res = await cards()
+    expect(res.data.cards).toHaveLength(4)
+    for (const c of res.data.cards) expect(c.post).toBeNull()
+  })
+
   it('503 sans version en cours', async () => {
     mockCommunities.mockResolvedValue(null)
     const res = await cards()

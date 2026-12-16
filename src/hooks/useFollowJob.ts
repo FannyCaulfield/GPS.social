@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFeedCache } from '@/components/v3/FeedCacheProvider';
+import { useAppStatus } from '@/hooks/useAppStatus';
 import { useSSE, type SSEHandlers } from '@/hooks/useSSE';
 import type { ErrorCode } from '@/lib/client-errors';
 import { toFollowJobView, type FollowJobResponse, type FollowJobView } from '@/lib/types/followJob';
@@ -42,6 +43,9 @@ export function useFollowJob({
   const jobRef = useRef<FollowJobView | null>(null);
   const onEndedRef = useRef(onEnded);
   const feedCache = useFeedCache();
+  // Le dernier job connu du shell de l'app (lot 3 de la charge, 16/12) : lu par le layout, tenu à jour
+  // ici à chaque état reçu. Rien à garder : aucune lecture au montage.
+  const store = useAppStatus()?.store ?? null;
   useEffect(() => {
     onEndedRef.current = onEnded;
   }, [onEnded]);
@@ -52,22 +56,30 @@ export function useFollowJob({
     if (previous && previous.jobId !== view.jobId && isFollowJobActive(previous.state)) return;
     jobRef.current = view;
     setJob(view);
+    if (store) store.followJob = view;
     if (previous && previous.jobId === view.jobId && isFollowJobActive(previous.state) && !isFollowJobActive(view.state)) {
       markFollowsChanged(feedCache);
       onEndedRef.current(view);
     }
-  }, [feedCache]);
+  }, [feedCache, store]);
 
   useEffect(() => {
     if (!enabled) return;
+    // Fini depuis longtemps : rien. Arrêté à l'instant (054) : gardé, l'écran relit ses listes quand
+    // le worker a fini son lot (stoppedJobSettleDelay) — sans bandeau ni sheet, il n'est pas actif.
+    const kept = (view: FollowJobView) =>
+      isFollowJobActive(view.state) || view.state === 'needs_reauth' || stoppedJobSettleDelay(view) !== null;
+    // Connu du shell et rien à garder : pas de lecture. À garder : relu, il a pu bouger depuis.
+    const known = store?.followJob;
+    if (known === null || (known !== undefined && !kept(known))) return;
     let cancelled = false;
     void (async () => {
       const result = await apiRequest<FollowJobResponse>('/api/follow-jobs/status', { cache: 'no-store' });
-      if (cancelled || !result.ok || !result.data.job) return;
+      if (cancelled || !result.ok) return;
+      if (store && !jobRef.current) store.followJob = result.data.job;
+      if (!result.data.job) return;
       const view = result.data.job;
-      // Fini depuis longtemps : rien. Arrêté à l'instant (054) : gardé, l'écran relit ses listes quand
-      // le worker a fini son lot (stoppedJobSettleDelay) — sans bandeau ni sheet, il n'est pas actif.
-      if (!isFollowJobActive(view.state) && view.state !== 'needs_reauth' && stoppedJobSettleDelay(view) === null) return;
+      if (!kept(view)) return;
       // Un job lancé pendant la lecture (clic rapide) a la priorité.
       if (jobRef.current) return;
       jobRef.current = view;
@@ -78,7 +90,7 @@ export function useFollowJob({
     return () => {
       cancelled = true;
     };
-  }, [enabled]);
+  }, [enabled, store]);
 
   const active = job !== null && isFollowJobActive(job.state);
 
@@ -91,6 +103,7 @@ export function useFollowJob({
     if (!active || !job) return;
     const jobId = job.jobId;
     const interval = window.setInterval(async () => {
+      if (document.hidden) return;
       const result = await apiRequest<FollowJobResponse>(`/api/follow-jobs/status?jobId=${encodeURIComponent(jobId)}`, { cache: 'no-store' });
       if (result.ok && result.data.job) apply(result.data.job);
     }, POLL_MS);

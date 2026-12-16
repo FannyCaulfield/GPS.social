@@ -1,5 +1,7 @@
 import logger from '../log_utils'
 import { redis } from '../redis'
+import { pgImportJobsRepository } from '../repositories/jobs/pg-import-jobs-repository'
+import type { ImportJobRow } from '../repositories/jobs/pg-import-jobs-repository'
 
 /**
  * La mise en forme d'un import d'archive pour l'écran d'attente, partagée par
@@ -105,4 +107,49 @@ export function shapeDbImportJob(job: any, userId: string, jobId: string | undef
     phase: 'pending' as const,
     phase_progress: undefined
   }
+}
+
+/**
+ * Le dernier import d'archive de la personne, dans la forme de `GET /api/import-status` (`job`), ou
+ * null s'il n'y en a aucun. Partagé par la route et par la lecture d'état du layout de l'app
+ * (`appStatusService`, lot 3 de la charge : plus de deux appels à l'arrivée sur `/app`).
+ * Redis d'abord (l'avancement du worker), la base ensuite ; lève si la base lâche.
+ */
+export async function latestImportStatus(
+  userId: string,
+  options: { since?: string; jobType?: ImportJobRow['job_type'] },
+  routeLabel: string,
+) {
+  const row = await pgImportJobsRepository.getLatestJobForUser(userId, options.since, options.jobType)
+  if (!row) return null
+
+  let cached: any | null = null
+  try {
+    cached = await readCachedImportJob(row.id)
+  } catch (redisError) {
+    logger.logWarning('API', routeLabel, 'Redis unavailable, fallback to DB', userId, {
+      jobId: row.id,
+      error: redisError instanceof Error ? redisError.message : 'Unknown Redis error',
+    })
+  }
+
+  // La ligne vient d'être lue pour cette personne : une entrée Redis qui en nomme une autre
+  // est incohérente, on s'en tient à la base.
+  if (cached && cached.user_id !== userId) {
+    logger.logWarning('API', routeLabel, 'Cached job owner mismatch, fallback to DB', userId, { jobId: row.id })
+    cached = null
+  }
+
+  // L'entrée Redis du worker ne porte un statut qu'en fin de job, et un échec constaté hors
+  // du worker (tentatives épuisées) n'existe qu'en base : la ligne comble ces deux trous.
+  const body = cached
+    ? shapeCachedImportJob(
+        { ...cached, status: cached.status ?? row.status, error_log: cached.error_log ?? row.error_log },
+        userId, row.id, routeLabel,
+      )
+    : shapeDbImportJob(row, userId, row.id, routeLabel)
+
+  // jobType : X (large_file_import) ou LinkedIn (linkedin_archive_import) — l'écran d'import du
+  // parcours v3 nomme la ligne d'après lui ; createdAt : ordre des lignes.
+  return { ...body, jobId: row.id, jobType: row.job_type, createdAt: row.created_at }
 }

@@ -1,9 +1,10 @@
 import { Suspense, type ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { AppEntryNote } from '@/components/v3/AppEntryNote';
 import { AppScrollShell } from '@/components/v3/AppScrollShell';
+import { AppStatusProvider } from '@/components/v3/AppStatusProvider';
 import { AppSyncWatcher } from '@/components/v3/AppSyncBanner';
 import { AppViewModePing } from '@/components/v3/AppViewModePing';
 import { CommunitiesProvider } from '@/components/v3/CommunitiesProvider';
@@ -20,9 +21,11 @@ import { TipBubble } from '@/components/v3/TipBubble';
 import { SurveyBanner } from '@/components/v3/survey/SurveyEntries';
 import { ViewerAccountsProvider } from '@/components/v3/ViewerAccountsProvider';
 import { accountCardTargets } from '@/lib/onboarding/accountCardTargets';
+import { appStatusService, type AppStatusSnapshot } from '@/lib/services/appStatusService';
 import { communityCatalogService } from '@/lib/services/communityCatalogService';
 import { graphMapService } from '@/lib/services/graphMapService';
 import { identityNoticeFor } from '@/lib/services/memberIdentityService';
+import { ZoneIntl } from '@/i18n/ZoneIntl';
 import { v3EntryTarget } from '@/lib/v3/entry';
 import { V3_APP_PATH } from '@/lib/v3/routes';
 
@@ -51,6 +54,9 @@ export const dynamic = 'force-dynamic';
  * l'overlay de fin d'onboarding. « Un seul nom pour vos comptes » (`IdentityNotice`, 103) : la
  * sheet due une fois à un membre dont les comptes se rejoignent sous une identité, après la
  * première ; une lecture en base quand elle a déjà été vue.
+ * L'état de la personne (`AppStatusProvider`, lot 3 de la charge, 16/12/2026) : syncs, archives, dernier
+ * suivi, dernier retrait, sheet des posts vue, lus ici une fois ; les écrans ne relisent leurs routes que
+ * tant qu'un job tourne (ou si cette lecture a échoué).
  * La mémoire de Feeds (`FeedCacheProvider`, F12, 05/11) : revenu d'un autre onglet dans les 15 min,
  * on retrouve la pastille quittée au même endroit ; en mémoire seulement, propre à la personne.
  * Les comptes de la personne (`ViewerAccountsProvider`, 03/11) : où mènent les pseudos d'une carte
@@ -79,20 +85,37 @@ export const dynamic = 'force-dynamic';
  * est lue ici (5 min dans Redis) : la carte ne dépend que d'elle.
  */
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const session = await auth();
+  const session = await getSession();
   const target = v3EntryTarget(session?.user);
   if (target !== V3_APP_PATH) redirect(`/${await getLocale()}${target}`);
-  const [catalog, notice, viewer, version] = await Promise.all([
+  const userId = session?.user?.id ?? null;
+  // L'état de la personne pour tout le shell (lot 3 de la charge) : une lecture ici au lieu de six
+  // appels des écrans à chaque arrivée. La sheet « Un seul nom » y prend l'état de celle des posts.
+  const statusRead = userId ? appStatusService.snapshot(userId, true) : Promise.resolve({} as AppStatusSnapshot);
+  const [catalog, notice, viewer, version, status] = await Promise.all([
     communityCatalogService.current(),
-    session?.user?.id ? identityNoticeFor(session.user.id) : null,
+    userId
+      ? identityNoticeFor(
+          userId,
+          session?.user?.social_accounts ?? [],
+          statusRead.then((read) => (read.feedConsent ? read.feedConsent.seenAt !== null : undefined)),
+        )
+      : null,
     accountCardTargets(session?.user?.social_accounts ?? []),
     graphMapService.currentVersion().catch(() => null),
+    statusRead,
   ]);
+  const hasPostingAccount = viewer.linked.bluesky || viewer.linked.mastodon;
+  // La sheet du partage des posts (131) n'est montée que si elle est due (ou l'état illisible) : plus
+  // de lecture des consentements à chaque arrivée pour qui y a déjà répondu.
+  const feedConsentDue = hasPostingAccount && (status.feedConsent === undefined || status.feedConsent.seenAt === null);
 
   return (
+    <ZoneIntl zone="app">
     <CommunitiesProvider catalog={catalog}>
     <ViewerAccountsProvider linked={viewer.linked} reconnect={viewer.reconnect}>
     <FeedCacheProvider viewerId={session?.user?.id ?? null}>
+    <AppStatusProvider snapshot={status}>
     <ThemeRoot className="v3-app-shell relative flex h-svh flex-col overflow-clip bg-page font-body text-on-bg desktop:flex-row">
       <DesktopAppProviders>
       <InviteProvider>
@@ -101,9 +124,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <DesktopMapStage version={version} linked={viewer.linked} reconnect={viewer.reconnect} />
         <AppScrollShell>{children}</AppScrollShell>
         {/* La sheet d'information du partage des posts (131) : à la première ouverture de l'app. */}
-        <Suspense fallback={null}>
-          <FeedConsentPrompt hasPostingAccount={viewer.linked.bluesky || viewer.linked.mastodon} />
-        </Suspense>
+        {feedConsentDue ? (
+          <Suspense fallback={null}>
+            <FeedConsentPrompt hasPostingAccount={hasPostingAccount} />
+          </Suspense>
+        ) : null}
         {notice ? <IdentityNotice notice={notice} /> : null}
         {/* Les bandeaux du haut (11/12) : une seule colonne, l'un sous l'autre, jamais l'un sur l'autre. Par-dessus
             l'en-tête, au-dessus de la colonne ; pas par-dessus une sheet (z-50). */}
@@ -123,8 +148,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </InviteProvider>
       </DesktopAppProviders>
     </ThemeRoot>
+    </AppStatusProvider>
     </FeedCacheProvider>
     </ViewerAccountsProvider>
     </CommunitiesProvider>
+    </ZoneIntl>
   );
 }

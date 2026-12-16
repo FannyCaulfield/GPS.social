@@ -23,7 +23,7 @@ import {
   rankCommunityCards,
   withoutViewerState,
 } from '@/lib/v3/communityCard'
-import { feedReportUris, withoutReportedPosts } from '@/lib/v3/feedReport'
+import { feedReportUris, isReportedPost, withoutReportedPosts } from '@/lib/v3/feedReport'
 import { toSearchAccountsWithNetworks } from '@/lib/services/searchRowNetworks'
 import type { SearchAccountRow } from '@/lib/v3/search'
 
@@ -59,25 +59,15 @@ const candidatesKey = (version: number | null, community: number) => `community:
 /** Son calcul est plafonné à 15 s (COMMUNITY_CANDIDATES_TIMEOUT_MS). */
 const CANDIDATES_LOCK: SharedCacheOptions = { lockSeconds: 30, waitMs: 16_000 }
 
-async function reportedByAnyone(post: FeedNetworkPost): Promise<boolean> {
-  return (await feedReportService.reportedByAnyoneAmong(feedReportUris([post]))).size > 0
-}
-
 /**
- * Le post de la fiche : le plus populaire de la communauté sur 48 h, que personne n'a signalé
- * (13/10). Calculé une fois par communauté toutes les 5 minutes, pour tout le monde — pas
- * à chaque fiche ouverte : le feed de la communauté fait jusqu'à 200 posts. Un seul appel au service
- * feed par communauté à l'expiration, quel que soit le nombre de fiches et de listes ouvertes
- * (`readShared`, 14/12 : sans verrou, chaque liste en cours relançait les 16 appels).
- * Le cache ne donne aucun droit durable : un post signalé APRÈS sa mise en cache est revérifié à
- * chaque lecture (une petite requête) et recalculé ; un post retiré du service (consentement,
- * suppression) y reste au plus 5 minutes, comme dans les feeds.
- * `userId` : la personne qui fait calculer (le service feed veut une lectrice) ; son état propre
- * (♡, ↻) est retiré avant la mise en cache.
+ * Le post d'une communauté tel que le cache commun le donne. `fresh` : calculé par cette lecture (les
+ * signalements viennent d'être écartés) ; sinon il reste à le revérifier (`checkedTopPosts`).
+ * `post` undefined : illisible.
  */
-async function topPost(userId: string, version: number | null, community: number, now: number): Promise<FeedNetworkPost | null> {
+type CachedTopPost = { key: string; post: FeedNetworkPost | null | undefined; fresh: boolean }
+
+async function cachedTopPost(userId: string, version: number | null, community: number, now: number): Promise<CachedTopPost> {
   const key = postKey(version, community)
-  // Calculé par cette lecture : les signalements viennent d'être écartés, pas besoin de les relire.
   let fresh: string | null = null
   const compute = async () => {
     // Les vidéos YouTube (Y3) n'entrent pas : le post de la fiche est celui d'un membre, classé par ♡ + ↻.
@@ -87,24 +77,60 @@ async function topPost(userId: string, version: number | null, community: number
     fresh = best ? JSON.stringify(withoutViewerState(best)) : NO_POST
     return fresh
   }
-  // undefined : signalé depuis sa mise en cache, ou illisible.
-  const read = async (): Promise<FeedNetworkPost | null | undefined> => {
-    const raw = await readShared(key, COMMUNITY_POST_TTL_SECONDS, compute, POST_LOCK)
-    if (raw === NO_POST) return null
+  const raw = await readShared(key, COMMUNITY_POST_TTL_SECONDS, compute, POST_LOCK)
+  if (raw === NO_POST) return { key, post: null, fresh: true }
+  try {
+    return { key, post: JSON.parse(raw) as FeedNetworkPost, fresh: raw === fresh }
+  } catch {
+    return { key, post: undefined, fresh: false }
+  }
+}
+
+/**
+ * Le post de la fiche : le plus populaire de la communauté sur 48 h, que personne n'a signalé
+ * (13/10). Calculé une fois par communauté toutes les 5 minutes, pour tout le monde — pas
+ * à chaque fiche ouverte : le feed de la communauté fait jusqu'à 200 posts. Un seul appel au service
+ * feed par communauté à l'expiration, quel que soit le nombre de fiches et de listes ouvertes
+ * (`readShared`, 14/12 : sans verrou, chaque liste en cours relançait les 16 appels).
+ * Le cache ne donne aucun droit durable : un post signalé APRÈS sa mise en cache est revérifié à
+ * chaque lecture et recalculé ; un post retiré du service (consentement, suppression) y reste au plus
+ * 5 minutes, comme dans les feeds. **Une seule requête de signalements pour tous les posts lus**
+ * (charge, 15/12/2026 : la vue Liste en faisait une par communauté, 24 par visite).
+ * `userId` : la personne qui fait calculer (le service feed veut une lectrice) ; son état propre
+ * (♡, ↻) est retiré avant la mise en cache. Une communauté illisible rend null (son bloc est masqué).
+ */
+async function checkedTopPosts(userId: string, version: number | null, communities: readonly number[], now: number): Promise<Array<FeedNetworkPost | null>> {
+  const reads = await mapWithConcurrency(communities, COMMUNITY_CARDS_CONCURRENCY, (community) =>
+    part<CachedTopPost | null>(userId, 'post', null, () => cachedTopPost(userId, version, community, now)),
+  )
+  const toCheck = reads.flatMap((read) => (read?.post && !read.fresh ? [read.post] : []))
+  let reported: ReadonlySet<string> = new Set()
+  if (toCheck.length > 0) {
     try {
-      const post = JSON.parse(raw) as FeedNetworkPost
-      if (raw === fresh) return post
-      return (await reportedByAnyone(post)) ? undefined : post
-    } catch {
-      return undefined
+      reported = await feedReportService.reportedByAnyoneAmong(feedReportUris(toCheck))
+    } catch (error) {
+      // Signalements illisibles : aucun post gardé n'est montré sans avoir été revérifié.
+      logger.logWarning('Service', 'communityService.card.post', 'Community card served without this block', userId, {
+        reason: error instanceof Error ? error.message : String(error),
+      })
+      return reads.map((read) => (read?.fresh ? (read.post ?? null) : null))
     }
   }
-
-  const post = await read()
-  if (post !== undefined) return post
-  // Recalculé une fois (le nouveau calcul écarte les posts signalés).
-  await redis.del(key).catch(() => false)
-  return (await read()) ?? null
+  return Promise.all(
+    reads.map(async (read, index) => {
+      if (!read) return null
+      if (read.post !== undefined && (read.fresh || read.post === null || !isReportedPost(read.post, reported))) return read.post
+      // Signalé depuis sa mise en cache, ou illisible : recalculé une fois (le nouveau calcul écarte les posts signalés).
+      await redis.del(read.key).catch(() => false)
+      return part<FeedNetworkPost | null>(userId, 'post', null, async () => {
+        const again = await cachedTopPost(userId, version, communities[index], now)
+        if (!again.post || again.fresh) return again.post ?? null
+        // Gardé par un autre entre-temps : revérifié (cas rare, une requête pour ce post seul).
+        const stillReported = await feedReportService.reportedByAnyoneAmong(feedReportUris([again.post]))
+        return isReportedPost(again.post, stillReported) ? null : again.post
+      })
+    }),
+  )
 }
 
 /**
@@ -236,9 +262,13 @@ export const communityService = {
     const [size, share, post, top] = await Promise.all([
       searchService.communitySize(community),
       part(userId, 'share', null, async () => communityShare(await shareOf(userId), community)),
-      part<FeedNetworkPost | null>(userId, 'post', null, () => topPost(userId, version, community, now)),
+      checkedTopPosts(userId, version, [community], now).then(([post]) => post),
       // Sans la migration 189 : les fonctions n'existent pas, la fiche part sans ce bloc.
       (async () => {
+        // D'abord ceux de la vue Liste (`community:cards:<membre>:<version>`, même âge, mêmes règles) : la
+        // fiche ouverte depuis la liste ou la carte ne relance pas le calcul (charge, 15/12/2026).
+        const listed = version != null ? (await readPersonal(userId, version))?.influencers.find(([id]) => id === community) : undefined
+        if (listed && Array.isArray(listed[1])) return listed[1]
         let failed = false
         return cachedInfluencers(
           influencersKey(userId, version, String(community)),
@@ -286,9 +316,7 @@ export const communityService = {
     const ids = graph.communities.map((c) => c.id)
     const [mine, posts] = await Promise.all([
       personal(userId, graph.version.id, ids),
-      mapWithConcurrency(ids, COMMUNITY_CARDS_CONCURRENCY, (community) =>
-        part<FeedNetworkPost | null>(userId, 'post', null, () => topPost(userId, graph.version.id, community, now)),
-      ),
+      checkedTopPosts(userId, graph.version.id, ids, now),
     ])
     const shares = new Map(mine.shares)
     const tops = new Map(mine.influencers)

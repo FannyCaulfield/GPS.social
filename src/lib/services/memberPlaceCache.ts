@@ -14,6 +14,7 @@
  * Empreinte illisible : pas de cache, on calcule (rien ne casse).
  */
 import logger from '@/lib/log_utils'
+import { processMemo } from '@/lib/processMemo'
 import { redis } from '@/lib/redis'
 import { pgOnboardingResultsRepository } from '@/lib/repositories/network/pg-onboarding-results-repository'
 
@@ -32,10 +33,19 @@ export const memberPlaceCachePatterns = (userId: string): string[] => [
   `feed:community:*:${userId}:*`,
 ]
 
+/**
+ * L'empreinte relue au plus toutes les 15 s par processus (charge, piste 15, 16/12/2026) : `map/me` et le
+ * feed la relisaient en base devant chacun de leurs caches. Une synchro ou un import qui démarre ou se
+ * termine change donc ma position et ma communauté gardées 15 s plus tard au plus. Les résultats de
+ * l'onboarding, les chiffres « Mes relations » et les communautés de mes abonnés lisent toujours
+ * l'empreinte du moment (`getJobsFingerprint`).
+ */
+const fingerprintMemo = processMemo<string>({ ttlMs: 15_000, maxEntries: 5_000 })
+
 /** L'empreinte de mes jobs, ou null si elle est illisible (pas de cache alors). */
 export async function memberJobsFingerprint(userId: string): Promise<string | null> {
   try {
-    return await pgOnboardingResultsRepository.getJobsFingerprint(userId)
+    return await fingerprintMemo.get(userId, () => pgOnboardingResultsRepository.getJobsFingerprint(userId))
   } catch {
     // Déjà au journal par le dépôt.
     return null
@@ -47,6 +57,7 @@ export async function memberJobsFingerprint(userId: string): Promise<string | nu
  * avertissement, la place reviendra à l'expiration (30 min pour la carte, 10 min pour le feed).
  */
 export async function clearMemberPlaceCaches(userId: string, origin: string): Promise<void> {
+  fingerprintMemo.delete(userId)
   try {
     await Promise.all(memberPlaceCachePatterns(userId).map((pattern) => redis.deleteByPattern(pattern)))
   } catch (error) {

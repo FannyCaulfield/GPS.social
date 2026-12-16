@@ -4,6 +4,13 @@ import logger from '../../log_utils'
 
 type SupportedProvider = 'twitter' | 'bluesky' | 'mastodon' | 'youtube' | 'linkedin'
 
+/** Ce que la session lit d'un utilisateur (`getSessionUser`). */
+export type SessionDBUser = Pick<
+  DBUser,
+  | 'id' | 'name' | 'email' | 'email_verified' | 'image' | 'created_at' | 'updated_at' | 'has_onboarded'
+  | 'hqx_newsletter' | 'oep_accepted' | 'automatic_reconnect' | 'research_accepted' | 'have_seen_newsletter' | 'have_seen_v2'
+>
+
 /**
  * Repository pour les opérations sur les utilisateurs (schéma next-auth)
  */
@@ -20,6 +27,26 @@ export const pgUserRepository = {
       return result.rows[0] || null
     } catch (error) {
       logger.logError('Repository', 'pgUserRepository.getUser', 'Error fetching user', userId, { error })
+      throw error
+    }
+  },
+
+  /**
+   * L'utilisateur que relit chaque `auth()` (rappel `session`, auth.config.ts) : les seules colonnes
+   * dont la session a besoin, pas les anciennes colonnes par réseau de la table (charge, 15/12/2026).
+   */
+  async getSessionUser(userId: string): Promise<SessionDBUser | null> {
+    try {
+      const result = await queryNextAuth<SessionDBUser>(
+        `SELECT id, name, email, email_verified, image, created_at, updated_at, has_onboarded,
+                hqx_newsletter, oep_accepted, automatic_reconnect, research_accepted,
+                have_seen_newsletter, have_seen_v2
+         FROM "next-auth".users WHERE id = $1`,
+        [userId]
+      )
+      return result.rows[0] || null
+    } catch (error) {
+      logger.logError('Repository', 'pgUserRepository.getSessionUser', 'Error fetching session user', userId, { error })
       throw error
     }
   },

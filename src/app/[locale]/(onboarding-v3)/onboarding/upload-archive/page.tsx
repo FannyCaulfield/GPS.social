@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { ONBOARDING_NETWORK_PARAM } from '@/lib/onboarding/callback';
 import { V3_LANDING_PATH } from '@/lib/v3/routes';
 import { ArchiveUploadScreen } from './ArchiveUploadScreen';
@@ -25,7 +25,7 @@ export default async function UploadArchivePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user) redirect(`/${await getLocale()}${V3_LANDING_PATH}`);
 
   const from = (await searchParams)[ONBOARDING_NETWORK_PARAM];

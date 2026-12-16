@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAppStatus, type AppSyncJobs } from '@/hooks/useAppStatus';
 import { useSSE, type SSENetworkSyncData } from '@/hooks/useSSE';
 import type { ErrorCode } from '@/lib/client-errors';
 import { responseErrorCode } from '@/lib/v3/archive/sendArchive';
@@ -162,17 +163,28 @@ export function useNetworkSyncProgresses(
   const failures = useRef(0);
   const finished = useRef(false);
   const inFlight = useRef(false);
+  // Dans le shell de l'app (lot 3 de la charge, 16/12) : la première lecture est celle du layout,
+  // et chaque lecture faite ici la remplace (Relations y lit ses bandeaux de reconnexion).
+  const store = useAppStatus()?.store ?? null;
+  const fromLayout = useRef(store?.syncJobs);
 
   const refresh = useCallback(async () => {
     if (finished.current || inFlight.current) return;
     inFlight.current = true;
     try {
-      const response = await fetch('/api/network-sync/status', { cache: 'no-store' });
-      const body: unknown = await response.json().catch(() => null);
-      if (!response.ok) throw responseErrorCode(response.status, body);
+      let next: JobView[];
+      if (fromLayout.current !== undefined) {
+        next = fromLayout.current as JobView[];
+        fromLayout.current = undefined;
+      } else {
+        const response = await fetch('/api/network-sync/status', { cache: 'no-store' });
+        const body: unknown = await response.json().catch(() => null);
+        if (!response.ok) throw responseErrorCode(response.status, body);
+        next = ((body as { jobs?: JobView[] } | null)?.jobs ?? []) as JobView[];
+        if (store) store.syncJobs = next as AppSyncJobs;
+      }
 
       failures.current = 0;
-      const next = ((body as { jobs?: JobView[] } | null)?.jobs ?? []) as JobView[];
       const stillWaiting = awaitingProvider !== null && !next.some((job) => isAwaitedJob(job, awaitingProvider, awaitingSince));
       if (!stillWaiting && next.every((job) => job.done)) finished.current = true;
       setFollowing(!finished.current);
@@ -189,7 +201,7 @@ export function useNetworkSyncProgresses(
     } finally {
       inFlight.current = false;
     }
-  }, [awaitingProvider, awaitingSince]);
+  }, [awaitingProvider, awaitingSince, store]);
 
   useEffect(() => {
     // Le job attendu a changé : la lecture reprend, même si elle s'était arrêtée.
@@ -197,7 +209,7 @@ export function useNetworkSyncProgresses(
     void refresh();
     const interval = window.setInterval(() => {
       if (finished.current) window.clearInterval(interval);
-      else void refresh();
+      else if (!document.hidden) void refresh();
     }, POLL_MS);
     return () => window.clearInterval(interval);
   }, [refresh]);

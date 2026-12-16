@@ -243,7 +243,87 @@ export function paramsForLog(params?: unknown[]): unknown[] | undefined {
   })
 }
 
-async function executeQuery<T extends QueryResultRow = any>(
+// ============================================================================
+// LE CHEMIN DES SCHÉMAS (migration 192)
+// ============================================================================
+// Chaque pool a son chemin ('"next-auth", public', 'network, graph, public, "next-auth"'…). Avant 192, il était
+// posé par un `SET search_path` avant CHAQUE requête : un aller-retour de plus pour l'app, PgBouncer et Postgres
+// (6,4 millions en prod le 15/12). Depuis 192, le rôle nexus_app porte l'union des huit chemins (ALTER ROLE …
+// SET search_path) ; aucun nom n'existe dans deux de ces schémas, l'union ne change donc le sens d'aucune
+// requête. Lu une fois par processus : si le chemin du rôle couvre celui du pool, pas de SET ; sinon (192
+// absente, base locale en `postgres`), le SET d'avant.
+//
+// Une connexion ouverte avant 192 garde son ancien chemin (PgBouncer, en mode transaction, la passe d'un client
+// à l'autre) : une requête qui n'y trouve pas son objet est rejouée une fois dans une transaction qui pose le
+// chemin du pool (SET LOCAL : même connexion garantie, rien ne reste après).
+
+/** Les schémas d'un `search_path` écrit comme dans `SET` ou `pg_roles.rolconfig` (guillemets retirés). */
+export function searchPathSchemas(path: string): string[] {
+  return path
+    .split(',')
+    .map((part) => part.trim().replace(/^"(.*)"$/, '$1'))
+    .filter((part) => part !== '')
+}
+
+/** Les schémas du réglage `search_path` d'un rôle (`pg_roles.rolconfig`), null s'il n'en a pas. */
+export function roleSearchPathSchemas(rolconfig: readonly string[] | null | undefined): Set<string> | null {
+  const entry = (rolconfig ?? []).find((setting) => setting.startsWith('search_path='))
+  return entry ? new Set(searchPathSchemas(entry.slice('search_path='.length))) : null
+}
+
+/** Le chemin du rôle couvre-t-il tous les schémas du chemin d'un pool ? */
+export function roleCoversSearchPath(roleSchemas: ReadonlySet<string> | null, searchPath: string): boolean {
+  return roleSchemas !== null && searchPathSchemas(searchPath).every((schema) => roleSchemas.has(schema))
+}
+
+let roleSchemasOnce: Promise<Set<string> | null> | null = null
+
+/** Le réglage du rôle connecté, lu une fois par processus. Illisible : null (le SET d'avant, et relu la fois suivante). */
+function roleSchemas(client: PoolClient): Promise<Set<string> | null> {
+  if (!roleSchemasOnce) {
+    roleSchemasOnce = client
+      .query<{ rolconfig: string[] | null }>(
+        'SELECT rolconfig FROM pg_catalog.pg_roles WHERE rolname = current_user'
+      )
+      .then((res) => roleSearchPathSchemas(res?.rows?.[0]?.rolconfig))
+      .catch((error: unknown) => {
+        // Relu à la requête suivante : une panne passagère ne fige pas le SET pour la vie du processus.
+        roleSchemasOnce = null
+        console.log('Database', 'roleSchemas', 'Role settings unreadable, SET search_path kept', undefined, { error })
+        return null
+      })
+  }
+  return roleSchemasOnce
+}
+
+/** Pour les tests : relire le réglage du rôle à la prochaine requête. */
+export function resetRoleSearchPathForTests(): void {
+  roleSchemasOnce = null
+}
+
+/** Objet introuvable (table, fonction, type) : ce que donne une connexion d'avant 192 au chemin trop court. */
+const UNDEFINED_OBJECT_CODES = new Set(['42P01', '42883', '42704'])
+
+let lastReplayLog = 0
+
+async function queryWithLocalSearchPath<T extends QueryResultRow>(
+  client: PoolClient,
+  searchPath: string,
+  text: string,
+  params?: any[]
+): Promise<QueryResult<T>> {
+  await client.query(`BEGIN; SET LOCAL search_path TO ${searchPath}`)
+  try {
+    const result = await client.query<T>(text, params)
+    await client.query('COMMIT')
+    return result
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined)
+    throw error
+  }
+}
+
+export async function executeQuery<T extends QueryResultRow = any>(
   pool: Pool,
   searchPath: string,
   logName: string,
@@ -252,8 +332,22 @@ async function executeQuery<T extends QueryResultRow = any>(
 ): Promise<QueryResult<T>> {
   const client = await pool.connect()
   try {
-    await client.query(`SET search_path TO ${searchPath}`)
-    return await client.query<T>(text, params)
+    if (!roleCoversSearchPath(await roleSchemas(client), searchPath)) {
+      await client.query(`SET search_path TO ${searchPath}`)
+      return await client.query<T>(text, params)
+    }
+    try {
+      return await client.query<T>(text, params)
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code
+      if (typeof code !== 'string' || !UNDEFINED_OBJECT_CODES.has(code)) throw error
+      // Une instruction seule en échec est annulée en entier : la rejouer est sans effet de bord.
+      if (Date.now() - lastReplayLog > 60_000) {
+        lastReplayLog = Date.now()
+        console.log('Database', logName, 'Query replayed with its search_path (connection opened before 192?)', undefined, { code })
+      }
+      return await queryWithLocalSearchPath<T>(client, searchPath, text, params)
+    }
   } catch (error) {
     console.log('Database', logName, 'Query failed', undefined, {
       text,
@@ -274,8 +368,9 @@ async function executeTransaction<T>(
 ): Promise<T> {
   const client = await pool.connect()
   try {
-    await client.query(`SET search_path TO ${searchPath}`)
-    await client.query('BEGIN')
+    // 192 : le chemin du pool pour cette transaction seule, dans le même envoi que BEGIN (un aller-retour,
+    // au lieu de deux : SET puis BEGIN). Même connexion du serveur jusqu'au COMMIT, rien ne reste après.
+    await client.query(`BEGIN; SET LOCAL search_path TO ${searchPath}`)
     const result = await callback(client)
     await client.query('COMMIT')
     return result

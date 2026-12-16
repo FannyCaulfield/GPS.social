@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { PublicPageFrame, PublicPageRoot } from '@/components/v3/about/PublicPage';
 import { HowtoScreen } from '@/components/v3/howto/HowtoScreen';
 import { PUBLIC_HOWTO_PATH, backToAppPath } from '@/lib/v3/routes';
@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * l'app avec une session, la Landing sinon.
  */
 export default async function PublicHowtoPage() {
-  const session = await auth();
+  const session = await getSession();
   const t = await getTranslations('v3Howto');
 
   return (

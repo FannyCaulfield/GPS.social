@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { AppHeaderOverMap } from '@/components/v3/AppHeader';
 import { CommunitySheet } from '@/components/v3/community/CommunitySheet';
 import { HomePanelContent } from '@/components/v3/HomePanel';
@@ -80,7 +80,7 @@ export async function MapScreen({ basePath, searchParams, overlay }: { basePath:
   const fromSearch = searchParams[V3_FROM_ONBOARDING_PARAM] === V3_FROM_SEARCH_VALUE;
   const [version, targets, known, clusters] = await Promise.all([
     graphMapService.currentVersion(),
-    accountCardTargets((await auth())?.user?.social_accounts ?? []),
+    accountCardTargets((await getSession())?.user?.social_accounts ?? []),
     community === null ? false : communityCatalogService.has(community),
     community === null ? null : readClusters(),
   ]);

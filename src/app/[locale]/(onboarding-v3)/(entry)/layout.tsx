@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
+import { ZoneIntl } from '@/i18n/ZoneIntl';
 import { v3EntryTarget } from '@/lib/v3/entry';
 
 export const dynamic = 'force-dynamic';
@@ -16,12 +17,13 @@ export const dynamic = 'force-dynamic';
  * d'une navigation client.
  */
 export default async function OnboardingEntryLayout({ children }: { children: ReactNode }) {
-  const session = await auth();
+  const session = await getSession();
 
   if (session?.user) {
     const locale = await getLocale();
     redirect(`/${locale}${v3EntryTarget(session.user)}`);
   }
 
-  return children;
+  // La Landing n'envoie que ses textes (charge, piste 12 : ≈ 2 % du dictionnaire).
+  return <ZoneIntl zone="entry">{children}</ZoneIntl>;
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { getLinkedProviders } from '@/lib/onboarding/networks';
 import { V3_LANDING_PATH } from '@/lib/v3/routes';
 import { AutoReconnectScreen } from './AutoReconnectScreen';
@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function AutoReconnectPage() {
   const locale = await getLocale();
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user) redirect(`/${locale}${V3_LANDING_PATH}`);
 
   // Sans compte Bluesky ni Mastodon (Fediverse compris, stocké en `mastodon`), on ne peut suivre

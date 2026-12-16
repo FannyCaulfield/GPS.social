@@ -43,6 +43,7 @@ import type { GlobalStats, RelationsCounts } from '@/lib/types/stats';
 import { apiRequest } from '@/lib/v3/apiRequest';
 import { clearAppReturn, markAppReturn } from '@/lib/v3/appReturn';
 import { archivePagePath, archivesToOffer, dismissArchiveBanner, readArchiveBannerDismissed } from '@/lib/v3/archiveImport';
+import { useAppStatus } from '@/hooks/useAppStatus';
 import { useArchiveImportProgress } from '@/hooks/useArchiveImportProgress';
 import {
   arrivalTab,
@@ -245,11 +246,18 @@ export function RelationsScreen({
   const archivesOffered = archivesLoaded && !archiveBannerDismissed ? archivesToOffer(archives) : [];
 
   const [syncReauth, setSyncReauth] = useState<ReauthProvider[]>([]);
+  // Les syncs lus par le layout (lot 3 de la charge, 16/12) : relus ici seulement s'ils sont inconnus.
+  const appStatus = useAppStatus();
   useEffect(() => {
+    const known = appStatus?.store.syncJobs;
+    if (known !== undefined) {
+      setSyncReauth(reauthProviders(known));
+      return;
+    }
     void apiRequest<{ jobs?: { provider: string; status: string }[] }>('/api/network-sync/status', { cache: 'no-store' }).then((result) => {
       if (result.ok) setSyncReauth(reauthProviders(result.data.jobs ?? []));
     });
-  }, []);
+  }, [appStatus]);
 
   /* ── « Mes relations (133/332) » ─────────────────────────────────────── */
 

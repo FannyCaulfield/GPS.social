@@ -11,6 +11,9 @@ import { decodeMyNetworkCursor, encodeMyNetworkCursor } from '@/lib/v3/myNetwork
 const mockGetPage = vi.fn()
 const mockGetToFollow = vi.fn()
 const mockGetToFollowUnlinked = vi.fn()
+/** 193 : première page, blocs et chiffres d'un appel ; null = fonction absente, la route reprend les appels d'avant. */
+const mockGetToFollowFirst = vi.fn()
+const mockWithCounts = vi.fn()
 const mockGetRecentFollows = vi.fn()
 const mockGetRecentFollowsCount = vi.fn()
 const mockGetCommonRelations = vi.fn()
@@ -36,6 +39,7 @@ vi.mock('@/lib/repositories/network/pg-my-network-repository', () => ({
     // 052 : la page d'À suivre renvoie aussi new_count ; mockGetToFollow garde les lignes.
     getToFollowPage: async (...args: unknown[]) => ({ rows: await mockGetToFollow(...args), newCount }),
     getToFollowUnlinked: mockGetToFollowUnlinked,
+    getToFollowFirst: mockGetToFollowFirst,
     getRecentFollows: mockGetRecentFollows,
     getRecentFollowsCount: mockGetRecentFollowsCount,
     getCommonRelations: mockGetCommonRelations,
@@ -61,6 +65,11 @@ vi.mock('@/lib/services/communityCatalogService', () => ({
 // 122 : les sous-communautés de la version en cours (nommées ou non).
 vi.mock('@/lib/services/graphMapService', () => ({
   graphMapService: { clusters: mockClusters },
+}))
+// 193 : les chiffres rendus par la première page d'À suivre gardés pour GET /api/stats/relations.
+vi.mock('@/lib/services/relationsCountsService', () => ({
+  relationsCountsService: { withCountsFromToFollow: mockWithCounts },
+  relationsFingerprint: async () => null,
 }))
 vi.mock('@/lib/log_utils', () => ({
   default: { logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn(), logDebug: vi.fn() },
@@ -122,6 +131,8 @@ describe('GET /api/my_network', () => {
     mockGetPage.mockResolvedValue([])
     mockGetToFollow.mockResolvedValue([])
     mockGetToFollowUnlinked.mockResolvedValue([])
+    mockGetToFollowFirst.mockResolvedValue(null)
+    mockWithCounts.mockImplementation(async (_userId: string, run: () => Promise<{ result: unknown }>) => (await run()).result)
     mockGetRecentFollows.mockResolvedValue([])
     mockGetRecentFollowsCount.mockResolvedValue(0)
     mockGetCommonRelations.mockResolvedValue(new Map())
@@ -324,6 +335,68 @@ describe('GET /api/my_network', () => {
       expect(res.status).toBe(500)
       expect(res.data.code).toBe('ERR_SRV_INTERNAL')
       expect(JSON.stringify(res.data)).not.toContain('does not exist')
+    })
+  })
+
+  describe('193 : la première page d’À suivre d’un seul appel', () => {
+    const COUNTS = { reconnectable: 12, reconnected: 4 }
+    const first = (overrides: Record<string, unknown> = {}) => ({
+      page: { rows: rows(2), newCount: 5 },
+      unlinked: [{
+        network: 'mastodon', total: 7,
+        row: row({ person_key: 'i:m-1', relation: 'following', follow: { identityId: '00000000-0000-4000-8000-000000000001', nodeId: null, targets: [] } }),
+      }],
+      counts: COUNTS,
+      ...overrides,
+    })
+
+    it('première page : un appel (limit + 1, réseaux liés, 3 aperçus), ni page ni blocs d’avant', async () => {
+      mockGetToFollowFirst.mockResolvedValue(first())
+      const res = await appeler({ tab: 'to_follow' })
+      expect(mockGetToFollowFirst).toHaveBeenCalledWith('user-1', 51, LINKED, 3)
+      expect(mockGetToFollow).not.toHaveBeenCalled()
+      expect(mockGetToFollowUnlinked).not.toHaveBeenCalled()
+      expect(res.data.items.map((i: any) => i.id)).toEqual(['x:1', 'x:2'])
+      expect(res.data.newCount).toBe(5)
+      expect(res.data.unlinked).toEqual([expect.objectContaining({ network: 'mastodon', count: 7 })])
+    })
+
+    it('les chiffres partent vers le cache des chiffres « Mes relations », pas dans la réponse', async () => {
+      mockGetToFollowFirst.mockResolvedValue(first())
+      let kept: unknown
+      mockWithCounts.mockImplementation(async (_userId: string, run: () => Promise<{ result: unknown; counts: unknown }>) => {
+        const out = await run()
+        kept = out.counts
+        return out.result
+      })
+      const res = await appeler({ tab: 'to_follow' })
+      expect(mockWithCounts).toHaveBeenCalledWith('user-1', expect.any(Function))
+      expect(kept).toEqual(COUNTS)
+      expect(JSON.stringify(res.data)).not.toContain('reconnectable')
+    })
+
+    it('193 absente (null) : les appels d’avant, même réponse', async () => {
+      mockGetToFollow.mockResolvedValue(rows(2))
+      const res = await appeler({ tab: 'to_follow' })
+      expect(mockGetToFollowFirst).toHaveBeenCalledTimes(1)
+      expect(mockGetToFollow).toHaveBeenCalledWith('user-1', null, null, 51, LINKED)
+      expect(mockGetToFollowUnlinked).toHaveBeenCalledWith('user-1', LINKED, 3)
+      expect(res.data.items.map((i: any) => i.id)).toEqual(['x:1', 'x:2'])
+    })
+
+    it('pages suivantes et autres onglets : jamais l’appel de 193', async () => {
+      const cursor = encodeMyNetworkCursor({ v: 2, t: 'to_follow', at: '2025-03-01T00:00:00.000Z', i: '00000000-0000-4000-8000-000000000005' })
+      await appeler({ tab: 'to_follow', cursor })
+      await appeler({ tab: 'followers' })
+      expect(mockGetToFollowFirst).not.toHaveBeenCalled()
+      expect(mockWithCounts).not.toHaveBeenCalled()
+    })
+
+    it('erreur de l’appel de 193 : la page échoue (500), sans repli silencieux', async () => {
+      mockGetToFollowFirst.mockRejectedValue(new Error('canceling statement due to statement timeout'))
+      const res = await appeler({ tab: 'to_follow' })
+      expect(res.status).toBe(500)
+      expect(mockGetToFollow).not.toHaveBeenCalled()
     })
   })
 

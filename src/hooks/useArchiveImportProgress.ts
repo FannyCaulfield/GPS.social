@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAppStatus, type ArchiveImportState } from '@/hooks/useAppStatus';
 import type { NetworkSyncProgress } from '@/hooks/useNetworkSyncProgress';
 import { useSSE, type SSEImportJobData } from '@/hooks/useSSE';
 
@@ -67,23 +68,38 @@ const JOB_TYPES = Object.keys(ARCHIVE_JOB_TYPES) as ArchiveJobType[];
 /**
  * Les derniers imports d'archive de la personne — le dernier de X ET le dernier de LinkedIn (décidé
  * le 21/09 : les deux ont leur barre, à côté de celles des syncs). GET /api/import-status?jobType=…
- * pour chaque type, au montage puis toutes les POLL_MS tant qu'un job tourne ; les SSE `importJob`
- * d'un job suivi mettent l'avancement à jour en direct, ceux d'un job inconnu font relire la route.
- * Le jobId n'est jamais stocké côté client. Le SSE ne s'ouvre qu'après la première lecture, et
- * seulement si un import tourne (le layout de l'app le monte à chaque arrivée, 04/11).
+ * pour chaque type, au montage puis toutes les POLL_MS tant qu'un job tourne (pas onglet caché) ;
+ * les SSE `importJob` d'un job suivi mettent l'avancement à jour en direct, ceux d'un job inconnu
+ * font relire la route. Le jobId n'est jamais stocké côté client. Le SSE ne s'ouvre qu'après la
+ * première lecture, et seulement si un import tourne.
+ *
+ * Dans le shell de l'app (lot 3 de la charge, 16/12) : un seul suivi, celui d'`AppStatusProvider`,
+ * parti de la lecture du layout (aucune lecture au montage) ; ailleurs (onboarding), le sien.
  */
-export function useArchiveImportProgress(): {
-  archives: ArchiveImport[];
-  loaded: boolean;
-  /** Relire tout de suite (après « Supprimer mon archive » : la ligne revient à « à importer »). */
-  refresh: () => Promise<void>;
-} {
-  const [jobs, setJobs] = useState<Partial<Record<ArchiveJobType, LatestJob>>>({});
-  const [loaded, setLoaded] = useState(false);
+export function useArchiveImportProgress(): ArchiveImportState {
+  const shared = useAppStatus()?.archive ?? null;
+  const own = useArchiveImportCore({ enabled: shared === null });
+  return shared ?? own;
+}
+
+/**
+ * Le suivi lui-même. `enabled` à false : rien (ni lecture, ni SSE) — le shell en a déjà un.
+ * `initial` : les jobs lus par le layout (`undefined` : lecture en échec, la route est relue).
+ */
+export function useArchiveImportCore({
+  enabled,
+  initial,
+}: {
+  enabled: boolean;
+  initial?: Partial<Record<ArchiveJobType, LatestJob | null>>;
+}): ArchiveImportState {
+  const [jobs, setJobs] = useState<Partial<Record<ArchiveJobType, LatestJob>>>(() => knownJobs(initial));
+  const [loaded, setLoaded] = useState(initial !== undefined);
   // Le pendant de `active`, en état : c'est lui qui ouvre et ferme le SSE.
-  const [following, setFollowing] = useState(false);
+  const [following, setFollowing] = useState(() => anyActive(knownJobs(initial)));
   const inFlight = useRef(false);
-  const active = useRef(true);
+  const active = useRef(anyActive(knownJobs(initial)));
+  const fromLayout = useRef(initial !== undefined);
 
   const refresh = useCallback(async () => {
     if (inFlight.current) return;
@@ -99,7 +115,7 @@ export function useArchiveImportProgress(): {
       );
       const next: Partial<Record<ArchiveJobType, LatestJob>> = {};
       for (const [jobType, job] of results) if (job) next[jobType] = job;
-      active.current = Object.values(next).some((job) => job && ACTIVE.has(job.status));
+      active.current = anyActive(next);
       setFollowing(active.current);
       setJobs(next);
       setLoaded(true);
@@ -112,12 +128,14 @@ export function useArchiveImportProgress(): {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    if (!enabled) return;
+    // Déjà lu par le layout : pas de relecture au montage, seulement la suite si un import tourne.
+    if (!fromLayout.current) void refresh();
     const interval = window.setInterval(() => {
-      if (active.current) void refresh();
+      if (active.current && !document.hidden) void refresh();
     }, POLL_MS);
     return () => window.clearInterval(interval);
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   const knownJobIds = Object.values(jobs).map((job) => job?.jobId);
   useSSE({
@@ -141,13 +159,29 @@ export function useArchiveImportProgress(): {
       });
       active.current = true;
     },
-  }, following);
+  }, enabled && following);
 
-  const archives: ArchiveImport[] = [];
+  const archives = useMemo(() => {
+    const list: ArchiveImport[] = [];
+    for (const jobType of JOB_TYPES) {
+      const job = jobs[jobType];
+      if (!job) continue;
+      list.push({ jobId: job.jobId, network: ARCHIVE_JOB_TYPES[jobType], createdAt: job.createdAt ?? null, progress: importJobProgress(job) });
+    }
+    return list;
+  }, [jobs]);
+  return useMemo(() => ({ archives, loaded, refresh }), [archives, loaded, refresh]);
+}
+
+function knownJobs(initial: Partial<Record<ArchiveJobType, LatestJob | null>> | undefined): Partial<Record<ArchiveJobType, LatestJob>> {
+  const jobs: Partial<Record<ArchiveJobType, LatestJob>> = {};
   for (const jobType of JOB_TYPES) {
-    const job = jobs[jobType];
-    if (!job) continue;
-    archives.push({ jobId: job.jobId, network: ARCHIVE_JOB_TYPES[jobType], createdAt: job.createdAt ?? null, progress: importJobProgress(job) });
+    const job = initial?.[jobType];
+    if (job) jobs[jobType] = job;
   }
-  return { archives, loaded, refresh };
+  return jobs;
+}
+
+function anyActive(jobs: Partial<Record<ArchiveJobType, LatestJob>>): boolean {
+  return Object.values(jobs).some((job) => job && ACTIVE.has(job.status));
 }

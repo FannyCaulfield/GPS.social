@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { AppHeader } from '@/components/v3/AppHeader';
 import type { OnboardingNetworkId } from '@/lib/onboarding/networks';
 import { resolveSyncNetworkIds } from '@/lib/onboarding/syncNetworkIds';
@@ -33,7 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * sans elle, le nom et la photo de la session.
  */
 export default async function AppSettingsPage() {
-  const user = (await auth())?.user;
+  const user = (await getSession())?.user;
   const accounts = user?.social_accounts ?? [];
 
   const syncIds = await resolveSyncNetworkIds(

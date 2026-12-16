@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { PublicPageRoot } from '@/components/v3/about/PublicPage';
 import { PRIVACY_POLICY_PATH, backToAppPath } from '@/lib/v3/routes';
 import { publicAlternates } from '@/lib/v3/seo';
@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * landing sinon (13/11).
  */
 export default async function PrivacyPolicyPage() {
-  const session = await auth();
+  const session = await getSession();
   const backPath = backToAppPath(Boolean(session?.user));
 
   return (

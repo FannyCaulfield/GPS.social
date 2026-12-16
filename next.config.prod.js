@@ -25,8 +25,12 @@ const nextConfig = {
   // Désactive le header X-Powered-By pour la sécurité
   poweredByHeader: false,
 
-  // Active la compression gzip
-  compress: true,
+  // Pas de compression dans Node (charge, lot 3, piste 10, 16/12/2026) : nginx compresse (gzip, réglé dans
+  // openportability-ops/MCO.md, « Compression et connexions gardées vers l'app »), hors des processus de
+  // l'app qui faisaient ≈ 80 % du processeur du parcours. À déployer APRÈS nginx : sinon les pages
+  // partent sans compression (plus lourdes, rien ne casse). nginx ne recompresse pas une réponse déjà
+  // compressée : l'ordre inverse est sans risque, seulement sans gain.
+  compress: false,
 
   // Le pays des visiteurs pour la mesure d'audience (next.analytics-proxy.js).
   serverExternalPackages: analyticsProxy.serverExternalPackages,

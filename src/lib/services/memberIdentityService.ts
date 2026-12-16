@@ -1,4 +1,5 @@
 import logger from '../log_utils'
+import { redis } from '../redis'
 import { pgConsentRepository } from '../repositories/consent/pg-consent-repository'
 import { pgMemberIdentityRepository } from '../repositories/network/pg-member-identity-repository'
 import { recordMemberHistory } from './memberHistoryService'
@@ -231,6 +232,8 @@ export async function recordAccountProfile(
     if (!(await pgMemberIdentityRepository.recordProfile(userId, network, account.id, account.instance ?? '', stored, !proofsKnown))) {
       logger.logWarning('Auth', 'recordAccountProfile', 'Account row not found, profile not kept', userId, { network })
     }
+    // Un nom de compte qui arrive peut rendre la sheet « Un seul nom » due (103).
+    await forgetIdentityNotice(userId)
   } catch (error) {
     logger.logWarning('Auth', 'recordAccountProfile', 'Account profile not kept', userId, {
       network,
@@ -259,6 +262,7 @@ export async function memberIdentitySettings(userId: string): Promise<IdentitySe
 export async function saveMemberIdentityChoice(userId: string, change: IdentityChoiceChange): Promise<IdentitySettings | null> {
   const saved = await pgMemberIdentityRepository.saveChoice(userId, change)
   if (!saved) return null
+  await forgetIdentityNotice(userId)
   const settings = await memberIdentitySettings(userId)
   if (saved.before !== identityChoiceValue(change)) await recordIdentityChange(userId, change, settings)
   return settings
@@ -292,17 +296,86 @@ async function recordIdentityChange(userId: string, change: IdentityChoiceChange
 }
 
 /**
- * La sheet « Un seul nom pour vos comptes » à ouvrir pour cette personne (103), ou null. Une
- * lecture si elle a déjà été vue ; trois sinon. Jamais bloquant : sans 103 ou sur une erreur,
- * null (on ne prévient pas plutôt que de prévenir à chaque visite).
+ * La sheet « Un seul nom » gardée dans Redis (charge, 15/12 puis 16/12/2026) : sans cette mémoire, 3 à 4
+ * lectures en base repartaient à chaque page rendue — pour qui ne la verra jamais (un seul compte, déjà
+ * vue), et pour qui l'a due tant qu'il n'y a pas répondu. La valeur vaut pour une liste de comptes liés
+ * (`accountsFingerprint`) : lier, délier ou rattacher un compte change la liste, et la question se repose
+ * aussitôt. Effacée quand le nom d'un compte arrive (`recordAccountProfile`), à un choix des Réglages, et
+ * quand la sheet est vue (`markIdentityNoticeSeen`). « Rien à montrer » : 6 h ; une sheet due : 1 h.
+ * Ce qui est gardé ne dit pas si la sheet du partage des posts a été vue : c'est relu à chaque fois
+ * (le layout le lit déjà pour cette sheet-là, `feedConsentSeen`).
  */
-export async function identityNoticeFor(userId: string): Promise<IdentityNotice | null> {
+const NOTICE_NONE_TTL_SECONDS = 6 * 3600
+const NOTICE_DUE_TTL_SECONDS = 3600
+const noticeKey = (userId: string) => `identity:notice:v2:${userId}`
+/** La marque d'avant le 16/12 (une empreinte seule, « rien à montrer ») : effacée avec l'autre, elle expire d'elle-même. */
+const legacyNoticeNoneKey = (userId: string) => `identity:notice:none:${userId}`
+
+type LinkedAccountRef = { provider: string; username?: string | null; instance?: string | null }
+type KeptNotice = { f: string; n: { name: string; avatarUrl: string | null } | null }
+
+/** L'empreinte des comptes liés de la session : la même liste, dans n'importe quel ordre, donne la même. */
+export function accountsFingerprint(accounts: readonly LinkedAccountRef[]): string {
+  return accounts
+    .map(account => `${account.provider}:${account.username ?? ''}:${account.instance ?? ''}`)
+    .sort()
+    .join('|')
+}
+
+async function forgetIdentityNotice(userId: string): Promise<void> {
+  await redis.del(noticeKey(userId)).catch(() => false)
+  await redis.del(legacyNoticeNoneKey(userId)).catch(() => false)
+}
+
+/** La valeur gardée pour ces comptes, ou undefined (rien de gardé, illisible, autre liste de comptes). */
+async function keptNotice(userId: string, fingerprint: string): Promise<KeptNotice['n'] | undefined> {
+  const raw = await redis.get(noticeKey(userId)).catch(() => null)
+  if (raw) {
+    try {
+      const kept = JSON.parse(raw) as KeptNotice
+      if (kept && kept.f === fingerprint) {
+        if (kept.n === null) return null
+        if (typeof kept.n?.name === 'string') return { name: kept.n.name, avatarUrl: typeof kept.n.avatarUrl === 'string' ? kept.n.avatarUrl : null }
+      }
+    } catch {
+      // Illisible : on relit.
+    }
+    return undefined
+  }
+  return (await redis.get(legacyNoticeNoneKey(userId)).catch(() => null)) === fingerprint ? null : undefined
+}
+
+async function keepNotice(userId: string, fingerprint: string, notice: KeptNotice['n']): Promise<void> {
+  const value: KeptNotice = { f: fingerprint, n: notice }
+  await redis.set(noticeKey(userId), JSON.stringify(value), notice ? NOTICE_DUE_TTL_SECONDS : NOTICE_NONE_TTL_SECONDS).catch(() => false)
+}
+
+/**
+ * La sheet « Un seul nom pour vos comptes » à ouvrir pour cette personne (103), ou null. Jamais
+ * bloquant : sans 103 ou sur une erreur, null (on ne prévient pas plutôt que de prévenir à chaque
+ * visite). `accounts` : les comptes liés de la session ; avec eux, la réponse est gardée (ci-dessus), une
+ * erreur ne l'est pas. `feedConsentSeen` : la sheet du partage des posts a-t-elle été vue (131), si
+ * l'appelant le sait déjà (ou le lit en même temps : une promesse, attendue seulement si la sheet est
+ * due ; `undefined` = il n'a pas pu) ; sinon relu.
+ */
+export async function identityNoticeFor(
+  userId: string,
+  accounts?: readonly LinkedAccountRef[],
+  feedConsentSeen?: boolean | Promise<boolean | undefined>,
+): Promise<IdentityNotice | null> {
+  const fingerprint = accounts ? accountsFingerprint(accounts) : null
   try {
-    if (await pgMemberIdentityRepository.noticeSeen(userId)) return null
-    const settings = await memberIdentitySettings(userId)
-    if (!identityNoticeFrom(settings, false, false)) return null
-    const feed = await pgConsentRepository.getFeedConsentState(userId)
-    return identityNoticeFrom(settings, false, feed.seenAt !== null)
+    let shown = fingerprint !== null ? await keptNotice(userId, fingerprint) : undefined
+    if (shown === undefined) {
+      const seen = await pgMemberIdentityRepository.noticeSeen(userId)
+      const notice = seen ? null : identityNoticeFrom(await memberIdentitySettings(userId), false, false)
+      shown = notice ? { name: notice.name, avatarUrl: notice.avatarUrl } : null
+      if (fingerprint !== null) await keepNotice(userId, fingerprint, shown)
+    }
+    if (!shown) return null
+    const given = await feedConsentSeen
+    const feedSeen = given ?? (await pgConsentRepository.getFeedConsentState(userId)).seenAt !== null
+    return { ...shown, feedConsentSeen: feedSeen }
   } catch (error) {
     logger.logWarning('Service', 'identityNoticeFor', 'Identity notice unavailable, not shown', userId, {
       reason: error instanceof Error ? error.message : String(error),
@@ -313,5 +386,8 @@ export async function identityNoticeFor(userId: string): Promise<IdentityNotice 
 
 /** Note la sheet vue (103). false si rien n'a été écrit (déjà vue, pas d'identité). */
 export async function markIdentityNoticeSeen(userId: string): Promise<boolean> {
-  return pgMemberIdentityRepository.markNoticeSeen(userId)
+  const written = await pgMemberIdentityRepository.markNoticeSeen(userId)
+  // Gardée « due » : elle reviendrait à la page suivante (charge, 16/12).
+  await forgetIdentityNotice(userId)
+  return written
 }

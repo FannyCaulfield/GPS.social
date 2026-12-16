@@ -878,6 +878,9 @@
       "intro": "What changed on GPS.social, version by version, since 3.0. The technical details are in <link>the GitLab repository</link>.",
       "version": "Version {version}",
       "versions": {
+        "v3_1_9": {
+          "lighter": "Pages open faster and weigh less, especially on mobile, and the app holds up better when many people are signed in."
+        },
         "v3_1_8": {
           "speed": "The map, its List view, search and Connections stay fast when many people are signed in at the same time."
         },

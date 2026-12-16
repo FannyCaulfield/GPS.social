@@ -1,4 +1,4 @@
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { instanceHost, resolveSyncNetworkIds } from '@/lib/onboarding/syncNetworkIds';
 import { pgFediverseInstanceRepository } from '@/lib/repositories/instances/pg-fediverse-instance-repository';
 import type { LinkedFeedNetworks } from '@/lib/v3/feedScreen';
@@ -10,7 +10,7 @@ import type { FeedReconnectTargets } from './FeedScreen';
  * (Eurosky, Fediverse : resolveSyncNetworkIds), comme la page Relations. Pour l'écran Feeds.
  */
 export async function feedAccounts(): Promise<{ linked: LinkedFeedNetworks; reconnect: FeedReconnectTargets }> {
-  const user = (await auth())?.user;
+  const user = (await getSession())?.user;
   const accounts = user?.social_accounts ?? [];
 
   const syncIds = await resolveSyncNetworkIds(

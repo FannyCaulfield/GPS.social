@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { PublicPageFrame, PublicPageRoot } from '@/components/v3/about/PublicPage';
 import { DonateScreen } from '@/components/v3/donate/DonateScreen';
 import { PUBLIC_DONATE_PATH, backToAppPath } from '@/lib/v3/routes';
@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * un membre connecté garde `/app/soutenir`. « Revenir à l'appli » : l'app avec une session, la Landing sinon.
  */
 export default async function PublicDonatePage() {
-  const session = await auth();
+  const session = await getSession();
   const t = await getTranslations('v3Donate');
 
   return (

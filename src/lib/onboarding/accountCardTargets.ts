@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { AccountCardLinked, AccountCardReconnectTargets } from '@/components/v3/relations/AccountCard'
 import { instanceHost, resolveSyncNetworkIds } from '@/lib/onboarding/syncNetworkIds'
 import { pgFediverseInstanceRepository } from '@/lib/repositories/instances/pg-fediverse-instance-repository'
@@ -10,7 +11,7 @@ type SessionAccount = { provider: string; username?: string | null; instance?: s
  * leur réseau (Eurosky, Fediverse : resolveSyncNetworkIds). Le calcul des pages Feeds et
  * Relations, partagé par les pages Recherche et Communauté (carte de profil, `useAccountCard`).
  */
-export async function accountCardTargets(
+async function readAccountCardTargets(
   accounts: readonly SessionAccount[],
 ): Promise<{ linked: AccountCardLinked; reconnect: AccountCardReconnectTargets }> {
   const syncIds = await resolveSyncNetworkIds(
@@ -27,3 +28,10 @@ export async function accountCardTargets(
 
   return { linked: { bluesky: Boolean(bluesky), mastodon: Boolean(mastodon) }, reconnect }
 }
+
+/**
+ * Une lecture par rendu (charge, piste 15) : le layout de `/app` et la page de la carte la demandent avec
+ * les comptes de la même session (`getSession`, même tableau) ; `cache` de React la partage. Hors d'un
+ * rendu serveur (route, test), chaque appel lit.
+ */
+export const accountCardTargets = cache(readAccountCardTargets)

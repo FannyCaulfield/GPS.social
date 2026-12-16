@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { auth } from '@/app/auth';
+import { getSession } from '@/lib/auth/session';
 import { getLinkedProviders, getUnlinkedNetworks } from '@/lib/onboarding/networks';
 import { getResultNetworkNames } from '@/lib/onboarding/resultNetworkNames';
 import { V3_LANDING_PATH } from '@/lib/v3/routes';
@@ -29,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function ResultsPage() {
   const locale = await getLocale();
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user) redirect(`/${locale}${V3_LANDING_PATH}`);
 
   const t = await getTranslations('landingUpload.networks');

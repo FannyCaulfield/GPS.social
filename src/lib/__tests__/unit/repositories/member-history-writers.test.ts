@@ -27,6 +27,10 @@ vi.mock('@/lib/repositories/network/pg-member-history-repository', () => ({
 vi.mock('@/lib/log_utils', () => ({
   default: { logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn(), logDebug: vi.fn() },
 }))
+// Le « rien à montrer » de la sheet « Un seul nom », effacé à chaque choix (memberIdentityService).
+vi.mock('@/lib/redis', () => ({
+  redis: { get: vi.fn(async () => null), set: vi.fn(async () => true), del: vi.fn(async () => true) },
+}))
 
 const USER = '11111111-1111-4111-8111-111111111111'
 const rows = (list: unknown[]) => ({ rows: list, rowCount: list.length })

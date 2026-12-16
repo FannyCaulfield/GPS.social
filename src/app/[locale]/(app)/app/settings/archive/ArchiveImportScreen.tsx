@@ -42,7 +42,7 @@ export function ArchiveImportScreen({ network, from }: { network: ArchiveNetwork
   const tNetworks = useTranslations('landingUpload.networks');
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
-  const { archives, loaded } = useArchiveImportProgress();
+  const { archives, loaded, refresh: refreshArchives } = useArchiveImportProgress();
 
   const { state, selectFile, accept, reset } = useArchiveUpload({
     onQueued: useCallback((sent: ArchiveNetwork, alreadyRunning: boolean) => {
@@ -58,8 +58,11 @@ export function ArchiveImportScreen({ network, from }: { network: ArchiveNetwork
     if (state.phase !== 'queued') return;
     // L'import a son job dès la réponse de la route : le bandeau du haut le suit, il est de cette connexion.
     markSyncWatch({ provider: state.network, network: state.network, since: Date.now() - 60 * 1000 });
+    // Le suivi des archives est partagé par tout le shell, parti de la lecture du layout : il relit
+    // maintenant pour voir le nouveau job (avant le 16/12, chaque écran relisait à son montage).
+    void refreshArchives();
     router.replace(archiveReturnPath(from));
-  }, [state, from, router]);
+  }, [state, from, router, refreshArchives]);
 
   const status = network ? archiveStatus(archives, network) : null;
   const blocked = network !== null && status !== null && loaded && !archiveCanImport(network, status);

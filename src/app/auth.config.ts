@@ -14,6 +14,7 @@ import type { Session } from "next-auth"
 import type { JWT } from "next-auth/jwt"
 import { queryJobs } from '@/lib/database'
 import { pgSocialAccountRepository } from '@/lib/repositories/auth/pg-social-account-repository'
+import { pgUserRepository } from '@/lib/repositories/auth/pg-user-repository'
 import { hydrateLegacyUserFromSocialAccounts, mapDbSocialAccount, mapSocialAccountToSessionSocialAccount } from '@/lib/types/social-account'
 import { verifyCredentialsSignature } from '@/lib/auth/credentials-signature'
 import { verifyMastodonIdentity } from '@/lib/auth/mastodon-identity'
@@ -554,18 +555,20 @@ export const authConfig = {
       return token
     },
     async session({ session, token }: { session: Session, token: any }) {
-      if (!pgAdapter.getUser) {
-        logger.logError('Auth', 'session', new Error('Required adapter methods are not implemented'), token.id);
-        throw new Error('Required adapter methods are not implemented');
-      }
       if (session.user && token.id) {
         try {
-          const user = await pgAdapter.getUser(token.id)
-          
+          // Charge (15/12/2026) : l'utilisateur et ses comptes liés, une lecture chacun, en parallèle. Avant,
+          // `pgAdapter.getUser` relisait déjà les comptes (dbUserToAdapterUser) et le rappel les relisait
+          // ensuite : trois requêtes à la suite par `auth()`. La session rendue est la même.
+          const [user, dbSocialAccounts] = await Promise.all([
+            pgUserRepository.getSessionUser(token.id),
+            pgSocialAccountRepository.getSocialAccountsByUserId(token.id),
+          ])
+
           if (user) {
-            const socialAccounts = (await pgSocialAccountRepository.getSocialAccountsByUserId(token.id)).map(mapDbSocialAccount)
+            const socialAccounts = dbSocialAccounts.map(mapDbSocialAccount)
             const sessionSocialAccounts = socialAccounts.map(mapSocialAccountToSessionSocialAccount)
-            const hydratedUser = hydrateLegacyUserFromSocialAccounts(user as any, socialAccounts)
+            const hydratedUser = hydrateLegacyUserFromSocialAccounts(user, socialAccounts)
 
             session.user = {
               ...session.user,

@@ -1,6 +1,7 @@
 import { queryNetwork, transactionNetwork } from '../../database'
 import logger from '../../log_utils'
 import type { MyNetworkAccount, MyNetworkFollow, MyNetworkRelation } from '../../types/myNetwork'
+import type { RelationsCounts } from '../../types/stats'
 import type { MyNetworkSegment } from '../../v3/myNetworkCursor'
 
 /** Réseaux liés de la personne, lus dans la session : paramètres des fonctions d'À suivre (045). */
@@ -78,6 +79,20 @@ function toRow(row: any): MyNetworkRow {
 
 /** Une page d'À suivre (052) : les lignes, et le nombre de « nouveaux » depuis la visite précédente. */
 export type ToFollowPage = { rows: MyNetworkRow[]; newCount: number }
+
+/** Fonction absente (la migration qui la crée n'est pas appliquée). */
+const PG_UNDEFINED_FUNCTION_CODE = '42883'
+
+/** 193 vue absente : on ne la redemande qu'après 10 min (un avertissement, pas un par page). */
+let toFollowFirstMissingUntil = 0
+
+/** La première page d'À suivre, ses blocs et les chiffres « Mes relations », d'un seul calcul (193). */
+export type ToFollowFirst = {
+  page: ToFollowPage
+  unlinked: MyNetworkUnlinkedRow[]
+  /** Toujours là quand la fonction répond ; null ne se voit que si la ligne `counts` manquait. */
+  counts: RelationsCounts | null
+}
 
 export const pgMyNetworkRepository = {
   /**
@@ -312,6 +327,53 @@ export const pgMyNetworkRepository = {
       }))
     } catch (error) {
       logger.logError('Repository', 'pgMyNetworkRepository.getToFollowUnlinked',
+        error instanceof Error ? error.message : String(error), userId)
+      throw error
+    }
+  },
+
+  /**
+   * La première page d'À suivre, ses blocs des réseaux non liés et les chiffres « Mes relations (x/y) », en un
+   * seul calcul des candidats : network.my_network_to_follow_first (193). Même résultat que
+   * getToFollowPage sans curseur (prise en note comprise) + getToFollowUnlinked + les chiffres de
+   * pgRelationsCountsRepository (my_relations_counts) ; aucun bloc quand les deux réseaux sont liés.
+   * null : 193 absente (42883), l'appelant passe par les deux appels d'avant.
+   */
+  async getToFollowFirst(
+    userId: string,
+    limit: number,
+    linked: MyNetworkLinked,
+    preview: number,
+  ): Promise<ToFollowFirst | null> {
+    if (Date.now() < toFollowFirstMissingUntil) return null
+    try {
+      const res = await queryNetwork(
+        `SELECT part, unlinked_network, unlinked_total, ${COLUMNS}, new_count, reconnectable, reconnected
+         FROM network.my_network_to_follow_first($1::uuid, $2::integer, $3::boolean, $4::boolean, $5::integer)`,
+        [userId, limit, linked.bluesky, linked.mastodon, preview]
+      )
+      const main = res.rows.filter(row => row.part === 'main')
+      const counts = res.rows.find(row => row.part === 'counts')
+      return {
+        page: { rows: main.map(toRow), newCount: Number(main[0]?.new_count ?? 0) },
+        unlinked: res.rows.filter(row => row.part === 'unlinked').map(row => ({
+          network: row.unlinked_network,
+          // bigint → string avec pg
+          total: Number(row.unlinked_total),
+          row: toRow(row),
+        })),
+        counts: counts
+          ? { reconnected: Number(counts.reconnected ?? 0), reconnectable: Number(counts.reconnectable ?? 0) }
+          : null,
+      }
+    } catch (error) {
+      if ((error as { code?: unknown } | null)?.code === PG_UNDEFINED_FUNCTION_CODE) {
+        toFollowFirstMissingUntil = Date.now() + 10 * 60_000
+        logger.logWarning('Repository', 'pgMyNetworkRepository.getToFollowFirst',
+          'network.my_network_to_follow_first missing (193 not applied), three calls instead', userId)
+        return null
+      }
+      logger.logError('Repository', 'pgMyNetworkRepository.getToFollowFirst',
         error instanceof Error ? error.message : String(error), userId)
       throw error
     }

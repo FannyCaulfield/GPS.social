@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAppStatus } from '@/hooks/useAppStatus';
 import { useSSE, type SSEHandlers } from '@/hooks/useSSE';
 import type { ErrorCode } from '@/lib/client-errors';
 import { isUnfollowJobActive, toUnfollowJobView, type UnfollowJobResponse, type UnfollowJobView } from '@/lib/types/unfollowJob';
@@ -36,6 +37,9 @@ export function useUnfollowJob({
   const [starting, setStarting] = useState(false);
   const jobRef = useRef<UnfollowJobView | null>(null);
   const onEndedRef = useRef(onEnded);
+  // Le dernier retrait connu du shell de l'app (lot 3 de la charge, 16/12) : lu par le layout, tenu à
+  // jour ici. Aucun retrait en cours : aucune lecture au montage.
+  const store = useAppStatus()?.store ?? null;
   useEffect(() => {
     onEndedRef.current = onEnded;
   }, [onEnded]);
@@ -46,15 +50,20 @@ export function useUnfollowJob({
     if (!previous || previous.jobId !== view.jobId) return;
     jobRef.current = view;
     setJob(view);
+    if (store) store.unfollowJob = view;
     if (isUnfollowJobActive(previous.state) && !isUnfollowJobActive(view.state)) onEndedRef.current(view);
-  }, []);
+  }, [store]);
 
   useEffect(() => {
     if (!enabled) return;
+    const known = store?.unfollowJob;
+    if (known === null || (known !== undefined && !isUnfollowJobActive(known.state))) return;
     let cancelled = false;
     void (async () => {
       const result = await apiRequest<UnfollowJobResponse>('/api/unfollow/status', { cache: 'no-store' });
-      if (cancelled || !result.ok || !result.data.job || !isUnfollowJobActive(result.data.job.state)) return;
+      if (cancelled || !result.ok) return;
+      if (store && !jobRef.current) store.unfollowJob = result.data.job;
+      if (!result.data.job || !isUnfollowJobActive(result.data.job.state)) return;
       // Un retrait lancé pendant la lecture (tap rapide) a la priorité.
       if (jobRef.current) return;
       jobRef.current = result.data.job;
@@ -63,7 +72,7 @@ export function useUnfollowJob({
     return () => {
       cancelled = true;
     };
-  }, [enabled]);
+  }, [enabled, store]);
 
   const active = job !== null && isUnfollowJobActive(job.state);
 
@@ -76,6 +85,7 @@ export function useUnfollowJob({
     if (!active || !job) return;
     const jobId = job.jobId;
     const interval = window.setInterval(async () => {
+      if (document.hidden) return;
       const result = await apiRequest<UnfollowJobResponse>(`/api/unfollow/status?jobId=${encodeURIComponent(jobId)}`, { cache: 'no-store' });
       if (result.ok && result.data.job) apply(result.data.job);
     }, POLL_MS);
