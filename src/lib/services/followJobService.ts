@@ -2,7 +2,16 @@ import { ApiError } from '../api-errors'
 import logger from '../log_utils'
 import { redis } from '../redis'
 import { pgFollowJobsRepository, type FollowJobRow, type FollowJobTrigger } from '../repositories/jobs/pg-follow-jobs-repository'
-import { AUTOMATIC_RECONNECT_TRIGGERS, toFollowJobView, type FollowJobView, type FollowNetwork } from '../types/followJob'
+import { pgConsentRepository } from '../repositories/consent/pg-consent-repository'
+import {
+  AUTOMATIC_RECONNECT_TRIGGERS,
+  automaticCatchupDue,
+  automaticFollowConfirmDue,
+  toFollowJobView,
+  type AutomaticFollowMoment,
+  type FollowJobView,
+  type FollowNetwork,
+} from '../types/followJob'
 
 /** Code SQLSTATE levé par les fonctions 043 sur une entrée invalide. */
 const PG_INVALID_PARAMETER_VALUE = '22023'
@@ -104,6 +113,34 @@ export const followJobService = {
 
     const row = await pgFollowJobsRepository.getStatus(userId, jobId)
     return row ? view(row) : null
+  },
+
+  /**
+   * « Tout suivre » relancé par l'app pour un membre en reconnexion automatique, sans clic (Fanny, 17/12) :
+   * fin de l'onboarding, fin d'une récupération, rattrapage à l'ouverture de Relations
+   * (`AutomaticFollowMoment`). Décidé ici, jamais sur la foi du navigateur :
+   * - file fermée (FOLLOW_JOBS_ENABLED) ou réglage à false en base : `{ job: null }`, sans erreur ;
+   * - la question « on continue ? » pas encore répondue (`automaticFollowConfirmDue`, Fanny, 18/12) :
+   *   `{ job: null, confirm: true }`, pour les trois moments ;
+   * - `catchup` : seulement si `automaticCatchupDue` (aucun suivi en cours, pas de suivi automatique fini
+   *   depuis moins de 24 h).
+   * Sinon le job de « tout suivre » (`automatic_reconnect`), ou ajouté au job en cours (un seul par personne).
+   */
+  async startAutomatic(userId: string, moment: AutomaticFollowMoment): Promise<{ job: FollowJobView | null; confirm: boolean }> {
+    if (!followJobsEnabled()) return { job: null, confirm: false }
+    const state = await pgConsentRepository.getAutomaticReconnectState(userId)
+    if (!state?.enabled) return { job: null, confirm: false }
+    if (automaticFollowConfirmDue(state)) return { job: null, confirm: true }
+    if (moment === 'catchup') {
+      const last = await pgFollowJobsRepository.getStatus(userId, null)
+      if (!automaticCatchupDue(last ? view(last) : null, Date.now())) return { job: null, confirm: false }
+    }
+    return { job: await this.start(userId, null, null, 'automatic_reconnect'), confirm: false }
+  },
+
+  /** La question « on continue ? » est-elle due pour cette personne ? (la page de Relations, au rendu serveur) */
+  async automaticConfirmDue(userId: string): Promise<boolean> {
+    return automaticFollowConfirmDue(await pgConsentRepository.getAutomaticReconnectState(userId))
   },
 
   /**

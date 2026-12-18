@@ -3,6 +3,7 @@ import type { SyncChanges } from '@/lib/types/syncChanges'
 import {
   changesTab,
   finishedBannerSilent,
+  syncDoneBringsContacts,
   relationsTabPath,
   returningChanges,
   runningBarsWanted,
@@ -151,5 +152,20 @@ describe('l’onglet de Relations où mène le bandeau (05/11)', () => {
     expect(relationsTabPath('followers')).toBe('/app/network?tab=followers')
     expect(relationsTabPath('following')).toBe('/app/network?tab=following')
     expect(relationsTabPath(null)).toBe('/app/network')
+  })
+})
+
+describe('syncDoneBringsContacts (17/12 : « tout suivre » relancé en reconnexion automatique)', () => {
+  it('une archive X, un premier import, une différence inconnue ou non vide : oui', () => {
+    expect(syncDoneBringsContacts([{ provider: 'twitter' }], null)).toBe(true)
+    expect(syncDoneBringsContacts([{ provider: 'bluesky' }], [changes({ firstImport: true })])).toBe(true)
+    expect(syncDoneBringsContacts([{ provider: 'mastodon' }], null)).toBe(true)
+    expect(syncDoneBringsContacts([{ provider: 'bluesky' }], [changes({ followings: { added: 2, removed: 0 } })])).toBe(true)
+  })
+
+  it('YouTube, LinkedIn, un sync sans rien de changé, aucun succès : non', () => {
+    expect(syncDoneBringsContacts([{ provider: 'youtube' }, { provider: 'linkedin' }], null)).toBe(false)
+    expect(syncDoneBringsContacts([{ provider: 'bluesky' }], [changes()])).toBe(false)
+    expect(syncDoneBringsContacts([], null)).toBe(false)
   })
 })

@@ -49,6 +49,10 @@ const canRun = process.env.TEST_SKIP_DB !== '1' && !!fixtureUser && (
 ).rows[0]?.ok === true
 
 let fixture: Client
+// 194 : « Tous » avec une saisie prend ses candidats dans une copie refaite toutes les 2 minutes ; le jeu de données
+// y entre par un passage fait ici (sans lui, introuvable jusqu'au passage suivant du job). 197 : chaque mot.
+let has194 = false
+let has197 = false
 async function fx<T extends Record<string, any> = any>(text: string, params: unknown[] = []) {
   return fixture.query<T>(text, params)
 }
@@ -183,6 +187,12 @@ describe.skipIf(!canRun)('recherche : qui est montrable, Tous, Lié, 059 aligné
     await fx(`INSERT INTO network.bluesky_followings_edges (user_id, following_did) VALUES ($1::uuid, $2)`, [alice, did('paula')])
 
     await fx(`UPDATE identity.platform_accounts SET moderation_blocked_at = now() WHERE platform = 'bluesky' AND platform_account_id = $1`, [did('mod')])
+
+    has194 = (await fx<{ ok: boolean }>(`SELECT to_regprocedure('network.refresh_search_showable_cache()') IS NOT NULL AS ok`)).rows[0]?.ok === true
+    has197 = (await fx<{ ok: boolean }>(
+      `SELECT strpos(pg_get_functiondef('network.search_accounts_page(uuid, text, text, integer, text[], text)'::regprocedure), '197 :') > 0 AS ok`
+    )).rows[0]?.ok === true
+    if (has194) await fx(`SELECT network.refresh_search_showable_cache()`)
   })
 
   afterAll(async () => {
@@ -205,6 +215,8 @@ describe.skipIf(!canRun)('recherche : qui est montrable, Tous, Lié, 059 aligné
     for (const [text, params] of cleanup) {
       await fx(text, params).catch(error => failures.push(error))
     }
+    // Le jeu de données sort de la copie de 194 (sinon, au passage suivant du job).
+    if (has194) await fx(`SELECT network.refresh_search_showable_cache()`).catch(error => failures.push(error))
     await fixture.end()
     if (failures.length > 0) throw failures[0]
   })
@@ -260,7 +272,8 @@ describe.skipIf(!canRun)('recherche : qui est montrable, Tous, Lié, 059 aligné
 
   it('les personnes morales sans identité complètent Tous, après les suivables, sans rien à suivre', async () => {
     // `tag2` : le nom affiché de Paula (suivable) et la ligne de consent.public_accounts.
-    const rows = await search(alice, 'all', `ÇA ${tag2}`.toLowerCase().replace('ça', 'ca'))
+    // 197 : « publique » en plus — « ca » seul pourrait tomber dans un pseudo de Paula (`tag` est tiré au hasard).
+    const rows = await search(alice, 'all', `Publique ÇA ${tag2}`.toLowerCase().replace('ça', 'ca'))
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({
       person_key: `x:${X.pub}`, identity_id: null, name: `Publique Çà ${tag2}`, level: 'legal', community: 8,
@@ -281,6 +294,55 @@ describe.skipIf(!canRun)('recherche : qui est montrable, Tous, Lié, 059 aligné
     // Par son pseudo X aussi ; jamais dans « Lié ».
     expect((await search(alice, 'all', `pub${tag2}`)).map(r => r.person_key)).toEqual([`x:${X.pub}`])
     expect(await search(alice, 'linked', `pub${tag2}`)).toEqual([])
+  })
+
+  it('197 — chaque mot de la saisie, dans n’importe quel ordre ; un mot dans un pseudo, un dans un nom', async (ctx) => {
+    if (!has197) ctx.skip()
+    const ids = async (user: string, list: string, query: string) => (await search(user, list, query)).map(r => r.person_key)
+    // Les deux ordres d'un nom affiché (Fred : « Frédéric ÇA <tag> » ; Paula : « Paula <tag2> »).
+    expect(await ids(alice, 'all', `frederic ${tag}`)).toEqual([`i:${id.fred}`])
+    expect(await ids(alice, 'all', `${tag} FRÉDÉRIC`)).toEqual([`i:${id.fred}`])
+    expect(await ids(alice, 'all', `paula ${tag2}`)).toEqual([`i:${id.paula}`])
+    expect(await ids(alice, 'all', `${tag2} paula`)).toEqual([`i:${id.paula}`])
+    // Un mot dans le pseudo Mastodon, un dans le nom : trouvé, et le pseudo rendu est celui qui contient un des mots.
+    const mixed = await search(alice, 'all', `frédéric fredo${tag}`)
+    expect(mixed.map(r => r.identity_id)).toEqual([id.fred])
+    expect(mixed[0]).toMatchObject({ handle: `Fredo${tag}@${HOST}`, handle_network: 'mastodon' })
+    // La personne morale sans identité : son nom à l'envers ; son pseudo X et un mot de son nom.
+    expect(await ids(alice, 'all', `${tag2} publique`)).toEqual([`x:${X.pub}`])
+    expect(await ids(alice, 'all', `çà pub${tag2}`)).toEqual([`x:${X.pub}`])
+    // Un mot qui manque : personne.
+    expect(await ids(alice, 'all', `frederic ${tag2}`)).toEqual([])
+    // Une saisie d'un seul mot : le résultat d'avant (les cas `tag` plus haut, dont l'ordre de 068, n'ont pas bougé).
+    expect((await ids(alice, 'all', tag)).sort()).toEqual([id.gina, id.fred, id.lea, id.meg, id.paula, id.mod].map(i => `i:${i}`).sort())
+  })
+
+  it('197 — un non-montrable reste introuvable, quel que soit l’ordre des mots ; « Lié » le trouve', async (ctx) => {
+    if (!has197) ctx.skip()
+    // Omar (feed par les Réglages, sheet jamais vue), Nina (aucun consentement), Xena (X seul).
+    expect(await search(alice, 'all', `${tag} omar`)).toEqual([])
+    expect(await search(alice, 'all', `${tag} nina`)).toEqual([])
+    expect(await search(alice, 'all', `${tag} xena`)).toEqual([])
+    expect((await search(alice, 'linked', `${tag} nina`)).map(r => r.identity_id)).toEqual([id.nina])
+  })
+
+  it('197 — qui contient la saisie entière passe avant qui n’a que tous ses mots', async (ctx) => {
+    if (!has197 || !has194) ctx.skip()
+    // Gina reçoit un nom affiché « <tag> ÇA » : elle a les deux mots de « ca <tag> », Fred (« Frédéric ÇA <tag> ») la
+    // saisie entière. La copie de 194 est refaite pour que son nouveau nom compte.
+    await fx(`INSERT INTO network.bluesky_unique_nodes (did, handle, display_name) VALUES ($1, $2, $3)`,
+      [did('gina'), `gina-${tag}.bsky.social`, `${tag} ÇA`])
+    try {
+      await fx(`SELECT network.refresh_search_showable_cache()`)
+      for (const seed of [1, 2, 3]) {
+        const rows = await search(alice, 'all', `ca ${tag}`, seed)
+        expect(rows[0].identity_id).toBe(id.fred)
+        expect(rows.map(r => r.identity_id)).toContain(id.gina)
+      }
+    } finally {
+      await fx(`DELETE FROM network.bluesky_unique_nodes WHERE did = $1`, [did('gina')])
+      await fx(`SELECT network.refresh_search_showable_cache()`)
+    }
   })
 
   it('le pseudo X est cherché quand le compte X est rendu, jamais pour un consentement feed seul', async () => {

@@ -651,6 +651,14 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
     message: 'Too many automatic reconnect requests. Please wait before trying again.'
   },
 
+  // « Oui, continuer » de la question « on continue ? » de Relations (18/12) : un clic, et ses « Réessayer ».
+  '/api/users/automatic-reconnect/confirm': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 20,
+    identifier: 'userId',
+    message: 'Too many automatic reconnect requests. Please wait before trying again.'
+  },
+
   '/api/my_network': {
     windowMs: 5 * 60 * 1000,
     maxRequests: 300,         // Écran Relations : quatre onglets chargés au scroll (pages de 50), rechargés à la fin d'un job

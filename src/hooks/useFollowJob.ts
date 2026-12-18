@@ -8,6 +8,7 @@ import type { ErrorCode } from '@/lib/client-errors';
 import { toFollowJobView, type FollowJobResponse, type FollowJobView } from '@/lib/types/followJob';
 import { markFollowsChanged } from '@/lib/v3/feedCache';
 import { apiRequest } from '@/lib/v3/apiRequest';
+import { AUTOMATIC_FOLLOW_EVENT, unmarkSilentFollowJob } from '@/lib/v3/automaticFollow';
 import { isFollowJobActive, loadFollowRequest, saveFollowRequest, stoppedJobSettleDelay, type FollowRequest } from '@/lib/v3/relations';
 
 /**
@@ -23,6 +24,8 @@ import { isFollowJobActive, loadFollowRequest, saveFollowRequest, stoppedJobSett
  *   gardé sera relu par post au retour sur Feeds (05/11 : voir les posts de qui on suit).
  * - `start` : 503 (file fermée tant que FOLLOW_JOBS_ENABLED n'est pas `true`), 429, réseau… →
  *   `launchError` (famille `retry` pour la plupart). `job: null` = rien à suivre.
+ * - Un « tout suivre » lancé sans clic ailleurs dans l'app (`startAutomaticFollow`, 17/12) est repris ici
+ *   (`AUTOMATIC_FOLLOW_EVENT`) comme un job lu au montage : bandeau, SSE, `onEnded`.
  */
 const POLL_MS = 15_000;
 
@@ -92,6 +95,20 @@ export function useFollowJob({
     };
   }, [enabled, store]);
 
+  // « Tout suivre » lancé sans clic (fin d'une récupération, rattrapage de Relations) : suivi ici aussi.
+  useEffect(() => {
+    if (!enabled) return;
+    const onAutomatic = (event: Event) => {
+      const view = (event as CustomEvent<FollowJobView>).detail;
+      if (!view) return;
+      // Le même job que celui en cours : l'état reçu le met à jour ; un autre job pendant qu'un job tourne :
+      // ignoré (apply). Sinon il devient le job suivi.
+      apply(view);
+    };
+    window.addEventListener(AUTOMATIC_FOLLOW_EVENT, onAutomatic);
+    return () => window.removeEventListener(AUTOMATIC_FOLLOW_EVENT, onAutomatic);
+  }, [enabled, apply]);
+
   const active = job !== null && isFollowJobActive(job.state);
 
   useSSE(
@@ -125,6 +142,8 @@ export function useFollowJob({
       }
       const view = result.data.job;
       if (!view) return 'nothing';
+      // Un clic qui ajoute au « tout suivre » lancé sans clic : ce job retrouve sa sheet de fin.
+      unmarkSilentFollowJob(view.jobId);
       saveFollowRequest({ jobId: view.jobId, identityIds });
       setRequest(loadFollowRequest() ?? { jobId: view.jobId, identityIds });
       // Nouveau job ou cibles ajoutées au job en cours : on repart de son état.

@@ -1,5 +1,6 @@
 import type { FollowJobState } from '@/lib/types/followJob'
 import type { MyNetworkItem, MyNetworkResponse, MyNetworkTab } from '@/lib/types/myNetwork'
+import type { TipId, TipsState } from '@/lib/v3/tips'
 
 /**
  * Règles pures de l'écran Relations v3 (/app/network). Décisions : CLAUDE.md racine, « Front v3 —
@@ -41,9 +42,9 @@ export function hasDisplayName(item: Pick<MyNetworkItem, 'name' | 'accounts'>): 
 
 /* ── Onglets ─────────────────────────────────────────────────────────────── */
 
-/** Reconnexion automatique désactivée : À suivre en tête (maquette, CLAUDE.md « Onglets »). */
+/** À suivre en tête (maquette, CLAUDE.md « Onglets »). */
 export const MANUAL_TABS: readonly MyNetworkTab[] = ['to_follow', 'mutual', 'following', 'followers']
-/** Reconnexion automatique activée, ou À suivre vide : pas d'À suivre. */
+/** À suivre vide (ou, en reconnexion automatique, pas encore lu) : pas d'À suivre. */
 export const AUTO_TABS: readonly MyNetworkTab[] = ['mutual', 'following', 'followers']
 
 /** « À suivre vide » (l'onglet disparaît) = première page sans `items` ni `unlinked`. */
@@ -52,16 +53,52 @@ export function isToFollowEmpty(firstPage: Pick<MyNetworkResponse, 'items' | 'un
 }
 
 /**
- * Onglets affichés. `toFollowEmpty` : null tant que la première page d'À suivre n'est pas lue —
- * l'onglet reste affiché (il disparaît à la réponse, il n'apparaît jamais après coup).
+ * Onglets affichés : À suivre s'il n'est pas vide, dans les deux modes (Fanny, 17/12 : en reconnexion
+ * automatique aussi, les contacts d'une nouvelle source n'étaient suivis par personne). `toFollowEmpty` :
+ * null tant que la première page d'À suivre n'est pas lue —
+ * - sans reconnexion automatique, l'onglet reste affiché (c'est l'arrivée ; il disparaît à la réponse, il
+ *   n'apparaît jamais après coup) ;
+ * - avec, il n'est montré qu'une fois lu non vide (l'arrivée est Suivi : un onglet qui paraît à gauche ne
+ *   déplace rien, un onglet qui disparaîtrait à chaque visite d'une liste vide clignoterait ; choix de la
+ *   session, 17/12).
  */
 export function relationTabs(autoReconnect: boolean, toFollowEmpty: boolean | null): readonly MyNetworkTab[] {
-  return autoReconnect || toFollowEmpty === true ? AUTO_TABS : MANUAL_TABS
+  if (autoReconnect) return toFollowEmpty === false ? MANUAL_TABS : AUTO_TABS
+  return toFollowEmpty === true ? AUTO_TABS : MANUAL_TABS
 }
 
 /** Onglet d'arrivée : À suivre sans reconnexion automatique, Suivi sinon ou quand À suivre est vide. */
 export function arrivalTab(autoReconnect: boolean, toFollowEmpty: boolean | null): MyNetworkTab {
   return autoReconnect || toFollowEmpty === true ? 'following' : 'to_follow'
+}
+
+/** Les astuces de Relations que la question « on continue ? » laisse passer d'abord (Fanny, 18/12). */
+export const AUTO_CONFIRM_AFTER_TIPS: readonly TipId[] = ['relations_here', 'relations_to_follow']
+
+/**
+ * La question « on continue ? » (Fanny, 18/12) se montre-t-elle ? Due (côté serveur, `automaticFollowConfirmDue`)
+ * et pas encore répondue ; « À suivre » lu non vide (Fanny, 18/12 : vide, elle attend qu'il y ait quelqu'un) ;
+ * après les astuces de Relations (vues, ou le tutoriel éteint). `tips` : null tant que l'appareil n'est pas lu
+ * (rendu serveur) — rien ne se montre.
+ */
+export function autoConfirmVisible(pending: boolean, toFollowEmpty: boolean | null, tips: TipsState | null): boolean {
+  if (!pending || toFollowEmpty !== false || !tips) return false
+  return tips.off || AUTO_CONFIRM_AFTER_TIPS.every((id) => tips.seen.includes(id))
+}
+
+/**
+ * Le rattrapage à l'ouverture de Relations (A2, Fanny, 17/12) est-il à demander ? Reconnexion automatique,
+ * première page d'À suivre lue avec au moins une ligne à suivre sur un réseau lié (une ligne grisée ou un
+ * contact d'un réseau non lié ne se suit pas), aucun suivi en cours connu de l'écran. Le serveur décide du
+ * reste (réglage en base, suivi en cours, 24 h depuis le dernier suivi automatique : `automaticCatchupDue`).
+ */
+export function catchupWanted(
+  autoReconnect: boolean,
+  firstPage: Pick<MyNetworkResponse, 'items' | 'linked'> | null,
+  jobActive: boolean,
+): boolean {
+  if (!autoReconnect || !firstPage || jobActive) return false
+  return selectableIdentityIds(firstPage.items, firstPage.linked).length > 0
 }
 
 /**

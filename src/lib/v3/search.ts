@@ -7,6 +7,7 @@ import type { MyNetworkAccount, MyNetworkFollow, MyNetworkNetwork, MyNetworkRela
 import {
   SEARCH_QUERY_MAX,
   SEARCH_QUERY_MIN,
+  SEARCH_WORDS_MAX,
   type SearchAccount,
   type SearchCommunity,
   type SearchProfile,
@@ -50,7 +51,8 @@ export type ParsedSearchQuery = { ok: true; query: string | null } | { ok: false
  * La saisie telle que la base la reçoit : bords et `@` initial retirés (ce que fait aussi
  * network.search_accounts). Vide → null (la liste de la chip). Refusée : 1 ou 2 caractères, plus
  * de 64, un caractère de contrôle. Tout le reste passe, apostrophes et tirets compris : la saisie
- * est un paramètre lié, cherchée par `strpos`.
+ * est un paramètre lié, cherchée mot à mot par la base (197 : chaque mot, dans n'importe quel ordre ;
+ * `%` et `_` n'y ont aucun sens particulier).
  */
 export function parseSearchQuery(raw: string | null | undefined): ParsedSearchQuery {
   if (raw == null) return { ok: true, query: null }
@@ -78,26 +80,56 @@ export type CatalogMatch =
   | { kind: 'sub'; community: number; sub: string }
 
 /**
- * Les communautés et les sous-communautés dont un nom contient la saisie (français ou anglais, noms longs
+ * 197 (Fanny, 17/12) : la saisie normalisée coupée en mots sur les espaces, `SEARCH_WORDS_MAX` au plus
+ * (les suivants ignorés) — la même règle que la base (`network.search_accounts_page`,
+ * `network.public_accounts_search`). Aucun mot (que des espaces) : la saisie entière.
+ */
+export function searchWords(needle: string): string[] {
+  const words = needle.split(/\s+/).filter(Boolean).slice(0, SEARCH_WORDS_MAX)
+  return words.length > 0 ? words : [needle]
+}
+
+/** Le séparateur des noms d'une même communauté (comme `chr(1)` en base) : un mot ne le traverse pas. */
+const LABEL_SEPARATOR = '\u0001'
+
+/**
+ * Les communautés et les sous-communautés dont les noms contiennent **chaque mot** de la saisie, dans
+ * n'importe quel ordre (197, Fanny, 17/12 : « indépendants médias » comme « médias indépendants ») ;
+ * deux mots peuvent tomber dans deux noms de la même communauté (français ou anglais, noms longs
  * compris : 083, « luttes sociales » trouve « Médias indépendants »), dans le catalogue de la version en
  * cours. La même règle pour `/discover` (l'écran, sur le catalogue déjà chargé) et pour la recherche de
  * l'app (le serveur, sur le catalogue qu'il vient de lire : un nom renommé dans `/admin` est trouvé tout
  * de suite). La route ne connaît pas la langue de l'écran : « science » trouve « Climat & science » comme
- * « Climate & science ». Dès 2 caractères ; les communautés d'abord, par numéro, puis les
- * sous-communautés, par clé ; `limit` au plus.
+ * « Climate & science ». Dès 2 caractères ; les communautés d'abord, puis les sous-communautés ; dans
+ * chacune, un nom qui contient la saisie entière d'abord (197), puis l'ordre du catalogue (numéro, clé) ;
+ * `limit` au plus. Une saisie d'un seul mot : le résultat d'avant.
  */
 export function matchCatalog(raw: string | null, catalog: CommunityCatalog | null, limit = 8): CatalogMatch[] {
   const query = (raw ?? '').trim()
   if (!catalog || [...query].length < 2) return []
   const needle = searchNorm(query)
-  const has = (...labels: (string | null | undefined)[]) => labels.some((label) => label && searchNorm(label).includes(needle))
-  const communities: CatalogMatch[] = catalog.communities
-    .filter((c) => has(c.name.fr, c.name.en, c.description?.fr, c.description?.en))
-    .map((c) => ({ kind: 'community', community: c.id }))
+  // La garde du séparateur (comme 191 en base) : une saisie qui le contient ne trouve rien.
+  if (needle.includes(LABEL_SEPARATOR)) return []
+  const words = searchWords(needle)
+  // 0 : pas trouvée ; 1 : chaque mot ; 2 : un nom contient aussi la saisie entière.
+  const score = (...labels: (string | null | undefined)[]) => {
+    const normed = labels.filter((label): label is string => !!label).map(searchNorm)
+    const text = normed.join(LABEL_SEPARATOR)
+    if (!words.every((word) => text.includes(word))) return 0
+    return normed.some((label) => label.includes(needle)) ? 2 : 1
+  }
+  // Le tri de Array est stable : à score égal, l'ordre du catalogue.
+  const found = (items: { score: number; match: CatalogMatch }[]) =>
+    items.filter((item) => item.score > 0).sort((a, b) => b.score - a.score).map((item) => item.match)
+  const communities = found(catalog.communities.map((c) => ({
+    score: score(c.name.fr, c.name.en, c.description?.fr, c.description?.en),
+    match: { kind: 'community', community: c.id },
+  })))
   const known = new Set(catalog.communities.map((c) => c.id))
-  const subs: CatalogMatch[] = (catalog.subCommunities ?? [])
-    .filter((s) => known.has(s.community) && has(s.name.fr, s.name.en))
-    .map((s) => ({ kind: 'sub', community: s.community, sub: s.key }))
+  const subs = found((catalog.subCommunities ?? []).filter((s) => known.has(s.community)).map((s) => ({
+    score: score(s.name.fr, s.name.en),
+    match: { kind: 'sub', community: s.community, sub: s.key },
+  })))
   return [...communities, ...subs].slice(0, limit)
 }
 

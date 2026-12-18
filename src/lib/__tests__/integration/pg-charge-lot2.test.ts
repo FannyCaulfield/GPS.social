@@ -155,11 +155,14 @@ describe.skipIf(!canConnect)('194 et 195 : la copie des montrables de la recherc
       await fixture.query(`SELECT network.refresh_search_showable_cache()`)
       const u = (await fixture.query<{ id: string }>(
         `SELECT id FROM "next-auth".users ORDER BY random() LIMIT 1`)).rows[0]?.id
+      // Une saisie fait 3 à 64 caractères (064 : en dessous, la fonction refuse, avec ou sans la copie).
       const q = (await fixture.query<{ v: string }>(
-        `SELECT DISTINCT substr(t, 1 + length(t) / 3, 4) AS v
-         FROM (SELECT split_part(search_text, chr(1), 1) AS t
-               FROM network.search_showable_cache ORDER BY random() LIMIT 30) x
-         WHERE length(t) >= 6`)).rows.map((row) => row.v)
+        `SELECT DISTINCT v FROM (
+           SELECT btrim(substr(t, 1 + length(t) / 3, 4)) AS v
+           FROM (SELECT split_part(search_text, chr(1), 1) AS t
+                 FROM network.search_showable_cache ORDER BY random() LIMIT 30) x
+           WHERE length(t) >= 6) y
+         WHERE length(v) >= 3`)).rows.map((row) => row.v)
       return { user: u, queries: q }
     })
     expect(user).toBeTruthy()
@@ -167,7 +170,7 @@ describe.skipIf(!canConnect)('194 et 195 : la copie des montrables de la recherc
 
     const search = (q: string) => rows(
       `SELECT to_jsonb(r) AS r FROM network.search_accounts_page($1::uuid, 'all', $2, 20, NULL, NULL) r`, [user, q])
-    for (const q of [...queries, 'media', 'le', 'a']) {
+    for (const q of [...queries, 'media', 'les', 'ame']) {
       const after = await rolledBack(async () => {
         await fixture.query(`SELECT network.refresh_search_showable_cache()`)
         return search(q)

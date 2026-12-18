@@ -38,10 +38,11 @@ const question = (key: string) => SURVEY_STEPS.flatMap((candidate) => stepQuesti
 
 /** L'avis des beta testeurs (13/11, questionnaire du designer le 20/11 ; état : docs/etat/ETAT_avis_beta.md). */
 describe('l’avis des beta testeurs : le questionnaire et ses codes', () => {
-  it('quatre parties, un événement de la liste fermée chacune ; plus rien de l’ancien questionnaire', () => {
+  it('cinq parties (les curseurs dans une partie à eux, 17/12), un événement de la liste fermée chacune ; plus rien de l’ancien questionnaire', () => {
     expect(SURVEY_STEPS.map((candidate) => `${candidate.id}:${candidate.event}`)).toEqual([
       'context:beta_survey_context_sent',
       'experience:beta_survey_experience_sent',
+      'rating:beta_survey_rating_sent',
       'trust:beta_survey_trust_sent',
       'future:beta_survey_future_sent',
     ])
@@ -52,10 +53,11 @@ describe('l’avis des beta testeurs : le questionnaire et ses codes', () => {
     for (const gone of ['skill', 'discovered', 'heard', 'devices', 'interactions', 'display', 'rating', 'favorites']) expect(keys).not.toContain(gone)
   })
 
-  it('les clés et les codes du cadrage du 20/11', () => {
+  it('les clés et les codes du cadrage du 20/11, inchangés par les cinq parties (17/12)', () => {
     expect(SURVEY_STEPS.map((candidate) => stepAnswerKeys(candidate))).toEqual([
       ['reason', 'reason_other', 'networks', 'networks_other'],
-      ['success', 'blockers', 'blockers_other', 'scale_interface', 'scale_content', 'scale_navigation', 'scale_reliability', 'friction'],
+      ['success', 'blockers', 'blockers_other'],
+      ['scale_interface', 'scale_content', 'scale_navigation', 'scale_reliability', 'friction'],
       ['trust', 'reassure', 'nps', 'nps_why'],
       ['future_use', 'wanted', 'wanted_other', 'one_thing', 'other_feedback', 'interview_email'],
     ])
@@ -94,9 +96,8 @@ describe('l’avis des beta testeurs : le questionnaire et ses codes', () => {
   })
 
   it('un curseur non touché n’envoie rien ; touché, un nombre entier dans ses bornes', () => {
-    expect(surveyStepData(step('experience'), { success: 'yes' }, 'v')).toEqual({ success: 'yes', version: 'v' })
-    expect(surveyStepData(step('experience'), { success: 'yes', scale_interface: 1, scale_content: 5, scale_navigation: 6, scale_reliability: 2.5 }, 'v')).toEqual({
-      success: 'yes',
+    expect(surveyStepData(step('rating'), {}, 'v')).toEqual({ version: 'v' })
+    expect(surveyStepData(step('rating'), { scale_interface: 1, scale_content: 5, scale_navigation: 6, scale_reliability: 2.5 }, 'v')).toEqual({
       scale_interface: 1,
       scale_content: 5,
       version: 'v',
@@ -128,18 +129,18 @@ describe('l’avis des beta testeurs : le questionnaire et ses codes', () => {
     }
     // Une note effacée (non touchée) ne l'ouvre pas ; la confiance non plus (une autre partie).
     expect(questionVisible(friction, { scale_navigation: undefined, trust: 1 })).toBe(false)
-    expect(surveyStepData(step('experience'), { success: 'yes', scale_content: 2, friction: 'La carte' }, 'v')).toEqual({
-      success: 'yes',
+    // Elle suit les notes, dans leur partie (Fanny, 17/12) : plus rien d'elles dans « Expérience ».
+    expect(surveyStepData(step('rating'), { scale_content: 2, friction: 'La carte' }, 'v')).toEqual({
       scale_content: 2,
       friction: 'La carte',
       version: 'v',
     })
-    expect(surveyStepData(step('experience'), { success: 'yes', scale_content: 4, friction: 'oublié' }, 'v')).toEqual({
-      success: 'yes',
+    expect(surveyStepData(step('rating'), { scale_content: 4, friction: 'oublié' }, 'v')).toEqual({
       scale_content: 4,
       version: 'v',
     })
-    expect(surveyStepData(step('experience'), { success: 'yes', friction: 'oublié' }, 'v')).toEqual({ success: 'yes', version: 'v' })
+    expect(surveyStepData(step('rating'), { friction: 'oublié' }, 'v')).toEqual({ version: 'v' })
+    expect(surveyStepData(step('experience'), { success: 'yes', scale_content: 2, friction: 'La carte' }, 'v')).toEqual({ success: 'yes', version: 'v' })
   })
 
   it('une question cachée n’envoie rien, même remplie avant que la réponse qui l’ouvre change', () => {
@@ -164,8 +165,9 @@ describe('l’avis des beta testeurs : le questionnaire et ses codes', () => {
     expect(missingRequired(step('context'), {})).toBe('reason')
     expect(stepIsComplete(step('context'), { reason: [] })).toBe(false)
     expect(stepIsComplete(step('context'), { reason: ['other'] })).toBe(true)
-    expect(missingRequired(step('experience'), { scale_interface: 3 })).toBe('success')
+    expect(missingRequired(step('experience'), { blockers: ['long'] })).toBe('success')
     expect(stepIsComplete(step('experience'), { success: 'no' })).toBe(true)
+    expect(stepIsComplete(step('rating'), {})).toBe(true)
     expect(stepIsComplete(step('trust'), {})).toBe(true)
     expect(stepIsComplete(step('future'), {})).toBe(true)
   })
@@ -217,14 +219,20 @@ describe('l’avis des beta testeurs : le questionnaire et ses codes', () => {
   it('les textes libres de chaque événement, et seulement là', () => {
     const expected: Record<string, string[]> = {
       beta_survey_context_sent: ['reason_other', 'networks_other'],
-      beta_survey_experience_sent: ['blockers_other', 'friction'],
+      beta_survey_experience_sent: ['blockers_other'],
+      beta_survey_rating_sent: ['friction'],
       beta_survey_trust_sent: ['reassure', 'nps_why'],
       beta_survey_future_sent: ['future_use', 'wanted_other', 'one_thing', 'other_feedback'],
     }
+    // L'ancien format (quatre parties) : `friction` encore accepté sur `experience`, le temps qu'une page ouverte avant le déploiement parte.
+    const legacy = (event: string, key: string) => event === 'beta_survey_experience_sent' && key === 'friction'
     for (const [event, keys] of Object.entries(expected)) {
       for (const key of keys) expect(isSurveyFreeTextKey(event, key)).toBe(true)
-      for (const [other, otherKeys] of Object.entries(expected)) if (other !== event) for (const key of otherKeys) expect(isSurveyFreeTextKey(event, key)).toBe(false)
+      for (const [other, otherKeys] of Object.entries(expected)) {
+        if (other !== event) for (const key of otherKeys) expect(isSurveyFreeTextKey(event, key)).toBe(legacy(event, key))
+      }
     }
+    expect(isSurveyFreeTextKey('beta_survey_experience_sent', 'friction')).toBe(true)
     // L'e-mail n'est pas un texte libre : il a sa propre règle (une adresse valide).
     expect(isSurveyFreeTextKey('beta_survey_future_sent', 'interview_email')).toBe(false)
     expect(isSurveyFreeTextKey(undefined, 'one_thing')).toBe(false)

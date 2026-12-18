@@ -840,6 +840,7 @@
       "accountsTitle": "My accounts",
       "separate": "Show each post under its own account’s name",
       "separateDescription": "Your posts keep the name and photo of the account that published them. Your linked accounts stay linked: your profile card shows them all.",
+      "separateNoEffect": "The “Show each post under its own account’s name” setting will appear once you have linked a Bluesky or Mastodon account and one other account: until then, it would change nothing.",
       "linkedNote": "A linked account is publicly linked to your other accounts. To keep an account under a pseudonym, don’t link it.",
       "unavailable": "Your name and photo cannot be loaded right now. Please try again later.",
       "saving": "Saving…",
@@ -878,6 +879,13 @@
       "intro": "What changed on GPS.social, version by version, since 3.0. The technical details are in <link>the GitLab repository</link>.",
       "version": "Version {version}",
       "versions": {
+        "v3_1_10": {
+          "autoFollow": "Automatic reconnection: contacts who joined since are followed too; if you turned it on before this version, the app first asks whether you want to keep going.",
+          "followPace": "On Bluesky, follows go out at a pace that protects your account (400 a day at most), and a paused follow explains why.",
+          "unlink": "Unlinking Bluesky or Mastodon during a follow stops the follow on that network, without asking you to reconnect it.",
+          "searchWords": "Search finds words in any order: “Doe John” finds “John Doe”.",
+          "localTime": "Times are shown in your local time."
+        },
         "v3_1_9": {
           "lighter": "Pages open faster and weigh less, especially on mobile, and the app holds up better when many people are signed in."
         },
@@ -1250,6 +1258,7 @@
     "steps": {
       "context": "Context",
       "experience": "Your experience",
+      "rating": "Your ratings",
       "trust": "Trust",
       "future": "What’s next"
     },
@@ -1500,9 +1509,21 @@
     "jobBanner": {
       "running": "Following · {done} / {total}",
       "runningEta": "Following · {done} / {total} · ~{minutes} min",
+      "runningEtaHours": "Following · {done} / {total} · ~{hours} h",
       "resolving": "Preparing…",
       "paused": "Following paused · resumes at {time}",
+      "pausedLater": "Following paused · resumes on {day} at {time}",
       "open": "See progress"
+    },
+    "autoFollowNote": {
+      "idle": "Automatic reconnection is on: GPS.social follows these people for you.",
+      "running": "Automatic reconnection is on: GPS.social is following these people for you right now."
+    },
+    "autoFollowConfirm": {
+      "text": "Automatic reconnection is on. Do you want GPS.social to keep following your contacts for you?",
+      "yes": "Yes, keep going",
+      "no": "No, stop",
+      "saving": "Saving…"
     },
     "selection": {
       "manual": "Select manually",
@@ -1547,8 +1568,10 @@
         "body": "{done} / {total} follows. You can close this: it keeps going.",
         "resolving": "Preparing the list. You can close this: it keeps going.",
         "progress": "Following progress",
-        "eta": "About {minutes, plural, one {# minute} other {# minutes}} left: each Mastodon server limits how fast you can follow.",
-        "dailyLimit": "Mastodon allows {limit} follows per day: the rest will go out automatically the next day."
+        "eta": "About {minutes, plural, one {# minute} other {# minutes}} left: following is paced to protect your account.",
+        "etaHours": "About {hours, plural, one {# hour} other {# hours}} left: following is paced to protect your account.",
+        "dailyLimit": "Mastodon allows {limit} follows per day: the rest will go out automatically the next day.",
+        "dailyLimitBluesky": "Bluesky: {limit} follows per day at most, to protect your account. The rest will go out automatically the next day."
       },
       "done": {
         "title": "Done!",
@@ -1568,8 +1591,13 @@
       },
       "paused": {
         "title": "Paused",
-        "body": "Follow limit reached. Resumes automatically at {time}: nothing to do.",
-        "bodyNoTime": "Follow limit reached. It will resume on its own: nothing to do."
+        "body": "Follow limit reached, to protect your account. Resumes automatically at {time}: nothing to do.",
+        "bodyLater": "Follow limit reached, to protect your account. Resumes automatically on {day} at {time}: nothing to do.",
+        "bodyNoTime": "Follow limit reached, to protect your account. It will resume on its own: nothing to do.",
+        "why": "Why this pause?",
+        "whyNetworks": "Bluesky and Mastodon limit how many accounts you can follow in a row. An account that follows a lot of people too fast can be mistaken for a bot, and suspended.",
+        "whyBluesky": "So GPS.social follows your contacts at a safe pace: on Bluesky, {hour} per hour and {day} per day at most; on Mastodon, a pause whenever your instance asks to wait.",
+        "whyNothing": "Following resumes on its own, even if you close the app."
       },
       "failed": {
         "title": "Following failed",
@@ -2415,7 +2443,8 @@
       },
       "relations_to_follow": {
         "title": "Your contacts, found",
-        "text": "“To follow”: people from your networks found on Bluesky and Mastodon. Follow them all at once, or one by one."
+        "text": "“To follow”: people from your networks found on Bluesky and Mastodon. Follow them all at once, or one by one.",
+        "textAuto": "“To follow”: people from your networks found on Bluesky and Mastodon. Automatic reconnection follows them for you; you can also follow them right away."
       },
       "feed_here": {
         "title": "Your feeds are here",
@@ -2456,7 +2485,7 @@
       },
       "follow": {
         "title": "Follow",
-        "text": "In Relations, follow your contacts one by one or all at once. With automatic reconnection, those who arrive later are followed for you.",
+        "text": "In Relations, follow your contacts one by one or all at once. With automatic reconnection, those who arrive later and those from each network you connect are followed for you.",
         "link": "My relations"
       },
       "feed": {

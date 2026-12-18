@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { revealInRow } from '@/components/v3/ui/revealInRow';
 import type { MyNetworkTab } from '@/lib/types/myNetwork';
-import { tipAnchor, type TipId } from '@/lib/v3/tips';
+import { tipAnchor, type TipId, type TipVariant } from '@/lib/v3/tips';
 
 /**
  * Onglets de Relations — Figma « RelationTab » 51:5830 (`defaut` / `active`, booléen « Afficher
@@ -17,8 +17,11 @@ import { tipAnchor, type TipId } from '@/lib/v3/tips';
  * (`panelId`). Trop large pour l'écran : la rangée défile seule, jamais la page, sans barre ;
  * l'onglet actif est ramené dans le champ quand il change (clavier compris).
  */
-/** `tip` : l'onglet est l'élément montré par une astuce du tutoriel (`data-v3-tip`, 10/12). */
-export type RelationTabItem = { id: MyNetworkTab; dot?: boolean; tip?: TipId };
+/**
+ * `tip` : l'onglet est l'élément montré par une astuce du tutoriel (`data-v3-tip`, 10/12) ; `tipVariant` :
+ * le texte de l'astuce pour ce cas (`auto` : À suivre en reconnexion automatique, 17/12).
+ */
+export type RelationTabItem = { id: MyNetworkTab; dot?: boolean; tip?: TipId; tipVariant?: TipVariant };
 
 export function relationTabId(tab: MyNetworkTab) {
   return `relations-tab-${tab}`;
@@ -70,7 +73,7 @@ export function RelationTabs({
               refs.current[tab.id] = node;
             }}
             id={relationTabId(tab.id)}
-            {...tipAnchor(tab.tip)}
+            {...tipAnchor(tab.tip, tab.tipVariant)}
             type="button"
             role="tab"
             aria-selected={selected}

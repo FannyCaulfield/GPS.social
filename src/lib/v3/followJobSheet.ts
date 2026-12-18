@@ -53,21 +53,45 @@ export function failedOutsideOnly(summary: FollowJobSummary): boolean {
 /**
  * Rythme d'un follow Mastodon côté worker : 2 appels (recherche, follow) sous la limite de
  * l'instance, 300 appels / 5 min par jeton → ≈ 2 s (mesuré 1,86 s sur un job de 419 lignes, 30/09).
- * Bluesky (lots de 25, en parallèle de Mastodon depuis le 30/09) ne compte pas dans l'estimation.
  */
 export const MASTODON_SECONDS_PER_FOLLOW = 2
 /** Limite de Mastodon : 400 follows par 24 h et par compte ; au-delà, le job se met en pause. */
 export const MASTODON_DAILY_FOLLOW_LIMIT = 400
+/**
+ * Plafond Bluesky À NOUS, posé par le worker pour protéger le compte de la personne de l'anti-spam
+ * de Bluesky (qui ne publie aucun seuil) : 50 follows par heure, 400 par 24 h. Ce sont les valeurs
+ * par défaut de WORKER_BLUESKY_FOLLOWS_PER_HOUR / _PER_DAY du worker : à changer ensemble.
+ */
+export const BLUESKY_HOURLY_FOLLOW_LIMIT = 50
+export const BLUESKY_DAILY_FOLLOW_LIMIT = 400
 
 /**
- * Minutes restantes, arrondies au-dessus, d'un job en cours : les follows Mastodon en attente ×
- * 2 s. null quand ça ne vaut pas la peine de l'afficher (moins d'une minute, liste en
- * préparation, job pas en cours).
+ * Secondes restantes côté Bluesky : les 50 premiers partent d'un coup, puis un lot par heure. Ne
+ * compte que la première journée (au-delà, l'avis du plafond par jour le dit). Majorant : un compte
+ * déjà suivi ne consomme rien.
+ */
+function blueskyRemainingSeconds(pending: number): number {
+  const today = Math.min(pending, BLUESKY_DAILY_FOLLOW_LIMIT)
+  return Math.max(0, today - BLUESKY_HOURLY_FOLLOW_LIMIT) * (3600 / BLUESKY_HOURLY_FOLLOW_LIMIT)
+}
+
+/**
+ * Minutes restantes, arrondies au-dessus, d'un job en cours : le plus long des deux réseaux (ils
+ * tournent en parallèle), Mastodon à 2 s par follow, Bluesky au rythme du plafond horaire. null
+ * quand ça ne vaut pas la peine de l'afficher (moins d'une minute, liste en préparation, job pas en
+ * cours). Au-delà de 2 h, l'écran parle en heures (`remainingHours`).
  */
 export function followJobRemainingMinutes(view: Pick<FollowJobView, 'state' | 'resolving' | 'counts'>): number | null {
   if (view.state !== 'running' || view.resolving) return null
-  const seconds = (view.counts.mastodon?.pending ?? 0) * MASTODON_SECONDS_PER_FOLLOW
+  const mastodon = (view.counts.mastodon?.pending ?? 0) * MASTODON_SECONDS_PER_FOLLOW
+  const bluesky = blueskyRemainingSeconds(view.counts.bluesky?.pending ?? 0)
+  const seconds = Math.max(mastodon, bluesky)
   return seconds < 60 ? null : Math.ceil(seconds / 60)
+}
+
+/** Heures arrondies à partir de 120 minutes (« ≈ 6 h » plutôt que « ≈ 360 min ») ; null en dessous. */
+export function remainingHours(minutes: number): number | null {
+  return minutes >= 120 ? Math.round(minutes / 60) : null
 }
 
 /** Le job demande plus de follows Mastodon que Mastodon n'en permet en un jour : la suite partira le lendemain. */
@@ -75,6 +99,21 @@ export function exceedsMastodonDailyLimit(view: Pick<FollowJobView, 'counts'>): 
   const mastodon = view.counts.mastodon
   if (!mastodon || (mastodon.pending ?? 0) === 0) return false
   return (mastodon.followed ?? 0) + (mastodon.pending ?? 0) > MASTODON_DAILY_FOLLOW_LIMIT
+}
+
+/** Le job demande plus de follows Bluesky que notre plafond par jour : la suite partira le lendemain. */
+export function exceedsBlueskyDailyLimit(view: Pick<FollowJobView, 'counts'>): boolean {
+  const bluesky = view.counts.bluesky
+  if (!bluesky || (bluesky.pending ?? 0) === 0) return false
+  return (bluesky.followed ?? 0) + (bluesky.pending ?? 0) > BLUESKY_DAILY_FOLLOW_LIMIT
+}
+
+/**
+ * La reprise d'une pause tombe-t-elle aujourd'hui ? Sinon l'écran dit aussi le jour : le plafond par
+ * jour met en pause jusqu'à 24 h, « à 10:30 » serait ambigu.
+ */
+export function resumesToday(resumeAt: Date, now: Date = new Date()): boolean {
+  return resumeAt.getFullYear() === now.getFullYear() && resumeAt.getMonth() === now.getMonth() && resumeAt.getDate() === now.getDate()
 }
 
 /** Avancement 0..100 de la barre ; undefined (indéterminé) tant que le worker prépare « tout suivre » ou sans total. */

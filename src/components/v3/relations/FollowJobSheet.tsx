@@ -3,25 +3,32 @@
 import { ArrowRight, Check, Info, Pause, Stop } from '@phosphor-icons/react';
 import clsx from 'clsx';
 import { useFormatter, useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { BottomCardError } from '@/components/v3/BottomCardError';
 import { BottomSheet } from '@/components/v3/BottomSheet';
 import { SupportAction } from '@/components/v3/SupportAction';
 import { PrimaryButton } from '@/components/v3/ui/PrimaryButton';
 import { ProgressBar } from '@/components/v3/ui/ProgressBar';
 import { SecondaryButton } from '@/components/v3/ui/SecondaryButton';
+import { TextLink } from '@/components/v3/ui/TextLink';
 import { Spinner } from '@/components/v3/ui/Spinner';
 import { errorMessagesNamespace, getErrorRecovery, type ErrorCode } from '@/lib/client-errors';
 import type { FollowJobView, FollowNetwork } from '@/lib/types/followJob';
 import {
+  BLUESKY_DAILY_FOLLOW_LIMIT,
+  BLUESKY_HOURLY_FOLLOW_LIMIT,
+  exceedsBlueskyDailyLimit,
   exceedsMastodonDailyLimit,
   failedOutsideOnly,
   followJobPercent,
   followJobRemainingMinutes,
+  remainingHours,
+  resumesToday,
   followJobSummary,
   MASTODON_DAILY_FOLLOW_LIMIT,
 } from '@/lib/v3/followJobSheet';
 import { offersSupport } from '@/lib/v3/supportMessage';
+import { trackUmami } from '@/lib/v3/umami';
 
 /**
  * Sheet du job de follow — une BottomSheet (29/09), six états
@@ -165,7 +172,14 @@ export function FollowJobSheetContent({
         >
           <p>{job.resolving || job.total === 0 ? tJob('running.resolving') : tJob('running.body', { done: job.done, total: job.total })}</p>
           <ProgressBar value={percent} label={tJob('running.progress')} />
-          {remainingMinutes !== null ? <p className="text-subtle">{tJob('running.eta', { minutes: remainingMinutes })}</p> : null}
+          {remainingMinutes !== null ? (
+            <p className="text-subtle">
+              {remainingHours(remainingMinutes) !== null
+                ? tJob('running.etaHours', { hours: remainingHours(remainingMinutes)! })
+                : tJob('running.eta', { minutes: remainingMinutes })}
+            </p>
+          ) : null}
+          {exceedsBlueskyDailyLimit(job) ? <p className="text-subtle">{tJob('running.dailyLimitBluesky', { limit: BLUESKY_DAILY_FOLLOW_LIMIT })}</p> : null}
           {exceedsMastodonDailyLimit(job) ? <p className="text-subtle">{tJob('running.dailyLimit', { limit: MASTODON_DAILY_FOLLOW_LIMIT })}</p> : null}
         </Panel>
       );
@@ -250,10 +264,16 @@ export function FollowJobSheetContent({
         >
           <p>
             {job.resumeAt
-              ? tJob('paused.body', { time: format.dateTime(new Date(job.resumeAt), { hour: 'numeric', minute: '2-digit' }) })
+              ? resumesToday(new Date(job.resumeAt))
+                ? tJob('paused.body', { time: format.dateTime(new Date(job.resumeAt), { hour: 'numeric', minute: '2-digit' }) })
+                : tJob('paused.bodyLater', {
+                    day: format.dateTime(new Date(job.resumeAt), { weekday: 'long' }),
+                    time: format.dateTime(new Date(job.resumeAt), { hour: 'numeric', minute: '2-digit' }),
+                  })
               : tJob('paused.bodyNoTime')}
           </p>
           <ProgressBar value={percent ?? 0} label={tJob('running.progress')} />
+          <PauseWhy />
         </Panel>
       );
 
@@ -331,6 +351,41 @@ export function FollowJobSheetContent({
       );
     }
   }
+}
+
+/**
+ * « Pourquoi cette pause ? » (Fanny, 18/12) : sous la barre de la sheet en pause, un lien qui déplie l'explication
+ * juste dessous (mobile et desktop, pas d'infobulle : rien au survol sur un téléphone). Le worker ne dit pas pourquoi
+ * il s'est arrêté (plafond Bluesky ou attente demandée par Mastodon) : le texte couvre les deux. Umami
+ * `follow_pause_why_open`, une fois par sheet ouverte ; rien au repli. Non dessiné (#48 de A_VOIR_DESIGNER_relations).
+ */
+function PauseWhy() {
+  const t = useTranslations('v3Relations.job.paused');
+  const [open, setOpen] = useState(false);
+  const counted = useRef(false);
+  const panelId = useId();
+  return (
+    <div className="flex w-full flex-col items-center gap-2">
+      <TextLink
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => {
+          if (!open && !counted.current) {
+            counted.current = true;
+            trackUmami('follow_pause_why_open');
+          }
+          setOpen(!open);
+        }}
+      >
+        {t('why')}
+      </TextLink>
+      <div id={panelId} hidden={!open} className="flex flex-col gap-2">
+        <p>{t('whyNetworks')}</p>
+        <p>{t('whyBluesky', { hour: BLUESKY_HOURLY_FOLLOW_LIMIT, day: BLUESKY_DAILY_FOLLOW_LIMIT })}</p>
+        <p>{t('whyNothing')}</p>
+      </div>
+    </div>
+  );
 }
 
 /** La sheet elle-même : fermable à tout moment (le job continue sans elle). */

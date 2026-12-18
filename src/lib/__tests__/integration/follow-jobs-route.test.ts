@@ -16,6 +16,9 @@ const mockLpush = vi.fn()
 const mockRedisSet = vi.fn()
 const mockUpdateUser = vi.fn()
 const mockSetAutomaticReconnect = vi.fn()
+const mockGetUser = vi.fn()
+const mockGetAutomaticReconnectState = vi.fn()
+const mockConfirmAutomaticReconnect = vi.fn()
 
 vi.mock('@/lib/validation/middleware', () => ({
   withValidation: (_schema: unknown, handler: (request: any, data: any, session: any) => Promise<any>) => {
@@ -26,10 +29,14 @@ vi.mock('@/lib/repositories/jobs/pg-follow-jobs-repository', () => ({
   pgFollowJobsRepository: { enqueue: mockEnqueue, enqueueFeedAuthor: mockEnqueueFeedAuthor, enqueueSearchAccount: mockEnqueueSearchAccount, getStatus: mockGetStatus },
 }))
 vi.mock('@/lib/repositories/auth/pg-user-repository', () => ({
-  pgUserRepository: { updateUser: mockUpdateUser, getUser: vi.fn() },
+  pgUserRepository: { updateUser: mockUpdateUser, getUser: mockGetUser },
 }))
 vi.mock('@/lib/repositories/consent/pg-consent-repository', () => ({
-  pgConsentRepository: { setAutomaticReconnect: mockSetAutomaticReconnect },
+  pgConsentRepository: {
+    setAutomaticReconnect: mockSetAutomaticReconnect,
+    getAutomaticReconnectState: mockGetAutomaticReconnectState,
+    confirmAutomaticReconnect: mockConfirmAutomaticReconnect,
+  },
 }))
 vi.mock('@/lib/redis', () => ({ redis: { lpush: mockLpush, set: mockRedisSet } }))
 vi.mock('@/lib/log_utils', () => ({
@@ -60,6 +67,14 @@ async function status(params: Record<string, string> = {}, session: any = SESSIO
   return (GET as any)(request(params), {}, session)
 }
 
+async function confirmAutomaticReconnect(session: any = SESSION) {
+  const { POST } = await import('@/app/api/users/automatic-reconnect/confirm/route')
+  return (POST as any)({ ...request(), headers: new Headers({ 'x-real-ip': '203.0.113.7', 'user-agent': 'UA' }) }, {}, session)
+}
+
+/** Réglage allumé et déjà confirmé (ligne d'après la livraison) : la question « on continue ? » n'est pas due. */
+const CONFIRMED = { enabled: true, line: { at: '2026-12-20T10:00:00.000Z', origin: 'settings' } }
+
 async function setAutomaticReconnect(value: boolean) {
   const { POST } = await import('@/app/api/users/automatic-reconnect/route')
   return (POST as any)({ ...request(), headers: new Headers() }, { automatic_reconnect: value }, SESSION)
@@ -78,6 +93,9 @@ describe('job de follow — routes', () => {
     mockLpush.mockResolvedValue(1)
     mockRedisSet.mockResolvedValue(true)
     mockUpdateUser.mockResolvedValue(undefined)
+    mockGetUser.mockResolvedValue({ id: 'user-1', automatic_reconnect: true })
+    mockGetAutomaticReconnectState.mockResolvedValue(CONFIRMED)
+    mockConfirmAutomaticReconnect.mockResolvedValue({ confirmed: true })
   })
 
   afterEach(() => {
@@ -304,6 +322,79 @@ describe('job de follow — routes', () => {
     })
   })
 
+  describe('POST /api/follow-jobs — « tout suivre » relancé sans clic (reconnexion automatique, 17/12)', () => {
+    const FINISHED_LONG_AGO = '2026-01-01T00:00:00.000Z'
+
+    it('fin de l’onboarding, fin d’une récupération : « tout suivre » au titre de la reconnexion automatique', async () => {
+      mockGetStatus.mockResolvedValue(statusRow({ total: 0, counts: {}, resolving: true, triggered_by: 'automatic_reconnect' }))
+      for (const moment of ['onboarding', 'sync_done']) {
+        const res = await post({ automatic: moment })
+        expect(res.status).toBeUndefined()
+        expect(res.data.job).toMatchObject({ jobId: JOB_ID, resolving: true, triggeredBy: 'automatic_reconnect' })
+      }
+      expect(mockEnqueue).toHaveBeenCalledTimes(2)
+      expect(mockEnqueue).toHaveBeenNthCalledWith(1, 'user-1', null, null, 'automatic_reconnect')
+      expect(mockGetAutomaticReconnectState).toHaveBeenCalledWith('user-1')
+    })
+
+    it('réglage à false en base, ou file fermée : { job: null }, jamais 503, rien en base', async () => {
+      mockGetAutomaticReconnectState.mockResolvedValue({ ...CONFIRMED, enabled: false })
+      expect((await post({ automatic: 'sync_done' })).data).toEqual({ job: null })
+      mockGetAutomaticReconnectState.mockResolvedValue(null)
+      expect((await post({ automatic: 'catchup' })).data).toEqual({ job: null })
+      mockGetAutomaticReconnectState.mockResolvedValue(CONFIRMED)
+      delete process.env.FOLLOW_JOBS_ENABLED
+      const closed = await post({ automatic: 'onboarding' })
+      expect(closed.status).toBeUndefined()
+      expect(closed.data).toEqual({ job: null })
+      expect(mockEnqueue).not.toHaveBeenCalled()
+    })
+
+    it('rattrapage : dû sans job, ou après un suivi automatique fini depuis 24 h ou plus', async () => {
+      mockGetStatus.mockResolvedValueOnce(null).mockResolvedValue(statusRow({ triggered_by: 'automatic_reconnect' }))
+      expect((await post({ automatic: 'catchup' })).data.job.jobId).toBe(JOB_ID)
+      mockGetStatus.mockResolvedValueOnce(statusRow({ status: 'success', triggered_by: 'automatic_reconnect', finished_at: FINISHED_LONG_AGO }))
+      expect((await post({ automatic: 'catchup' })).data.job.jobId).toBe(JOB_ID)
+      expect(mockEnqueue).toHaveBeenCalledTimes(2)
+      expect(mockEnqueue).toHaveBeenCalledWith('user-1', null, null, 'automatic_reconnect')
+    })
+
+    it('rattrapage pas dû : un suivi en cours, un suivi automatique fini il y a moins de 24 h → { job: null }, rien en base', async () => {
+      mockGetStatus.mockResolvedValueOnce(statusRow({ status: 'running', triggered_by: 'relations' }))
+      expect((await post({ automatic: 'catchup' })).data).toEqual({ job: null })
+      mockGetStatus.mockResolvedValueOnce(statusRow({ status: 'partial', triggered_by: 'automatic_reconnect', finished_at: new Date(Date.now() - 60_000).toISOString() }))
+      expect((await post({ automatic: 'catchup' })).data).toEqual({ job: null })
+      expect(mockEnqueue).not.toHaveBeenCalled()
+    })
+
+    it('la question « on continue ? » pas répondue (18/12) : { job: null, confirm: true } aux trois moments, rien en base', async () => {
+      const due = [
+        { enabled: true, line: null },
+        { enabled: true, line: { at: '2026-12-20T10:00:00.000Z', origin: 'default' } },
+        { enabled: true, line: { at: '2026-11-02T10:00:00.000Z', origin: 'settings' } },
+      ]
+      for (const state of due) {
+        mockGetAutomaticReconnectState.mockResolvedValue(state)
+        for (const moment of ['onboarding', 'sync_done', 'catchup']) {
+          const res = await post({ automatic: moment })
+          expect(res.status).toBeUndefined()
+          expect(res.data).toEqual({ job: null, confirm: true })
+        }
+      }
+      expect(mockEnqueue).not.toHaveBeenCalled()
+      // Pas même la lecture du dernier job pour le rattrapage : la question passe avant.
+      expect(mockGetStatus).not.toHaveBeenCalled()
+    })
+
+    it('400 : moment inconnu, mélange avec une sélection ou des réseaux', async () => {
+      for (const body of [{ automatic: 'login' }, { automatic: true }, { automatic: 'catchup', all: true }, { automatic: 'catchup', networks: ['mastodon'] }]) {
+        const res = await post(body)
+        expect(res.status).toBe(400)
+      }
+      expect(mockEnqueue).not.toHaveBeenCalled()
+    })
+  })
+
   describe('GET /api/follow-jobs/status', () => {
     it('401 sans session', async () => {
       const res = await status({}, { user: null })
@@ -376,7 +467,7 @@ describe('job de follow — routes', () => {
       mockGetStatus.mockResolvedValue(statusRow({ total: 0, counts: {}, resolving: true }))
       const res = await setAutomaticReconnect(true)
 
-      expect(mockSetAutomaticReconnect).toHaveBeenCalledWith('user-1', true, { ip_address: null, user_agent: null })
+      expect(mockSetAutomaticReconnect).toHaveBeenCalledWith('user-1', true, { ip_address: null, user_agent: null }, 'settings')
       expect(mockEnqueue).toHaveBeenCalledWith('user-1', null, null, 'automatic_reconnect')
       expect(res.data).toMatchObject({ success: true, automatic_reconnect: true, followJob: { jobId: JOB_ID, resolving: true } })
     })
@@ -400,6 +491,39 @@ describe('job de follow — routes', () => {
       const res = await setAutomaticReconnect(true)
       expect(res.status).toBeUndefined()
       expect(res.data).toEqual({ success: true, automatic_reconnect: true, followJob: null })
+    })
+  })
+
+  describe('POST /api/users/automatic-reconnect/confirm (« Oui, continuer », 18/12)', () => {
+    it('enregistre la réponse avec l’adresse et le navigateur, sans lancer de job', async () => {
+      const res = await confirmAutomaticReconnect()
+      expect(mockConfirmAutomaticReconnect).toHaveBeenCalledWith('user-1', { ip_address: '203.0.113.7', user_agent: 'UA' })
+      expect(res.status).toBeUndefined()
+      expect(res.data).toEqual({ confirmed: true })
+      expect(mockEnqueue).not.toHaveBeenCalled()
+      expect(mockSetAutomaticReconnect).not.toHaveBeenCalled()
+    })
+
+    it('réglage éteint entre-temps : { confirmed: false }, sans erreur', async () => {
+      mockConfirmAutomaticReconnect.mockResolvedValue({ confirmed: false })
+      const res = await confirmAutomaticReconnect()
+      expect(res.data).toEqual({ confirmed: false })
+    })
+
+    it('401 sans session ; 500 ERR_SRV_INTERNAL si la base échoue', async () => {
+      const anon = await confirmAutomaticReconnect({ user: {} })
+      expect(anon.status).toBe(401)
+      expect(anon.data.code).toBe('ERR_AUTH_REQUIRED')
+      mockConfirmAutomaticReconnect.mockRejectedValue(new Error('boom'))
+      const failed = await confirmAutomaticReconnect()
+      expect(failed.status).toBe(500)
+      expect(failed.data.code).toBe('ERR_SRV_INTERNAL')
+    })
+
+    it('a sa limite par personne', () => {
+      const config = RATE_LIMIT_CONFIGS['/api/users/automatic-reconnect/confirm']
+      expect(config).toBeDefined()
+      expect(config.identifier).toBe('userId')
     })
   })
 

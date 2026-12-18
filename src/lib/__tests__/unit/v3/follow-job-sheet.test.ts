@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { automaticJobToStop, exceedsMastodonDailyLimit, failedOutsideOnly, followJobPercent, followJobRemainingMinutes, followJobSummary } from '@/lib/v3/followJobSheet'
+import { automaticJobToStop, exceedsBlueskyDailyLimit, exceedsMastodonDailyLimit, failedOutsideOnly, followJobPercent, followJobRemainingMinutes, followJobSummary, remainingHours, resumesToday } from '@/lib/v3/followJobSheet'
 
 describe('sheet du job de follow', () => {
   it('résumé : follows par réseau (Bluesky puis Mastodon, réseaux à 0 omis), échecs passagers, définitifs et injoignables (050), attente', () => {
@@ -35,11 +35,14 @@ describe('sheet du job de follow', () => {
     expect(failedOutsideOnly(followJobSummary({ counts: {} }))).toBe(false)
   })
 
-  it('temps restant : follows Mastodon en attente × 2 s, en minutes au-dessus ; rien sous une minute ni hors cours', () => {
+  it('temps restant : le plus long des deux réseaux, Mastodon × 2 s, Bluesky au plafond de 50 / h ; rien sous une minute ni hors cours', () => {
     const running = { state: 'running' as const, resolving: false }
     expect(followJobRemainingMinutes({ ...running, counts: { mastodon: { pending: 419 }, bluesky: { pending: 7 } } })).toBe(14)
     expect(followJobRemainingMinutes({ ...running, counts: { mastodon: { pending: 30 } } })).toBe(1)
-    expect(followJobRemainingMinutes({ ...running, counts: { mastodon: { pending: 29 }, bluesky: { pending: 500 } } })).toBeNull()
+    // Bluesky : les 50 premiers partent d'un coup, puis 72 s par follow, sur la première journée seulement.
+    expect(followJobRemainingMinutes({ ...running, counts: { mastodon: { pending: 29 }, bluesky: { pending: 50 } } })).toBeNull()
+    expect(followJobRemainingMinutes({ ...running, counts: { bluesky: { pending: 100 } } })).toBe(60)
+    expect(followJobRemainingMinutes({ ...running, counts: { mastodon: { pending: 29 }, bluesky: { pending: 500 } } })).toBe(420)
     expect(followJobRemainingMinutes({ ...running, resolving: true, counts: { mastodon: { pending: 419 } } })).toBeNull()
     expect(followJobRemainingMinutes({ state: 'paused', resolving: false, counts: { mastodon: { pending: 419 } } })).toBeNull()
   })
@@ -49,6 +52,25 @@ describe('sheet du job de follow', () => {
     expect(exceedsMastodonDailyLimit({ counts: { mastodon: { followed: 300, pending: 100 } } })).toBe(false)
     expect(exceedsMastodonDailyLimit({ counts: { mastodon: { followed: 419 } } })).toBe(false)
     expect(exceedsMastodonDailyLimit({ counts: { bluesky: { pending: 900 } } })).toBe(false)
+  })
+
+  it('au-delà de deux heures, le temps restant se dit en heures', () => {
+    expect(remainingHours(119)).toBeNull()
+    expect(remainingHours(120)).toBe(2)
+    expect(remainingHours(420)).toBe(7)
+  })
+
+  it('plafond quotidien de Bluesky (le nôtre, 400) : plus de 400 follows Bluesky dans le job, et il en reste', () => {
+    expect(exceedsBlueskyDailyLimit({ counts: { bluesky: { followed: 300, pending: 119 } } })).toBe(true)
+    expect(exceedsBlueskyDailyLimit({ counts: { bluesky: { followed: 300, pending: 100 } } })).toBe(false)
+    expect(exceedsBlueskyDailyLimit({ counts: { bluesky: { followed: 419 } } })).toBe(false)
+    expect(exceedsBlueskyDailyLimit({ counts: { mastodon: { pending: 900 } } })).toBe(false)
+  })
+
+  it('reprise d\'une pause : aujourd\'hui ou un autre jour (le plafond par jour pause jusqu\'à 24 h)', () => {
+    const now = new Date(2026, 11, 18, 10, 0)
+    expect(resumesToday(new Date(2026, 11, 18, 23, 59), now)).toBe(true)
+    expect(resumesToday(new Date(2026, 11, 19, 9, 0), now)).toBe(false)
   })
 
   it('avancement : 0..100, indéterminé pendant la préparation ou sans total', () => {

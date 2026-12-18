@@ -840,6 +840,7 @@
       "accountsTitle": "Mes comptes",
       "separate": "Afficher chaque post sous le nom de son compte",
       "separateDescription": "Vos posts gardent le nom et la photo du compte qui les a publiés. Vos comptes liés restent reliés : votre carte de profil les montre tous.",
+      "separateNoEffect": "Le réglage « Afficher chaque post sous le nom de son compte » apparaîtra quand vous aurez relié un compte Bluesky ou Mastodon et un autre compte : d’ici là, il ne changerait rien.",
       "linkedNote": "Un compte lié est relié publiquement à vos autres comptes. Pour garder un compte sous pseudonyme, ne le liez pas.",
       "unavailable": "Votre nom et votre photo ne peuvent pas être chargés pour l’instant. Réessayez plus tard.",
       "saving": "Enregistrement…",
@@ -878,6 +879,13 @@
       "intro": "Ce qui a changé sur GPS.social, version après version, depuis la 3.0. Le détail technique est sur <link>le dépôt GitLab</link>.",
       "version": "Version {version}",
       "versions": {
+        "v3_1_10": {
+          "autoFollow": "Reconnexion automatique : les contacts arrivés depuis sont suivis aussi ; si vous l’aviez activée avant cette version, l’app vous demande d’abord si vous voulez continuer.",
+          "followPace": "Sur Bluesky, les abonnements partent à un rythme qui protège votre compte (400 par jour au plus), et un suivi en pause explique pourquoi.",
+          "unlink": "Délier Bluesky ou Mastodon pendant un suivi arrête le suivi sur ce réseau, sans vous demander de le reconnecter.",
+          "searchWords": "La recherche trouve les mots dans n’importe quel ordre : « Dupont Jean » trouve « Jean Dupont ».",
+          "localTime": "Les heures s’affichent à votre heure locale."
+        },
         "v3_1_9": {
           "lighter": "Les pages s’ouvrent plus vite et pèsent moins, surtout sur mobile, et l’app tient mieux quand beaucoup de monde est connecté."
         },
@@ -1250,6 +1258,7 @@
     "steps": {
       "context": "Contexte",
       "experience": "Votre expérience",
+      "rating": "Vos notes",
       "trust": "Confiance",
       "future": "Pour la suite"
     },
@@ -1500,9 +1509,21 @@
     "jobBanner": {
       "running": "Suivi en cours · {done} / {total}",
       "runningEta": "Suivi en cours · {done} / {total} · ≈ {minutes} min",
+      "runningEtaHours": "Suivi en cours · {done} / {total} · ≈ {hours} h",
       "resolving": "Préparation du suivi…",
       "paused": "Suivi en pause · reprise à {time}",
+      "pausedLater": "Suivi en pause · reprise {day} à {time}",
       "open": "Voir le suivi"
+    },
+    "autoFollowNote": {
+      "idle": "Reconnexion automatique activée : GPS.social suit ces personnes pour vous.",
+      "running": "Reconnexion automatique activée : GPS.social est en train de suivre ces personnes pour vous."
+    },
+    "autoFollowConfirm": {
+      "text": "La reconnexion automatique est activée. Voulez-vous que GPS.social continue à suivre vos contacts pour vous ?",
+      "yes": "Oui, continuer",
+      "no": "Non, arrêter",
+      "saving": "Enregistrement…"
     },
     "selection": {
       "manual": "Sélectionner manuellement",
@@ -1547,8 +1568,10 @@
         "body": "{done} / {total} abonnements. Vous pouvez fermer : le suivi continue.",
         "resolving": "Préparation de la liste. Vous pouvez fermer : le suivi continue.",
         "progress": "Avancement du suivi",
-        "eta": "Encore environ {minutes, plural, one {# minute} other {# minutes}} : chaque instance Mastodon limite le rythme des abonnements.",
-        "dailyLimit": "Mastodon limite à {limit} abonnements par jour : le reste partira automatiquement le lendemain."
+        "eta": "Encore environ {minutes, plural, one {# minute} other {# minutes}} : le rythme des abonnements est limité pour protéger votre compte.",
+        "etaHours": "Encore environ {hours, plural, one {# heure} other {# heures}} : le rythme des abonnements est limité pour protéger votre compte.",
+        "dailyLimit": "Mastodon limite à {limit} abonnements par jour : le reste partira automatiquement le lendemain.",
+        "dailyLimitBluesky": "Bluesky : {limit} abonnements par jour au plus, pour protéger votre compte. Le reste partira automatiquement le lendemain."
       },
       "done": {
         "title": "C’est fait !",
@@ -1568,8 +1591,13 @@
       },
       "paused": {
         "title": "En pause",
-        "body": "Limite de suivis atteinte. Reprise automatique à {time} : rien à faire.",
-        "bodyNoTime": "Limite de suivis atteinte. Le suivi reprendra tout seul : rien à faire."
+        "body": "Limite de suivis atteinte, pour protéger votre compte. Reprise automatique à {time} : rien à faire.",
+        "bodyLater": "Limite de suivis atteinte, pour protéger votre compte. Reprise automatique {day} à {time} : rien à faire.",
+        "bodyNoTime": "Limite de suivis atteinte, pour protéger votre compte. Le suivi reprendra tout seul : rien à faire.",
+        "why": "Pourquoi cette pause ?",
+        "whyNetworks": "Bluesky et Mastodon limitent le nombre d’abonnements qu’un compte peut faire à la suite. Un compte qui suit beaucoup de monde trop vite peut être pris pour un robot, et suspendu.",
+        "whyBluesky": "GPS.social suit donc vos contacts à un rythme sûr : sur Bluesky, {hour} par heure et {day} par jour au plus ; sur Mastodon, une pause quand votre instance demande d’attendre.",
+        "whyNothing": "Le suivi reprend tout seul, même si vous fermez l’app."
       },
       "failed": {
         "title": "Le suivi n’a pas abouti",
@@ -2415,7 +2443,8 @@
       },
       "relations_to_follow": {
         "title": "Vos contacts, retrouvés",
-        "text": "« À suivre » : les personnes de vos réseaux retrouvées sur Bluesky et Mastodon. Suivez-les toutes d’un coup, ou une par une."
+        "text": "« À suivre » : les personnes de vos réseaux retrouvées sur Bluesky et Mastodon. Suivez-les toutes d’un coup, ou une par une.",
+        "textAuto": "« À suivre » : les personnes de vos réseaux retrouvées sur Bluesky et Mastodon. La reconnexion automatique les suit pour vous ; vous pouvez aussi les suivre tout de suite."
       },
       "feed_here": {
         "title": "Ici, vos feeds",
@@ -2456,7 +2485,7 @@
       },
       "follow": {
         "title": "Suivre",
-        "text": "Dans Relations, suivez vos contacts un par un ou tous d’un coup. Avec la reconnexion automatique, ceux qui arrivent plus tard sont suivis pour vous.",
+        "text": "Dans Relations, suivez vos contacts un par un ou tous d’un coup. Avec la reconnexion automatique, ceux qui arrivent plus tard et ceux de chaque réseau que vous reliez sont suivis pour vous.",
         "link": "Mes relations"
       },
       "feed": {

@@ -7,7 +7,7 @@ import { SurveyScreen, type SurveyPhase } from '@/components/v3/survey/SurveyScr
 import type { SurveyAnswers, SurveySendResult } from '@/lib/v3/betaSurvey';
 
 /*
- * L'avis des beta testeurs (13/11, questionnaire du designer le 20/11 ; état : docs/etat/ETAT_avis_beta.md) :
+ * L'avis des beta testeurs (13/11, questionnaire du designer le 20/11, cinq parties le 17/12 ; état : docs/etat/ETAT_avis_beta.md) :
  * la page à chaque partie, les deux questions conditionnelles ouvertes, le curseur non touché et touché,
  * l'e-mail invalide, « Merci », l'erreur d'envoi, le bandeau, la ligne des Réglages, l'entrée de la barre.
  * Non dessinés. Aucun envoi : l'envoi est simulé.
@@ -52,34 +52,45 @@ const SCREENS: { label: string; note?: string; start: SurveyPhase; initial?: Sur
     initial: { reason: ['news', 'other'], reason_other: 'Voir la carte', networks: ['bluesky', 'linkedin'] },
   },
   {
-    label: 'Étape 2 — Expérience, curseurs non touchés',
-    note: '« Avez-vous réussi » obligatoire ; les curseurs commencent sans valeur (pas de pouce, « Pas de réponse ») ; « hésité, perdu·e ou frustré·e » reste caché tant qu’aucune note n’est à 3 ou moins.',
+    label: 'Étape 2 — Expérience',
+    note: '« Avez-vous réussi » obligatoire ; les blocages restent cachés tant qu’elle n’a pas de réponse autre que « Oui, complètement ».',
     start: { kind: 'step', index: 1 },
   },
   {
-    label: 'Étape 2 — « En partie » : les blocages ouverts ; deux curseurs touchés, dont un à 1',
-    note: 'Les blocages apparaissent sous la réussite si elle n’est pas « Oui, complètement » ; « hésité, perdu·e ou frustré·e » sous les notes dès que l’une est à 3 ou moins. « Effacer » revient à « Pas de réponse ».',
+    label: 'Étape 2 — « En partie » : les blocages ouverts',
+    note: 'Les blocages apparaissent sous la réussite si elle n’est pas « Oui, complètement ».',
     start: { kind: 'step', index: 1 },
-    initial: { success: 'partly', blockers: ['long'], scale_interface: 4, scale_navigation: 1 },
+    initial: { success: 'partly', blockers: ['long'] },
   },
   {
-    label: 'Étape 3 — Confiance, non touchée',
+    label: 'Étape 3 — Vos notes, curseurs non touchés',
+    note: 'Les quatre curseurs dans une partie à eux (17/12), aucun obligatoire ; ils commencent sans valeur (pas de pouce, « Pas de réponse ») ; « hésité, perdu·e ou frustré·e » reste caché tant qu’aucune note n’est à 3 ou moins.',
     start: { kind: 'step', index: 2 },
   },
   {
-    label: 'Étape 3 — confiance à 2 : « Qu’est-ce qui vous aurait rassuré·e ? » ouverte ; recommandation à 9',
+    label: 'Étape 3 — deux curseurs touchés, dont un à 1',
+    note: '« hésité, perdu·e ou frustré·e » sous les notes dès que l’une est à 3 ou moins. « Effacer » revient à « Pas de réponse ».',
     start: { kind: 'step', index: 2 },
+    initial: { scale_interface: 4, scale_navigation: 1 },
+  },
+  {
+    label: 'Étape 4 — Confiance, non touchée',
+    start: { kind: 'step', index: 3 },
+  },
+  {
+    label: 'Étape 4 — confiance à 2 : « Qu’est-ce qui vous aurait rassuré·e ? » ouverte ; recommandation à 9',
+    start: { kind: 'step', index: 3 },
     initial: { trust: 2, nps: 9 },
   },
-  { label: 'Étape 4 — Pour la suite', note: '« Envoyer » : la dernière partie.', start: { kind: 'step', index: 3 } },
+  { label: 'Étape 5 — Pour la suite', note: '« Envoyer » : la dernière partie.', start: { kind: 'step', index: 4 } },
   {
-    label: 'Étape 4 — e-mail invalide',
+    label: 'Étape 5 — e-mail invalide',
     note: 'Rempli mais pas une adresse : l’erreur sous le champ, « Envoyer » n’envoie rien.',
-    start: { kind: 'step', index: 3 },
+    start: { kind: 'step', index: 4 },
     initial: { interview_email: 'prenom@exemple' },
   },
   { label: 'Merci', start: { kind: 'thanks' } },
-  { label: 'Envoi en échec', note: '« Suivant » : la modale d’erreur des Réglages, son code et « Réessayer ».', start: { kind: 'step', index: 2 }, fail: true },
+  { label: 'Envoi en échec', note: '« Suivant » : la modale d’erreur des Réglages, son code et « Réessayer ».', start: { kind: 'step', index: 3 }, fail: true },
 ];
 
 export function SurveyParts() {

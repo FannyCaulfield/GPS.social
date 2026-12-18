@@ -187,6 +187,14 @@ function umamiEventList() {
     'onboarding_autoreconnect_load_retry',
     'onboarding_autoreconnect_save_error',
     'onboarding_autoreconnect_save_retry',
+    // « Tout suivre » lancé sans clic en reconnexion automatique (Fanny, 17/12) : un nom par moment.
+    'onboarding_autoreconnect_auto_follow',
+    'app_sync_done_auto_follow',
+    'relations_auto_catchup_start',
+    // La question « on continue ? » de Relations (Fanny, 18/12) : vue, oui, non, erreur {code}, « Réessayer ».
+    ...(['shown', 'yes', 'no', 'error', 'retry'] as const).map((a) => `relations_auto_confirm_${a}` as const),
+    // « Pourquoi cette pause ? » de la sheet d'un suivi en pause, déplié (Fanny, 18/12).
+    'follow_pause_why_open',
     'onboarding_finished',
     'onboarding_skipped_member',
     'onboarding_position_overlay_view',
@@ -271,6 +279,8 @@ function umamiEventList() {
     'beta_survey_banner_close',
     'beta_survey_context_sent',
     'beta_survey_experience_sent',
+    // Les quatre curseurs dans une partie à eux (Fanny, 17/12).
+    'beta_survey_rating_sent',
     'beta_survey_trust_sent',
     'beta_survey_future_sent',
     'beta_survey_close',

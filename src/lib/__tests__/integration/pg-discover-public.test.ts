@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { queryNetwork } from '@/lib/database'
 import { DISCOVER_SEARCH_CANDIDATES } from '@/lib/types/discover'
+import { searchNorm } from '@/lib/v3/search'
 
 /**
  * Migration 142 sur une vraie base, en lecture seule (« Explorer incognito », `/discover`) :
@@ -9,7 +10,8 @@ import { DISCOVER_SEARCH_CANDIDATES } from '@/lib/types/discover'
  * - ils ne sortent que par une clé `i:` / `x:` ;
  * - la position publique ne répond qu'aux personnes morales ;
  * - la recherche accepte les 20 candidats que l'app trie (26/11) ; chaque compte trouvé (personne
- *   morale ou, depuis 166, membre visible) a une position publique.
+ *   morale ou, depuis 166, membre visible) a une position publique ;
+ * - 197 : chaque mot de la saisie, dans n'importe quel ordre (sauté sans 197).
  * Sauté sans base (`TEST_SKIP_DB=1`) ou sans 142. Rien n'est écrit.
  */
 
@@ -80,5 +82,40 @@ describe.skipIf(!canRun)('142 : les fonctions publiques sur la vraie base', () =
        WHERE NOT EXISTS (SELECT 1 FROM network.map_account(s.person_key))`,
     )
     expect(rows[0].missing).toBe(0)
+  }, 60_000)
+
+  it('197 : chaque mot, dans n’importe quel ordre — un nom à l’envers est retrouvé, et chaque compte trouvé a toujours une position publique', async (ctx) => {
+    const { rows: [signed] } = await queryNetwork<{ ok: boolean }>(
+      `SELECT strpos(pg_get_functiondef('network.public_accounts_search(text, integer)'::regprocedure), '197 :') > 0 AS ok`,
+    )
+    if (!signed?.ok) ctx.skip()
+    // Des noms de deux mots ou plus parmi ce que la recherche rend déjà (personnes morales et membres visibles).
+    const { rows: found } = await queryNetwork<{ person_key: string; name: string }>(
+      'SELECT person_key, name FROM network.public_accounts_search($1::text, 20)', ['fra'],
+    )
+    const named = found
+      .map((row) => ({ key: row.person_key, words: searchNorm(row.name).split(/\s+/).filter((word) => /^[a-z]{3,}$/.test(word)) }))
+      .filter((row) => row.words.length >= 2)
+      .slice(0, 5)
+    let checked = 0
+    for (const { key, words } of named) {
+      const reversed = `${words[1]} ${words[0]}`
+      const { rows } = await queryNetwork<{ person_key: string }>(
+        'SELECT person_key FROM network.public_accounts_search($1::text, 20)', [reversed],
+      )
+      // 20 lignes : la liste est pleine, la personne peut être plus loin (plus petit degré) ; sinon elle y est.
+      if (rows.length < 20) {
+        expect(rows.map((row) => row.person_key)).toContain(key)
+        checked += 1
+      }
+      // Toujours les mêmes personnes : visibles sur le graphe ou personnes morales, placées (118). Un membre non
+      // visible n'est jamais trouvé, quel que soit l'ordre des mots.
+      const { rows: [placed] } = await queryNetwork<{ missing: number }>(
+        `SELECT count(*)::integer AS missing FROM network.public_accounts_search($1::text, 20) s
+         WHERE NOT EXISTS (SELECT 1 FROM network.map_account(s.person_key))`, [reversed],
+      )
+      expect(placed.missing).toBe(0)
+    }
+    if (named.length > 0) expect(checked).toBeGreaterThan(0)
   }, 60_000)
 })

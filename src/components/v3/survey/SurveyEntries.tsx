@@ -23,7 +23,7 @@ import { trackUmami } from '@/lib/v3/umami';
  * Les trois entrées du formulaire d'avis des beta testeurs (13/11 ; état :
  * `docs/etat/ETAT_avis_beta.md`), sur la beta seulement (`isBetaSurveyEnabled`) : la ligne en haut des
  * Réglages, l'entrée de la barre latérale desktop à côté de « Soutenir », le bandeau du haut de l'app.
- * Toutes mènent à `/app/avis` (une seule suite de quatre parties depuis le 20/11 : plus de « Compléter
+ * Toutes mènent à `/app/avis` (une seule suite de parties depuis le 20/11, cinq depuis le 17/12 : plus de « Compléter
  * mon avis »).
  */
 

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MyNetworkFollowTarget, MyNetworkItem } from '@/lib/types/myNetwork'
+import { AUTOMATIC_CATCHUP_DELAY_MS, AUTOMATIC_FOLLOW_CONFIRM_SINCE, automaticCatchupDue, automaticFollowConfirmDue, type FollowJobView } from '@/lib/types/followJob'
 import {
   arrivalTab,
+  autoConfirmVisible,
+  catchupWanted,
   hasDisplayName,
   isFollowJobActive,
   isToFollowEmpty,
@@ -77,8 +80,15 @@ describe('onglets', () => {
     expect(arrivalTab(false, true)).toBe('following')
   })
 
-  it('reconnexion automatique : pas d’À suivre, arrivée sur Suivi', () => {
+  it('reconnexion automatique, À suivre pas encore lu ou vide : pas d’À suivre, arrivée sur Suivi', () => {
     expect(relationTabs(true, null)).toEqual(['mutual', 'following', 'followers'])
+    expect(relationTabs(true, true)).toEqual(['mutual', 'following', 'followers'])
+    expect(arrivalTab(true, null)).toBe('following')
+    expect(arrivalTab(true, true)).toBe('following')
+  })
+
+  it('reconnexion automatique, À suivre non vide (17/12) : l’onglet paraît en tête, l’arrivée reste Suivi', () => {
+    expect(relationTabs(true, false)).toEqual(['to_follow', 'mutual', 'following', 'followers'])
     expect(arrivalTab(true, false)).toBe('following')
   })
 
@@ -282,5 +292,94 @@ describe('filtre de Vous suit par communauté (090)', () => {
     expect(nextCommunityFilter(null, 0)).toBe(0)
     expect(nextCommunityFilter(0, 0)).toBeNull()
     expect(nextCommunityFilter(0, 1)).toBe(1)
+  })
+})
+
+describe('rattrapage à l’ouverture de Relations (A2, 17/12)', () => {
+  const firstPage = (items: MyNetworkItem[], linked = BOTH) => ({ items, linked })
+
+  it('demandé en reconnexion automatique, avec une ligne à suivre sur un réseau lié, sans suivi en cours', () => {
+    expect(catchupWanted(true, firstPage([item('1', [target('mastodon', 'available')])]), false)).toBe(true)
+    expect(catchupWanted(true, firstPage([item('1', [target('bluesky', 'failed_retry')])]), false)).toBe(true)
+  })
+
+  it('pas demandé : sans reconnexion automatique, page pas lue, suivi en cours', () => {
+    const page = firstPage([item('1', [target('mastodon', 'available')])])
+    expect(catchupWanted(false, page, false)).toBe(false)
+    expect(catchupWanted(true, null, false)).toBe(false)
+    expect(catchupWanted(true, page, true)).toBe(false)
+  })
+
+  it('pas demandé : rien à suivre sur un réseau lié (liste vide, lignes grisées, réseau non lié)', () => {
+    expect(catchupWanted(true, firstPage([]), false)).toBe(false)
+    expect(catchupWanted(true, firstPage([item('1', [target('mastodon', 'unavailable')]), item('2', [target('bluesky', 'unreachable')])]), false)).toBe(false)
+    expect(catchupWanted(true, firstPage([item('1', [target('mastodon', 'available')])], BSKY), false)).toBe(false)
+  })
+
+  describe('côté serveur : automaticCatchupDue (le dernier job de la personne)', () => {
+    const now = Date.parse('2026-12-17T12:00:00Z')
+    const last = (overrides: Partial<FollowJobView>): Pick<FollowJobView, 'state' | 'triggeredBy' | 'finishedAt'> => ({
+      state: 'done',
+      triggeredBy: 'automatic_reconnect',
+      finishedAt: new Date(now - AUTOMATIC_CATCHUP_DELAY_MS).toISOString(),
+      ...overrides,
+    })
+
+    it('aucun job : dû', () => {
+      expect(automaticCatchupDue(null, now)).toBe(true)
+    })
+
+    it('un suivi en cours ou en pause, quel qu’il soit : pas dû', () => {
+      expect(automaticCatchupDue(last({ state: 'running', finishedAt: null }), now)).toBe(false)
+      expect(automaticCatchupDue(last({ state: 'paused', triggeredBy: 'relations', finishedAt: null }), now)).toBe(false)
+    })
+
+    it('un suivi automatique fini depuis moins de 24 h : pas dû ; depuis 24 h ou plus : dû', () => {
+      expect(automaticCatchupDue(last({ finishedAt: new Date(now - AUTOMATIC_CATCHUP_DELAY_MS + 60_000).toISOString() }), now)).toBe(false)
+      expect(automaticCatchupDue(last({ state: 'partial', finishedAt: new Date(now - 60_000).toISOString() }), now)).toBe(false)
+      expect(automaticCatchupDue(last({}), now)).toBe(true)
+    })
+
+    it('le dernier job lancé d’ailleurs (Relations, feed…) : dû ; un suivi automatique sans date de fin : dû', () => {
+      expect(automaticCatchupDue(last({ triggeredBy: 'feed', finishedAt: new Date(now - 60_000).toISOString() }), now)).toBe(true)
+      expect(automaticCatchupDue(last({ finishedAt: null }), now)).toBe(true)
+    })
+  })
+
+  describe('la question « on continue ? » (Fanny, 18/12)', () => {
+    const since = Date.parse(AUTOMATIC_FOLLOW_CONFIRM_SINCE)
+    const line = (at: number | null, origin = 'settings') => ({ at: at === null ? null : new Date(at).toISOString(), origin })
+
+    it('côté serveur : due pour un réglage allumé sans ligne, d’origine default, ou d’avant la livraison', () => {
+      expect(automaticFollowConfirmDue({ enabled: true, line: null })).toBe(true)
+      expect(automaticFollowConfirmDue({ enabled: true, line: line(since + 86_400_000, 'default') })).toBe(true)
+      expect(automaticFollowConfirmDue({ enabled: true, line: line(since - 1) })).toBe(true)
+      expect(automaticFollowConfirmDue({ enabled: true, line: line(Date.parse('2026-10-01T09:00:00Z'), 'sheet') })).toBe(true)
+      expect(automaticFollowConfirmDue({ enabled: true, line: line(null) })).toBe(true)
+    })
+
+    it('côté serveur : pas due pour un réglage allumé après la livraison, ni « Oui » répondu, ni éteint, ni inconnu', () => {
+      expect(automaticFollowConfirmDue({ enabled: true, line: line(since) })).toBe(false)
+      // Allumé le jour de la livraison, après elle (sur la beta) : pas de question (Fanny, 18/12).
+      expect(automaticFollowConfirmDue({ enabled: true, line: line(Date.parse('2026-12-18T12:30:00+01:00')) })).toBe(false)
+      // « Oui, continuer » : une ligne `settings` datée de maintenant.
+      expect(automaticFollowConfirmDue({ enabled: true, line: line(since + 3_600_000) })).toBe(false)
+      expect(automaticFollowConfirmDue({ enabled: true, line: line(since + 3_600_000, 'transfer') })).toBe(false)
+      expect(automaticFollowConfirmDue({ enabled: false, line: null })).toBe(false)
+      expect(automaticFollowConfirmDue({ enabled: false, line: line(since - 1) })).toBe(false)
+      expect(automaticFollowConfirmDue(null)).toBe(false)
+    })
+
+    it('à l’écran : après les astuces de Relations (vues, ou tutoriel éteint), « À suivre » lu non vide', () => {
+      const seen = { off: false, seen: ['relations_here', 'relations_to_follow'] as const }
+      expect(autoConfirmVisible(true, false, { off: false, seen: [...seen.seen] })).toBe(true)
+      expect(autoConfirmVisible(true, false, { off: true, seen: [] })).toBe(true)
+      expect(autoConfirmVisible(true, false, { off: false, seen: ['relations_here'] })).toBe(false)
+      expect(autoConfirmVisible(true, false, null)).toBe(false)
+      // « À suivre » vide ou pas encore lu : elle attend (Fanny, 18/12).
+      expect(autoConfirmVisible(true, true, { off: true, seen: [] })).toBe(false)
+      expect(autoConfirmVisible(true, null, { off: true, seen: [] })).toBe(false)
+      expect(autoConfirmVisible(false, false, { off: true, seen: [] })).toBe(false)
+    })
   })
 })

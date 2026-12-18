@@ -13,7 +13,7 @@ import { FollowJobSheet, FollowJobSheetContent, type FollowJobSheetContentProps 
 import { ProfilePanelFrame, ProfileSheet, ProfileSheetContent } from '@/components/v3/relations/ProfileSheet';
 import { RelationsMapModal } from '@/components/v3/map/RelationsMapModal';
 import { ViewerAccountsProvider } from '@/components/v3/ViewerAccountsProvider';
-import { FollowJobBanner, ReauthBanner } from '@/components/v3/relations/RelationsBanners';
+import { AutoFollowConfirm, AutoFollowNote, FollowJobBanner, ReauthBanner } from '@/components/v3/relations/RelationsBanners';
 import { RelationsEmptyState } from '@/components/v3/relations/RelationsEmptyState';
 import { RelationsSubHeader } from '@/components/v3/relations/RelationsSubHeader';
 import { RelationsTitle } from '@/components/v3/relations/RelationsTitle';
@@ -97,6 +97,7 @@ function job(overrides: Partial<FollowJobView>): FollowJobView {
 const JOBS: { label: string; props: Pick<FollowJobSheetContentProps, 'job' | 'launchError'> }[] = [
   { label: 'running — 12 / 40', props: { job: job({ state: 'running' }) } },
   { label: 'running — gros job Mastodon : temps restant et limite de 400 / jour (30/09)', props: { job: job({ state: 'running', total: 426, done: 150, counts: { mastodon: { followed: 140, pending: 279 }, bluesky: { followed: 7 } } }) } },
+  { label: 'running — gros job Bluesky : temps restant en heures et plafond de 400 / jour (18/12)', props: { job: job({ state: 'running', total: 650, done: 50, counts: { bluesky: { followed: 50, pending: 600 } } }) } },
   { label: 'running — resolving (« tout suivre » en préparation)', props: { job: job({ state: 'running', resolving: true, done: 0 }) } },
   { label: 'done — maquette modale-success, 3 abonnements', props: { job: job({ state: 'done', total: 3, done: 3, counts: { bluesky: { followed: 2 }, mastodon: { followed: 1 } } }) } },
   {
@@ -113,6 +114,7 @@ const JOBS: { label: string; props: Pick<FollowJobSheetContentProps, 'job' | 'la
     props: { job: job({ state: 'partial', total: 30, done: 30, counts: { bluesky: { followed: 12 }, mastodon: { followed: 10, unavailable: 2, unreachable: 6 } } }) },
   },
   { label: 'paused — reprise à une heure donnée', props: { job: job({ state: 'paused', resumeAt: '2026-09-29T14:00:00Z', counts: { bluesky: { followed: 12, pending: 28 } } }) } },
+  { label: 'paused — plafond Bluesky par jour : reprise un autre jour (18/12)', props: { job: job({ state: 'paused', resumeAt: '2099-01-02T09:30:00Z', counts: { bluesky: { followed: 400, pending: 250 } } }) } },
   { label: 'failed — ERR_JOB_FAILED', props: { job: job({ state: 'failed', done: 40, errorCode: 'ERR_JOB_FAILED' }) } },
   {
     label: 'failed — pas notre faute : seulement des instances qui ne répondent pas, injoignables, introuvables (30/09, inventé)',
@@ -311,6 +313,54 @@ function ToFollowSections() {
   );
 }
 
+/**
+ * « À suivre » en reconnexion automatique (17/12) : l'onglet à gauche, la ligne en tête ; un suivi en cours,
+ * son bandeau dessous ; le bloc « Connectez-vous » d'un réseau non lié ; la sélection et « Suivre » restent.
+ */
+function ToFollowAuto({
+  running = false,
+  connect = false,
+  confirm = null,
+  panelId,
+}: {
+  running?: boolean;
+  connect?: boolean;
+  /** La question « on continue ? » (18/12) à la place de la ligne : `idle` (cliquable : envoi simulé), `sending`. */
+  confirm?: 'idle' | 'sending' | null;
+  panelId: string;
+}) {
+  const [busy, setBusy] = useState<'yes' | 'no' | null>(confirm === 'sending' ? 'yes' : null);
+  const [answered, setAnswered] = useState(false);
+  const answer = (value: 'yes' | 'no') => {
+    setBusy(value);
+    window.setTimeout(() => {
+      setBusy(null);
+      setAnswered(true);
+    }, 1200);
+  };
+  return (
+    <Screen className="pt-3">
+      <RelationTabs
+        tabs={[{ id: 'to_follow', tip: 'relations_to_follow', tipVariant: 'auto' }, { id: 'mutual' }, { id: 'following' }, { id: 'followers' }]}
+        active="to_follow"
+        onChange={noop}
+        panelId={panelId}
+      />
+      <div className="pt-4">
+        {confirm && !answered ? (
+          <AutoFollowConfirm busy={busy} onYes={() => answer('yes')} onNo={() => answer('no')} className="mb-3" />
+        ) : (
+          <AutoFollowNote running={running} className="mb-3" />
+        )}
+        {running ? <FollowJobBanner job={job({ state: 'running', total: 12, done: 4, counts: { mastodon: { followed: 4, pending: 8 } } })} onOpen={noop} className="mb-3" /> : null}
+        {connect ? <ConnectNetworkBlock block={{ network: 'bluesky', count: 26, preview: PREVIEW }} onConnect={noop} className="mx-1.5 mb-4" /> : null}
+        <ContactRow mode="add" item={toFollow('auto1', 'available', { name: 'Lise Dubois', community: 2 })} followState={running ? 'pending' : 'available'} onFollow={noop} onOpen={noop} />
+        <ContactRow mode="add" item={toFollow('auto2', 'failed_retry', { name: 'Paul Boulet', community: 4 })} followState="failed_retry" onFollow={noop} onOpen={noop} />
+      </div>
+    </Screen>
+  );
+}
+
 /** Suivi avec « Suivis ces 7 derniers jours » (052, proposition) : 20 lignes puis « Voir les N autres ». */
 function FollowingSections() {
   const t = useTranslations('v3Relations.sections');
@@ -427,10 +477,31 @@ export function RelationsParts() {
           <LiveTabs />
         </Screen>
       </Demo>
-      <Demo label="RelationTabs — reconnexion auto activée (3 onglets, arrivée sur Suivi)">
+      <Demo label="RelationTabs — reconnexion auto activée, À suivre vide (3 onglets, arrivée sur Suivi)">
         <Screen className="py-3">
           <RelationTabs tabs={[{ id: 'mutual' }, { id: 'following' }, { id: 'followers' }]} active="following" onChange={noop} panelId="demo-relations-panel-2" />
         </Screen>
+      </Demo>
+      <Demo
+        label="À suivre en reconnexion automatique — la ligne en tête (17/12)"
+        note="Non dessinée. L'onglet paraît s'il n'est pas vide ; l'arrivée reste Suivi. « Suivre » et la sélection restent."
+      >
+        <ToFollowAuto panelId="demo-relations-panel-auto-1" />
+      </Demo>
+      <Demo label="À suivre en reconnexion automatique — avec le bloc « Connectez-vous »">
+        <ToFollowAuto connect panelId="demo-relations-panel-auto-2" />
+      </Demo>
+      <Demo
+        label="À suivre — la question « on continue ? » (18/12)"
+        note="Non dessinée. Réglage allumé avant la livraison : une fois, après les astuces ; l'écran est celui du mode manuel tant qu'elle attend. Les boutons simulent l'envoi puis la ligne d'après « Oui »."
+      >
+        <ToFollowAuto confirm="idle" panelId="demo-relations-panel-auto-4" />
+      </Demo>
+      <Demo label="À suivre — la question « on continue ? », réponse en cours d'envoi">
+        <ToFollowAuto confirm="sending" panelId="demo-relations-panel-auto-5" />
+      </Demo>
+      <Demo label="À suivre en reconnexion automatique — un suivi en cours" note="La ligne le dit ; l'avancement est dans le bandeau du suivi, dessous (rien de dupliqué).">
+        <ToFollowAuto running panelId="demo-relations-panel-auto-3" />
       </Demo>
 
       <Demo label="FollowersCommunities — les 10 communautés, 5 puis « Voir plus »" note="Noms et teintes : le catalogue de la version (C6, graph.communities) ; ici celui des pages de travail.">

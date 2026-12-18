@@ -30,6 +30,11 @@ export const SEARCH_DAILY_QUOTA = 100
 /** Saisie : vide, ou 3 à 64 caractères une fois les espaces des bords et le `@` initial retirés. */
 export const SEARCH_QUERY_MIN = 3
 export const SEARCH_QUERY_MAX = 64
+/**
+ * 197 (Fanny, 17/12) : chaque mot de la saisie est cherché, dans n'importe quel ordre — ce nombre de mots au
+ * plus, les suivants ignorés. La même constante en base (`c_words` de 197).
+ */
+export const SEARCH_WORDS_MAX = 6
 
 /**
  * Pourquoi la personne est montrable à un inconnu : visible sur le graphe, personne morale, ou

@@ -1,6 +1,7 @@
 import { queryConsent, transactionConsent } from '../../database'
 import logger from '../../log_utils'
 import type { ConsentOriginStored, FeedConsentState } from '../../consent/feedConsentPolicy'
+import type { AutomaticReconnectState } from '../../types/followJob'
 
 /**
  * Options d'écriture d'un consentement (F13, 060).
@@ -200,6 +201,75 @@ export const pgConsentRepository = {
       })
     } catch (error) {
       logger.logError('Repository', 'pgConsentRepository.setAutomaticReconnect', 'Error updating automatic reconnect', userId, { value, error })
+      throw error
+    }
+  },
+
+  /**
+   * La reconnexion automatique d'une personne et sa ligne active d'historique (date, origine), en une
+   * requête : la question « on continue ? » en dépend (`automaticFollowConfirmDue`, Fanny, 18/12). Personne
+   * inconnue : null.
+   */
+  async getAutomaticReconnectState(userId: string): Promise<AutomaticReconnectState | null> {
+    try {
+      const result = await queryConsent<{ enabled: boolean | null; at: Date | string | null; origin: string | null; has_line: boolean }>(
+        `SELECT u.automatic_reconnect AS enabled, nc.consent_timestamp AS at, nc.consent_origin AS origin, nc.user_id IS NOT NULL AS has_line
+         FROM "next-auth".users u
+         LEFT JOIN LATERAL (
+           SELECT c.user_id, c.consent_timestamp, c.consent_origin FROM consent.newsletter_consents c
+           WHERE c.user_id = u.id AND c.consent_type = 'automatic_reconnect' AND c.is_active = true
+           ORDER BY c.consent_timestamp DESC NULLS LAST, c.updated_at DESC NULLS LAST LIMIT 1
+         ) nc ON true
+         WHERE u.id = $1`,
+        [userId]
+      )
+      const row = result.rows[0]
+      if (!row) return null
+      const at = row.at instanceof Date ? row.at.toISOString() : row.at
+      return { enabled: row.enabled === true, line: row.has_line ? { at, origin: row.origin } : null }
+    } catch (error) {
+      logger.logError('Repository', 'pgConsentRepository.getAutomaticReconnectState', 'Error reading automatic reconnect state', userId, { error })
+      throw error
+    }
+  },
+
+  /**
+   * « Oui, continuer » (la question « on continue ? », Fanny, 18/12) : une nouvelle ligne d'historique
+   * `automatic_reconnect` à true, datée de maintenant, origine `settings` — la question n'est plus due.
+   * `setAutomaticReconnect` n'écrit rien quand la valeur ne change pas : méthode à part, même transaction et
+   * même verrou. Réglage éteint entre-temps : rien n'est écrit (`confirmed: false`), il ne se rallume jamais ici.
+   */
+  async confirmAutomaticReconnect(
+    userId: string,
+    metadata: { ip_address: string | null; user_agent: string | null }
+  ): Promise<{ confirmed: boolean }> {
+    try {
+      return await transactionConsent(async (client) => {
+        const current = await client.query<{ automatic_reconnect: boolean | null }>(
+          `SELECT automatic_reconnect FROM "next-auth".users WHERE id = $1 FOR UPDATE`,
+          [userId]
+        )
+        if (current.rows.length === 0) throw new Error('User not found')
+        if (current.rows[0].automatic_reconnect !== true) return { confirmed: false }
+
+        await client.query(
+          `UPDATE consent.newsletter_consents
+           SET is_active = false, updated_at = CURRENT_TIMESTAMP
+           WHERE user_id = $1 AND consent_type = 'automatic_reconnect' AND is_active = true`,
+          [userId]
+        )
+        await client.query(
+          `INSERT INTO consent.newsletter_consents(
+            user_id, consent_type, consent_value, ip_address, user_agent, is_active, ip_address_full, consent_origin, consent_timestamp, created_at, updated_at
+          )
+          VALUES ($1, 'automatic_reconnect', true, $2, $3, true, $4, 'settings', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+          // `ip_address` est `inet`, `ip_address_full` `text` : deux paramètres (voir setAutomaticReconnect).
+          [userId, metadata.ip_address, metadata.user_agent, metadata.ip_address]
+        )
+        return { confirmed: true }
+      })
+    } catch (error) {
+      logger.logError('Repository', 'pgConsentRepository.confirmAutomaticReconnect', 'Error confirming automatic reconnect', userId, { error })
       throw error
     }
   },

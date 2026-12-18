@@ -19,12 +19,15 @@ import {
   tipSelector,
   tipSeries,
   tipHandoff,
+  tipVariantOf,
+  TIP_VARIANT_ATTRIBUTE,
   withTipSeen,
   withTipsOff,
   writeTipsState,
   type TipId,
   type TipScreen,
   type TipsState,
+  type TipVariant,
 } from '@/lib/v3/tips';
 import { rememberMapViewMode } from '@/lib/v3/map/view';
 import { trackUmami } from '@/lib/v3/umami';
@@ -304,6 +307,7 @@ export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {})
 
   // La bulle suit son élément, image par image, tant qu'elle est là ; cachée si l'écran est occupé ou
   // l'élément hors de l'écran.
+  const [variant, setVariant] = useState<TipVariant | null>(null);
   useLayoutEffect(() => {
     if (!current) {
       setPlacement(null);
@@ -322,6 +326,8 @@ export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {})
         }
         return;
       }
+      // La variante du texte posée par l'écran sur l'élément (17/12) ; React ignore une valeur inchangée.
+      setVariant(tipVariantOf(anchor.getAttribute(TIP_VARIANT_ATTRIBUTE)));
       const rect = anchor.getBoundingClientRect();
       const panelElement = document.querySelector('[data-v3-panel]');
       const panel = panelElement && desktop ? panelElement.getBoundingClientRect() : null;
@@ -408,7 +414,9 @@ export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {})
 
   const tip = current ? tipById(current.id) : null;
   const title = tip ? t(`tips.${tip.id}.title`) : '';
-  const text = tip ? t(desktop && tip.pointer ? `tips.${tip.id}.textDesktop` : `tips.${tip.id}.text`) : '';
+  // `auto` (17/12) : `textAuto`, s'il existe pour cette astuce ; sinon le texte habituel.
+  const variantKey = tip && variant === 'auto' ? `tips.${tip.id}.textAuto` : null;
+  const text = tip ? t(variantKey && t.has(variantKey) ? variantKey : desktop && tip.pointer ? `tips.${tip.id}.textDesktop` : `tips.${tip.id}.text`) : '';
   const index = current ? current.series.indexOf(current.id) : -1;
   const counter = current && current.series.length > 1 ? { index: index + 1, total: current.series.length } : null;
   // La dernière de l'écran dit « Suivant » quand elle mène à l'onglet suivant (elle-même comptée comme vue).

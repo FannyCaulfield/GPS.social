@@ -101,6 +101,14 @@ describe('/discover : les règles pures', () => {
     expect(matchDiscoverCatalog('ecolo', null)).toEqual([])
   })
 
+  it('197 — chaque mot de la saisie, dans n’importe quel ordre, comme la recherche de l’app (`matchCatalog`)', () => {
+    expect(matchDiscoverCatalog('presse ecologique', CATALOG)).toEqual([{ kind: 'sub', community: 1, sub: '1.0' }])
+    expect(matchDiscoverCatalog('écologique presse', CATALOG)).toEqual([{ kind: 'sub', community: 1, sub: '1.0' }])
+    // Un mot du nom, un de la description.
+    expect(matchDiscoverCatalog('independent médias', CATALOG)).toEqual([{ kind: 'community', community: 1 }])
+    expect(matchDiscoverCatalog('presse climat', CATALOG)).toEqual([])
+  })
+
   it('la liste des communautés : 4 au plus, le nom affiché le plus court d’abord, à longueur égale la plus grande (26/11)', () => {
     const many: CommunityCatalog = {
       version: 9,

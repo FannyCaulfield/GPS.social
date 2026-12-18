@@ -267,6 +267,23 @@ export function finishedBannerSilent(
   })
 }
 
+/**
+ * Une récupération finie apporte-t-elle des contacts à suivre (17/12 : « tout suivre » relancé pour un
+ * membre en reconnexion automatique) ? Une archive X ; un sync Bluesky ou Mastodon, premier import ou
+ * différence inconnue, ou qui a changé quelque chose. YouTube et LinkedIn : pas de contacts à suivre.
+ */
+export function syncDoneBringsContacts(
+  succeeded: readonly Pick<AppSyncJob, 'provider'>[],
+  changes: readonly SyncChanges[] | null,
+): boolean {
+  return succeeded.some((job) => {
+    if (job.provider === 'twitter') return true
+    if (!isChangesProvider(job.provider)) return false
+    const row = returningChanges(changes, job.provider)
+    return row === null || !syncChangesEmpty(row)
+  })
+}
+
 /** L'onglet de Relations où mène le bandeau d'un membre qui revient (05/11). */
 export type ChangesTab = 'followers' | 'following'
 

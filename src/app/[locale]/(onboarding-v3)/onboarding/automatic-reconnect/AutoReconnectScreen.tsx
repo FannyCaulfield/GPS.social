@@ -17,6 +17,7 @@ import type { ErrorCode } from '@/lib/client-errors';
 import { fetchAutomaticReconnect, setAutomaticReconnect } from '@/lib/services/settingsService';
 import { finishOnboarding } from '@/lib/onboarding/finishOnboarding';
 import { xArchiveReconnectCount } from '@/lib/v3/onboardingResults';
+import { startAutomaticFollow } from '@/lib/v3/automaticFollow';
 import { offersSupport } from '@/lib/v3/supportMessage';
 import { trackUmami } from '@/lib/v3/umami';
 import { OnboardingShell, fluid } from '../../OnboardingShell';
@@ -34,7 +35,9 @@ const HEADER_OFFSET = fluid(8, 52);
  * Sinon, rien ne s'affiche et on sort sans POST (le réglage reste à sa valeur, false par défaut).
  *
  * Au montage, en parallèle : GET du réglage et GET /api/onboarding/results. Réglage déjà à true
- * (retour après « Ajouter un autre réseau ») → sortie directe. Sinon :
+ * (retour après « Ajouter un autre réseau ») → « tout suivre » (POST /api/follow-jobs { automatic:
+ * 'onboarding' }, 17/12 : les contacts de la nouvelle source n'étaient suivis par personne) puis sortie.
+ * Sinon :
  * - le texte insiste sur les DEUX effets (22/09) : les {n} contacts retrouvés aujourd'hui, et
  *   chaque membre de l'archive qui rejoindra OpenPortability ensuite ;
  * - une ligne « Archive X — {n} contacts retrouvés aujourd'hui… + tous ceux qui s'inscriront
@@ -92,6 +95,10 @@ export function AutoReconnectScreen({
       if (cancelled) return;
       if (current.ok && current.data) {
         trackUmami('onboarding_autoreconnect_skipped_already_on');
+        // Les contacts des sources de cet onboarding (17/12) : « tout suivre » avant de sortir. Le serveur
+        // relit le réglage ; file fermée ou échec : rien, sans erreur (Relations rattrapera).
+        await startAutomaticFollow('onboarding');
+        if (cancelled) return;
         exit();
         return;
       }

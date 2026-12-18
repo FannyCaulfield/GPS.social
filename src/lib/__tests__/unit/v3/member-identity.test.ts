@@ -6,6 +6,7 @@ import {
   identityNoticeOpensOn,
   memberIdentitiesByUser,
   profileCommunityPreview,
+  separateHasEffect,
   toIdentitySettings,
   toMemberIdentity,
   type MemberIdentityAccountRow,
@@ -152,6 +153,48 @@ describe('Identité : Réglages › Mon nom et ma photo', () => {
   it('sans identité calculable : null', () => {
     expect(toIdentitySettings(undefined, accounts)).toBeNull()
     expect(toIdentitySettings(row({ name: null }), accounts)).toBeNull()
+  })
+})
+
+describe('« Afficher chaque post sous le nom de son compte » : quand il change quelque chose (17/12)', () => {
+  const X = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const BSKY = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const MASTO = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  const LINKEDIN = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+  const x = { user_id: USER, identity_id: IDENTITY, account_id: X, network: 'twitter', identifier: '@flora_fgd', name: 'Flora X', avatar_url: null, linked_at: '2024-01-01T00:00:00Z' }
+  const bsky = { ...x, account_id: BSKY, network: 'bluesky', identifier: 'flora.bsky.social', name: 'Flora', avatar_url: 'https://cdn.bsky.app/b.jpg', linked_at: '2026-09-01T00:00:00Z' }
+  const masto = { ...x, account_id: MASTO, network: 'mastodon', identifier: 'flora@piaille.fr', name: null, avatar_url: 'https://piaille.fr/a.png', linked_at: '2026-10-01T00:00:00Z' }
+  const linkedin = { ...x, account_id: LINKEDIN, network: 'linkedin', identifier: 'flora-f', name: 'Flora F.', linked_at: '2026-11-01T00:00:00Z' }
+  const effect = (accounts: MemberIdentityAccountRow[]) => {
+    const settings = toIdentitySettings(row(), accounts)
+    if (!settings) throw new Error('identité attendue')
+    return separateHasEffect(settings)
+  }
+
+  it('X seul : aucun post dans les feeds, rien à changer', () => {
+    expect(effect([x])).toBe(false)
+  })
+
+  it('LinkedIn + X : LinkedIn ne compte pas, et aucun post', () => {
+    expect(effect([x, linkedin])).toBe(false)
+  })
+
+  it('Bluesky seul : l’identité est déjà celle du compte', () => {
+    expect(effect([bsky])).toBe(false)
+  })
+
+  it('X + Bluesky : les posts Bluesky passeraient sous le nom X', () => {
+    expect(effect([x, bsky])).toBe(true)
+  })
+
+  it('X + Bluesky sans photo ni nom : le nom change quand même', () => {
+    const settings = toIdentitySettings(row(), [x, { ...bsky, name: null, avatar_url: null }])
+    expect(settings?.photoChoices).toEqual([])
+    expect(settings && separateHasEffect(settings)).toBe(true)
+  })
+
+  it('Bluesky + Mastodon : chaque compte a des posts', () => {
+    expect(effect([bsky, masto])).toBe(true)
   })
 })
 

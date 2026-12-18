@@ -59,9 +59,23 @@ export function tipSelector(id: TipId): string {
   return `[${TIP_ATTRIBUTE}="${id}"]`
 }
 
+/**
+ * Une variante du texte, posée par l'écran sur l'élément montré (17/12 : `relations_to_follow` en
+ * reconnexion automatique, `auto`) : la bulle dit `tips.<id>.text_<variante>` au lieu de `text`.
+ */
+export const TIP_VARIANT_ATTRIBUTE = 'data-v3-tip-variant'
+export const TIP_VARIANTS = ['auto'] as const
+export type TipVariant = (typeof TIP_VARIANTS)[number]
+
 /** Les attributs à poser sur l'élément montré (`{...tipAnchor('feed_tabs')}`). */
-export function tipAnchor(id: TipId | null | undefined): Record<string, string> {
-  return id ? { [TIP_ATTRIBUTE]: id } : {}
+export function tipAnchor(id: TipId | null | undefined, variant?: TipVariant): Record<string, string> {
+  if (!id) return {}
+  return variant ? { [TIP_ATTRIBUTE]: id, [TIP_VARIANT_ATTRIBUTE]: variant } : { [TIP_ATTRIBUTE]: id }
+}
+
+/** La variante d'une valeur d'attribut lue sur l'élément ; inconnue ou absente : null. */
+export function tipVariantOf(value: string | null | undefined): TipVariant | null {
+  return (TIP_VARIANTS as readonly string[]).includes(value ?? '') ? (value as TipVariant) : null
 }
 
 const LOCALE_PREFIX = /^\/[a-z]{2,3}(?=\/|$)/

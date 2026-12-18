@@ -8,7 +8,7 @@ import { ProfilePreview } from '@/components/v3/settings/ProfilePreview';
 import { SettingsNetworkIcon } from '@/components/v3/settings/SettingsNetworkIcon';
 import { SettingsRow } from '@/components/v3/settings/SettingsRow';
 import { SettingsSection } from '@/components/v3/settings/SettingsSection';
-import type { IdentityChoiceAccount, IdentitySettings, ProfileCommunityPreview } from '@/lib/v3/memberIdentity';
+import { separateHasEffect, type IdentityChoiceAccount, type IdentitySettings, type ProfileCommunityPreview } from '@/lib/v3/memberIdentity';
 
 /**
  * Réglages › Mon nom et ma photo (29/10 ; non dessiné, dérivé des lignes des Réglages) :
@@ -20,8 +20,10 @@ import type { IdentityChoiceAccount, IdentitySettings, ProfileCommunityPreview }
  * - « Nom affiché » : un choix parmi les noms (sinon identifiants) de ses comptes liés — on ne
  *   peut jamais inventer un nom ;
  * - « Photo » : un choix parmi les photos de ses comptes Bluesky et Mastodon liés ;
- * - « Montrer mes comptes séparément » : ses posts gardent le nom et la photo du compte qui les a
- *   publiés ; la carte de profil montre toujours tous ses comptes (29/10).
+ * - « Afficher chaque post sous le nom de son compte » : ses posts gardent le nom et la photo du compte
+ *   qui les a publiés ; la carte de profil montre toujours tous ses comptes (29/10). Montré seulement
+ *   quand il change quelque chose (`separateHasEffect`, 17/12) ; sinon une phrase dit quand il
+ *   comptera, et une valeur déjà enregistrée reste en base telle quelle.
  * Choix = boutons radio natifs (clavier, lecteurs d'écran), une ligne des Réglages chacun, coche à
  * droite. `pending` : un choix part, tout est grisé (`aria-busy`). Événements Umami : IdentityScreen.
  */
@@ -101,14 +103,20 @@ export function IdentityChoices({
       </SettingsSection>
 
       <SettingsSection title={t('accountsTitle')}>
-        <SettingsRow
-          kind="switch"
-          label={t('separate')}
-          checked={settings.separate}
-          disabled={pending}
-          onCheckedChange={onSeparateChange}
-        />
-        <p className="px-6 pt-3 font-body text-caption leading-copy font-medium text-on-bg-muted">{t('separateDescription')}</p>
+        {separateHasEffect(settings) ? (
+          <>
+            <SettingsRow
+              kind="switch"
+              label={t('separate')}
+              checked={settings.separate}
+              disabled={pending}
+              onCheckedChange={onSeparateChange}
+            />
+            <p className="px-6 pt-3 font-body text-caption leading-copy font-medium text-on-bg-muted">{t('separateDescription')}</p>
+          </>
+        ) : (
+          <p className="px-6 py-2 font-body text-caption leading-copy font-medium text-on-bg-muted">{t('separateNoEffect')}</p>
+        )}
         <p className="px-6 pt-3 font-body text-caption leading-copy font-medium text-on-bg-muted">{t('linkedNote')}</p>
       </SettingsSection>
     </div>

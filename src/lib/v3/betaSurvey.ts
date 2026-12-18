@@ -4,7 +4,7 @@ import type { UmamiEvent } from './umami'
  * Le formulaire d'avis des beta testeurs (13/11, questionnaire du designer le 20/11 ; état :
  * `docs/etat/ETAT_avis_beta.md`, questionnaire et codes : `docs/notes/cadrages/CADRAGE_avis_beta_2026-11-20.md`).
  * Les réponses partent **comme des événements Umami** (une partie = un événement, réponses en codes),
- * jamais avec l'identifiant du compte.
+ * jamais avec l'identifiant du compte. Cinq parties depuis le 17/12 (les curseurs dans une partie à eux).
  *
  * Ce module est lu par le navigateur (la page, les entrées) ET par le relais d'Umami
  * (`/api/op/api/send`), qui laisse passer les textes libres et l'e-mail de chaque partie et rien
@@ -64,6 +64,15 @@ export const SURVEY_STEPS = [
         options: ['unclear', 'failed', 'choice', 'long', 'consent', 'results', 'other'],
         showIf: { key: 'success', notEquals: 'yes' },
       },
+    ],
+  },
+  // Les quatre curseurs dans une partie à eux (Fanny, 17/12 : un quart des personnes s'arrêtait après la
+  // première partie, la deuxième était la plus longue) ; `friction` les suit, avec sa condition (Fanny, 17/12).
+  // Mêmes clés qu'avant : les avis d'avant et d'après restent comparables.
+  {
+    id: 'rating',
+    event: 'beta_survey_rating_sent',
+    questions: [
       { key: 'scale_interface', kind: 'scale', min: 1, max: 5, group: 'rating' },
       { key: 'scale_content', kind: 'scale', min: 1, max: 5, group: 'rating' },
       { key: 'scale_navigation', kind: 'scale', min: 1, max: 5, group: 'rating' },
@@ -122,14 +131,29 @@ export function isScaleValue(key: string, value: unknown): value is number {
   return scale !== undefined && typeof value === 'number' && Number.isInteger(value) && value >= scale.min && value <= scale.max
 }
 
-/** L'événement de la partie de chaque clé (curseurs compris) : le relais refuse un curseur sur un autre événement. */
-const KEY_EVENT: ReadonlyMap<string, string> = new Map(
-  SURVEY_STEPS.flatMap((step) => stepQuestions(step).map((question) => [question.key, step.event] as const)),
+/**
+ * L'ancien format (quatre parties, 20/11 → 17/12) : les curseurs et `friction` partaient avec
+ * `beta_survey_experience_sent`. Une page ouverte avant le déploiement des cinq parties l'envoie encore : le
+ * relais les accepte aussi sur cet événement. **À retirer un mois après la mise en prod des cinq parties**
+ * (au plus tôt le 01/02/2027 ; `docs/etat/ETAT_avis_beta.md`).
+ */
+export const SURVEY_LEGACY_KEY_EVENTS: ReadonlyMap<string, string> = new Map(
+  ['scale_interface', 'scale_content', 'scale_navigation', 'scale_reliability', 'friction'].map((key) => [key, 'beta_survey_experience_sent'] as const),
 )
 
-/** Le relais : une valeur de curseur est un entier dans ses bornes, sur l'événement de sa partie seulement. */
+/** Les événements qui peuvent porter chaque clé (curseurs compris) : celui de sa partie, plus l'ancien format. */
+const KEY_EVENTS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  SURVEY_STEPS.flatMap((step) =>
+    stepQuestions(step).map((question) => {
+      const legacy = SURVEY_LEGACY_KEY_EVENTS.get(question.key)
+      return [question.key, new Set(legacy ? [step.event, legacy] : [step.event])] as const
+    }),
+  ),
+)
+
+/** Le relais : une valeur de curseur est un entier dans ses bornes, sur l'événement de sa partie seulement (ou l'ancien, `SURVEY_LEGACY_KEY_EVENTS`). */
 export function isSurveyScaleOnEvent(event: string | undefined, key: string, value: unknown): boolean {
-  return event !== undefined && KEY_EVENT.get(key) === event && isScaleValue(key, value)
+  return event !== undefined && KEY_EVENTS.get(key)?.has(event) === true && isScaleValue(key, value)
 }
 
 /** La question est-elle affichée, d'après les réponses de la page ? */
@@ -193,17 +217,18 @@ function hasOther(question: SurveyQuestion): question is Extract<SurveyQuestion,
 /**
  * Les textes libres que le relais laisse passer, événement par événement (cadrage du 20/11) : les textes
  * de chaque partie et le « Précisez » de chaque question qui propose « Autre », chacun sur l'événement
- * de sa partie seulement. L'e-mail est à part (`SURVEY_EMAIL_KEY`, une adresse valide seulement).
+ * de sa partie seulement — et `friction` aussi sur `beta_survey_experience_sent`, l'ancien format
+ * (`SURVEY_LEGACY_KEY_EVENTS`, à retirer avec lui). L'e-mail est à part (`SURVEY_EMAIL_KEY`, une adresse valide seulement).
  */
 export const SURVEY_FREE_TEXT_KEYS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
-  SURVEY_STEPS.map((step) => [
-    step.event,
-    new Set(
-      stepQuestions(step).flatMap((question) =>
-        question.kind === 'text' ? [question.key] : hasOther(question) ? [otherTextKey(question.key)] : [],
-      ),
-    ),
-  ]),
+  SURVEY_STEPS.map((step) => {
+    const keys = stepQuestions(step).flatMap((question) =>
+      question.kind === 'text' ? [question.key] : hasOther(question) ? [otherTextKey(question.key)] : [],
+    )
+    const textKeys = new Set(SURVEY_QUESTIONS.filter((question) => question.kind === 'text').map((question) => question.key))
+    const legacy = [...SURVEY_LEGACY_KEY_EVENTS].filter(([key, event]) => event === step.event && textKeys.has(key)).map(([key]) => key)
+    return [step.event, new Set([...keys, ...legacy])]
+  }),
 )
 
 /** Le relais : cette clé de cet événement peut-elle porter un texte libre ? */

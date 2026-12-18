@@ -230,7 +230,7 @@ describe('le relais d’Umami : les textes libres, l’e-mail et les curseurs de
     ['beta_survey_context_sent', 'reason_other'],
     ['beta_survey_context_sent', 'networks_other'],
     ['beta_survey_experience_sent', 'blockers_other'],
-    ['beta_survey_experience_sent', 'friction'],
+    ['beta_survey_rating_sent', 'friction'],
     ['beta_survey_trust_sent', 'reassure'],
     ['beta_survey_trust_sent', 'nps_why'],
     ['beta_survey_future_sent', 'future_use'],
@@ -258,8 +258,10 @@ describe('le relais d’Umami : les textes libres, l’e-mail et les curseurs de
   })
 
   it.each(FREE)('refuse le texte libre de %s → %s sur les autres événements', async (name, key) => {
-    for (const other of ['beta_survey_context_sent', 'beta_survey_experience_sent', 'beta_survey_trust_sent', 'beta_survey_future_sent', 'feed_like_click']) {
+    for (const other of ['beta_survey_context_sent', 'beta_survey_experience_sent', 'beta_survey_rating_sent', 'beta_survey_trust_sent', 'beta_survey_future_sent', 'feed_like_click']) {
       if (other === name) continue
+      // L'ancien format (quatre parties, jusqu'au 17/12) : `friction` reste accepté sur `experience`.
+      if (other === 'beta_survey_experience_sent' && key === 'friction') continue
       const { response, sent } = relay(event(other, { [key]: TEXT }), nextIp())
       expect((await response).status).toBe(400)
       expect(sent).not.toHaveBeenCalled()
@@ -272,16 +274,32 @@ describe('le relais d’Umami : les textes libres, l’e-mail et les curseurs de
 
   it('les curseurs passent en nombres entiers dans leurs bornes, sur l’événement de leur partie', async () => {
     const ok = [
-      event('beta_survey_experience_sent', { success: 'partly', blockers: 'long_other', scale_interface: 1, scale_content: 5, scale_navigation: 3, scale_reliability: 4 }),
+      event('beta_survey_rating_sent', { scale_interface: 1, scale_content: 5, scale_navigation: 3, scale_reliability: 4, friction: TEXT }),
       event('beta_survey_trust_sent', { trust: 2, nps: 0 }),
       event('beta_survey_trust_sent', { trust: 5, nps: 10 }),
     ]
     for (const body of ok) expect((await relay(body, nextIp()).response).status).toBe(200)
   })
 
+  it('l’ancien format (quatre parties) : les quatre notes et « friction » encore acceptés sur experience (page ouverte avant le déploiement)', async () => {
+    const old = event('beta_survey_experience_sent', {
+      success: 'partly',
+      blockers: 'long_other',
+      scale_interface: 1,
+      scale_content: 5,
+      scale_navigation: 3,
+      scale_reliability: 4,
+      friction: TEXT,
+    })
+    expect((await relay(old, nextIp()).response).status).toBe(200)
+  })
+
   it.each([
     ['un curseur hors de ses bornes', event('beta_survey_trust_sent', { nps: 11 })],
-    ['un curseur sous sa borne', event('beta_survey_experience_sent', { scale_interface: 0 })],
+    ['un curseur sous sa borne', event('beta_survey_rating_sent', { scale_interface: 0 })],
+    ['un curseur sous sa borne, ancien format', event('beta_survey_experience_sent', { scale_interface: 0 })],
+    ['une note de l’expérience sur une autre partie', event('beta_survey_trust_sent', { scale_interface: 4 })],
+    ['une note de l’expérience sur la première partie', event('beta_survey_context_sent', { scale_content: 4 })],
     ['un curseur décimal', event('beta_survey_trust_sent', { trust: 2.5 })],
     ['un curseur en texte', event('beta_survey_trust_sent', { trust: '3' })],
     ['un curseur sur une autre partie', event('beta_survey_future_sent', { nps: 9 })],

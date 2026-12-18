@@ -13,6 +13,7 @@ import { SITE_NAME, isIndexedSite, siteUrl } from '@/lib/v3/seo';
 import { Toaster } from 'sonner';
 import { fragmentMono, generalSans } from '../fonts/tokens';
 import { VisitCountryPing } from '@/components/v3/VisitCountryPing';
+import { TimeZoneCookie } from '@/components/v3/TimeZoneCookie';
 import { CspNonceProvider } from '@/components/v3/CspNonce';
 import { NONCE_HEADER } from '@/lib/security/csp';
 import { headers } from 'next/headers';
@@ -106,6 +107,7 @@ export default async function RootLayout({ children, params }: Props) {
               </MotionWrapper>
               </main>
               <Toaster position="top-right" />
+              <TimeZoneCookie />
             </Providers>
             </CspNonceProvider>
           </ZoneIntl>

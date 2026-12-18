@@ -4,6 +4,7 @@ import {
   orderByKeys,
   parseSearchQuery,
   searchNorm,
+  searchWords,
   toSearchAccount,
   toSearchCommunities,
   toSearchProfile,
@@ -107,6 +108,49 @@ describe('recherche v3 : les communautés et les sous-communautés (17/11 : comm
     expect(ids('luttes sociales')).toEqual([0])
     expect(ids('struggles')).toEqual([0])
     expect(ids('independant')).toEqual([0])
+  })
+
+  it('197 — chaque mot, dans n’importe quel ordre ; deux mots dans deux noms de la même communauté', () => {
+    // Les deux ordres d'un nom.
+    expect(ids('medias francais')).toEqual([6])
+    expect(ids('français médias')).toEqual([6])
+    expect(ids('MEDIA FRENCH')).toEqual([6])
+    // Un mot du nom français, un du nom anglais ; un du nom court, un du nom long.
+    expect(ids('francais media')).toEqual([6])
+    expect(ids('sociales independants')).toEqual([0])
+    // Un mot qui manque : rien.
+    expect(ids('medias belges')).toEqual([])
+    // Les espaces en trop ne comptent pas.
+    expect(ids('  climat    science ')).toEqual([1])
+  })
+
+  it('197 — une saisie d’un seul mot : le résultat d’avant ; la saisie entière d’abord, puis l’ordre du catalogue', () => {
+    expect(ids('medias')).toEqual([6, 0])
+    expect(ids('media independant')).toEqual([0])
+    const three: CommunityCatalog = {
+      ...CATALOG,
+      communities: [
+        { id: 3, name: { fr: 'Le climat, la science', en: 'Science and climate' }, hue: 3 },
+        { id: 1, name: { fr: 'Climat & science', en: 'Climate & science' }, hue: 1 },
+        { id: 2, name: { fr: 'Science du climat', en: 'Climate science' }, hue: 2 },
+      ],
+      subCommunities: [],
+    }
+    // Les trois ont « climate » et « science » ; seule 2 contient « climate science » en entier : elle passe devant,
+    // les autres gardent l'ordre du catalogue. Aucune ne contient « science climate » : l'ordre du catalogue.
+    expect(matchCatalog('climate science', three).map((m) => m.community)).toEqual([2, 3, 1])
+    expect(matchCatalog('science climate', three).map((m) => m.community)).toEqual([3, 1, 2])
+    expect(matchCatalog('science du climat', three)).toEqual([{ kind: 'community', community: 2 }])
+  })
+
+  it('197 — les mots : sur les espaces, 6 au plus, les suivants ignorés ; aucun mot = la saisie entière', () => {
+    expect(searchWords('jean  dupont')).toEqual(['jean', 'dupont'])
+    expect(searchWords('a b c d e f g h')).toEqual(['a', 'b', 'c', 'd', 'e', 'f'])
+    expect(searchWords('   ')).toEqual(['   '])
+    // Le 7ᵉ mot est ignoré : « pirates » trouve 42 même suivi de mots absents au-delà du 6ᵉ.
+    expect(ids('pirates pirates pirates pirates pirates pirates zzz')).toEqual([42])
+    // Le séparateur des noms ne se cherche jamais.
+    expect(ids('climat\u0001science')).toEqual([])
   })
 
   it('un nom renommé dans /admin : trouvé dans le catalogue que le serveur vient de lire, l’ancien non', () => {

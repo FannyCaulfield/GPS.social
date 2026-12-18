@@ -29,6 +29,66 @@ export type FollowJobTrigger = (typeof FOLLOW_JOB_TRIGGERS)[number]
 /** Les jobs de la reconnexion automatique : arrêtés quand on la désactive (054). */
 export const AUTOMATIC_RECONNECT_TRIGGERS: readonly FollowJobTrigger[] = ['automatic_reconnect', 'prospective']
 
+/**
+ * Les trois moments où l'app relance « tout suivre » pour un membre en reconnexion automatique (Fanny,
+ * 17/12, après les avis des beta testeurs) — `POST /api/follow-jobs { automatic }` :
+ * - `onboarding` : fin de l'onboarding avec le réglage déjà actif (A1) ;
+ * - `sync_done` : une récupération (archive X, sync Bluesky ou Mastodon) finie, vue par le bandeau du haut (A1) ;
+ * - `catchup` : rattrapage à l'ouverture de Relations (A2), au plus une fois par 24 h.
+ * Le job porte `triggered_by = automatic_reconnect` : désactiver le réglage l'arrête (054).
+ */
+export const AUTOMATIC_FOLLOW_MOMENTS = ['onboarding', 'sync_done', 'catchup'] as const
+export type AutomaticFollowMoment = (typeof AUTOMATIC_FOLLOW_MOMENTS)[number]
+
+/** Le rattrapage ne repart pas avant 24 h après un suivi automatique fini (les échecs passagers restent dans À suivre). */
+export const AUTOMATIC_CATCHUP_DELAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Le rattrapage (A2) est-il dû, d'après le DERNIER job de la personne (seul lisible par l'app,
+ * `jobs.get_follow_job_status`) ? Non si un suivi tourne (en cours, en pause), ni si ce dernier job est un
+ * suivi automatique fini depuis moins de 24 h. Un job plus récent lancé d'ailleurs (Relations, feed…) masque
+ * un suivi automatique plus ancien : le rattrapage peut alors repartir une fois de plus, sans boucle (le job
+ * qu'il crée devient le dernier).
+ */
+export function automaticCatchupDue(last: Pick<FollowJobView, 'state' | 'triggeredBy' | 'finishedAt'> | null, now: number): boolean {
+  if (!last) return true
+  if (last.state === 'running' || last.state === 'paused') return false
+  if (last.triggeredBy !== 'automatic_reconnect') return true
+  // Fin inconnue : dû (une date absente ne doit pas bloquer le rattrapage pour toujours).
+  const finished = last.finishedAt ? Date.parse(last.finishedAt) : Number.NaN
+  return Number.isNaN(finished) || now - finished >= AUTOMATIC_CATCHUP_DELAY_MS
+}
+
+/**
+ * La question « on continue ? » (Fanny, 18/12) : un membre qui a allumé la reconnexion automatique avant cette
+ * date (ou ne l'a jamais touchée) l'a peut-être oubliée ; avant de suivre sans clic en son nom, l'app lui demande
+ * une fois. Une date fixe, celle de la livraison : qui allume le réglage après elle ne voit jamais la question
+ * (une durée glissante la ferait revenir).
+ */
+export const AUTOMATIC_FOLLOW_CONFIRM_SINCE = '2026-12-18T12:00:00+01:00'
+
+/** Ce que la base dit de la reconnexion automatique d'une personne (`pgConsentRepository.getAutomaticReconnectState`). */
+export type AutomaticReconnectState = {
+  /** `"next-auth".users.automatic_reconnect`. */
+  enabled: boolean
+  /** La ligne active `automatic_reconnect` de `consent.newsletter_consents` ; null sans ligne. */
+  line: { at: string | null; origin: string | null } | null
+}
+
+/**
+ * La question « on continue ? » est-elle due ? Réglage allumé ET : aucune ligne d'historique, une ligne
+ * d'origine `default` (jamais choisie par la personne), ou une ligne antérieure à
+ * `AUTOMATIC_FOLLOW_CONFIRM_SINCE` (date inconnue comprise). Tant qu'elle l'est, rien ne part sans clic
+ * (`followJobService.startAutomatic`). « Oui, continuer » écrit une ligne datée de maintenant : elle ne l'est plus.
+ */
+export function automaticFollowConfirmDue(state: AutomaticReconnectState | null): boolean {
+  if (!state?.enabled) return false
+  const line = state.line
+  if (!line || line.origin === 'default') return true
+  const at = line.at ? Date.parse(line.at) : Number.NaN
+  return Number.isNaN(at) || at < Date.parse(AUTOMATIC_FOLLOW_CONFIRM_SINCE)
+}
+
 /** Statut d'une cible, celui que GET /api/my_network relit dans `follow.targets[].status`. */
 export type FollowItemState = 'pending' | 'followed' | 'failed_retry' | 'unavailable' | 'unreachable' | 'instance_down' | 'skipped'
 
@@ -59,12 +119,15 @@ export type FollowJobView = {
 /** `job: null` : rien à suivre (POST) ou aucun job pour cette personne (GET sans jobId). */
 export type FollowJobResponse = {
   job: FollowJobView | null
+  /** `{ automatic }` seulement : la question « on continue ? » attend la réponse de la personne, rien n'est parti. */
+  confirm?: true
 }
 
 /** Corps de POST /api/follow-jobs : des identités d'À suivre (`follow.identityId`), ou tout À suivre. */
 export type FollowJobRequest =
   | { identityIds: string[]; networks?: FollowNetwork[] }
   | { all: true; networks?: FollowNetwork[] }
+  | { automatic: AutomaticFollowMoment }
 
 /** Événement SSE `followJob` publié par le worker (même forme que FollowJobView, statut brut). */
 export type FollowJobEventData = {

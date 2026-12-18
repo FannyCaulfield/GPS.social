@@ -18,6 +18,14 @@ const mockNotifyFeed = vi.fn()
 const mockToFeedAccount = vi.fn()
 const mockHistoryRecord = vi.fn()
 const mockClearPlace = vi.fn()
+const mockDeleteBlueskySession = vi.fn()
+const mockDropUnlinkedNetwork = vi.fn()
+
+// La session OAuth Bluesky part avec le compte ; un suivi en cours lâche le réseau délié (198).
+vi.mock('@/lib/services/blueskyOAuthClient', () => ({ deleteBlueskySession: mockDeleteBlueskySession }))
+vi.mock('@/lib/repositories/jobs/pg-follow-jobs-repository', () => ({
+  pgFollowJobsRepository: { dropUnlinkedNetwork: mockDropUnlinkedNetwork },
+}))
 
 // « Ma communauté » (185) : ma place est relue après la déliaison.
 vi.mock('@/lib/services/memberPlaceCache', () => ({ clearMemberPlaceCaches: mockClearPlace }))
@@ -78,6 +86,8 @@ describe('POST /api/auth/unlink', () => {
     mockDeleteNetworkEdgesByUserId.mockResolvedValue(undefined)
     mockDeleteAccount.mockResolvedValue(undefined)
     mockDeleteSocialAccount.mockResolvedValue(undefined)
+    mockDeleteBlueskySession.mockResolvedValue(undefined)
+    mockDropUnlinkedNetwork.mockResolvedValue(0)
     mockNotifyFeed.mockResolvedValue(undefined)
     mockHistoryRecord.mockResolvedValue(undefined)
     // Le format §7.1 du compte délié (le vrai est testé dans feed-consent-notifier.test.ts).
@@ -157,6 +167,36 @@ describe('POST /api/auth/unlink', () => {
       expect(mockDeleteSocialAccount).toHaveBeenCalledWith('user-1', 'bluesky', 'did:plc:alice', null)
     })
 
+    it('délie Bluesky : la session OAuth est effacée AVANT les comptes, puis le suivi en cours lâche Bluesky', async () => {
+      const res = await appeler('bluesky')
+      expect(res.data).toEqual({ success: true })
+      expect(mockDeleteBlueskySession).toHaveBeenCalledWith('did:plc:alice')
+      expect(mockDeleteBlueskySession.mock.invocationCallOrder[0]).toBeLessThan(mockDeleteAccount.mock.invocationCallOrder[0])
+      expect(mockDropUnlinkedNetwork).toHaveBeenCalledWith('user-1', 'bluesky')
+      expect(mockDropUnlinkedNetwork.mock.invocationCallOrder[0]).toBeGreaterThan(mockDeleteSocialAccount.mock.invocationCallOrder[0])
+    })
+
+    it('délie Mastodon : pas de session Bluesky touchée, le suivi en cours lâche Mastodon', async () => {
+      const res = await appeler('mastodon')
+      expect(res.data).toEqual({ success: true })
+      expect(mockDeleteBlueskySession).not.toHaveBeenCalled()
+      expect(mockDropUnlinkedNetwork).toHaveBeenCalledWith('user-1', 'mastodon')
+    })
+
+    it('délie YouTube : ni session Bluesky, ni suivi touché', async () => {
+      mockGetSocialAccountsByUserId.mockResolvedValue([BLUESKY, { provider: 'youtube', provider_account_id: 'yt', instance: null, username: 'a' }])
+      const res = await appeler('youtube')
+      expect(res.data).toEqual({ success: true })
+      expect(mockDeleteBlueskySession).not.toHaveBeenCalled()
+      expect(mockDropUnlinkedNetwork).not.toHaveBeenCalled()
+    })
+
+    it('le suivi en cours ne se met pas à jour (198 absente) : la déliaison aboutit quand même', async () => {
+      mockDropUnlinkedNetwork.mockRejectedValueOnce(new Error('function jobs.drop_unlinked_network_from_follow_job does not exist'))
+      const res = await appeler('bluesky')
+      expect(res.data).toEqual({ success: true })
+    })
+
     it('journal de « Votre historique » (136) : une ligne `account_unlink` après la suppression, avec le compte', async () => {
       const order: string[] = []
       mockDeleteSocialAccount.mockImplementation(async () => { order.push('delete') })
@@ -227,6 +267,15 @@ describe('POST /api/auth/unlink', () => {
       expect(res2.status).toBe(500)
       expect(res2.data.code).toBe('ERR_SRV_INTERNAL')
       expect(mockHistoryRecord).not.toHaveBeenCalled()
+    })
+
+    it('500 ERR_SRV_INTERNAL quand la session Bluesky ne s’efface pas : les comptes restent, on peut réessayer', async () => {
+      mockDeleteBlueskySession.mockRejectedValueOnce(new Error('db down'))
+      const res = await appeler('bluesky')
+      expect(res.status).toBe(500)
+      expect(res.data.code).toBe('ERR_SRV_INTERNAL')
+      expect(mockDeleteAccount).not.toHaveBeenCalled()
+      expect(mockDeleteSocialAccount).not.toHaveBeenCalled()
     })
 
     it('400 ERR_AUTH_LAST_ACCOUNT : on ne délie pas le dernier compte', async () => {

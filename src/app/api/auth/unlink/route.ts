@@ -13,6 +13,8 @@ import { notifyFeedConsentChange, toFeedConsentAccount } from '@/lib/consent/fee
 import { recordMemberHistory } from '@/lib/services/memberHistoryService'
 import { linkedAccountLabel } from '@/lib/v3/memberHistory'
 import { clearMemberPlaceCaches } from '@/lib/services/memberPlaceCache'
+import { deleteBlueskySession } from '@/lib/services/blueskyOAuthClient'
+import { pgFollowJobsRepository } from '@/lib/repositories/jobs/pg-follow-jobs-repository'
 
 // Classe d'erreur pour la déliaison de compte (interne au module)
 class UnlinkError extends Error {
@@ -116,6 +118,11 @@ async function unlinkHandler(_req: Request, data: UnlinkRequest, session: any) {
     // `accounts` n'est pas une erreur (getProviderAccount rend null) ; une suppression qui échoue en
     // est une : répondre « délié » laisserait en base des jetons que la personne croit retirés.
     try {
+      // Bluesky : la session OAuth (jetons DPoP, "next-auth".bluesky_oauth_sessions) part aussi. Avant,
+      // elle restait en base après la déliaison (18/12/2026).
+      if (provider === 'bluesky') {
+        await deleteBlueskySession(matchingSocialAccount.provider_account_id)
+      }
       const providerForAccounts = isPiaille ? 'piaille' : provider
       const account = await pgAccountRepository.getProviderAccount(providerForAccounts, userId)
       if (account) {
@@ -130,6 +137,24 @@ async function unlinkHandler(_req: Request, data: UnlinkRequest, session: any) {
     } catch (deleteErr) {
       logger.logError('API', 'POST /api/auth/unlink', 'Error deleting account', userId, { provider, error: deleteErr })
       throw new UnlinkError('Database error', 'ERR_SRV_INTERNAL', 500)
+    }
+
+    // Un suivi en cours ne vise plus le réseau délié (198) : ses lignes en attente sont retirées, un job
+    // en pause reprend pour suivre le reste ou se clore. Sans ça, le worker finissait le job en « Reconnectez
+    // Bluesky » (18/12/2026). Après la suppression du compte : la fonction ne fait rien tant qu'un compte du
+    // réseau reste lié. Jamais bloquant (migration absente : la déliaison est faite quand même).
+    if (provider === 'bluesky' || provider === 'mastodon') {
+      try {
+        const removed = await pgFollowJobsRepository.dropUnlinkedNetwork(userId, provider)
+        if (removed > 0) {
+          logger.logInfo('API', 'POST /api/auth/unlink', 'Pending follows on the unlinked network removed from the active follow job', userId, { provider, removed })
+        }
+      } catch (jobErr) {
+        logger.logWarning('API', 'POST /api/auth/unlink', 'Active follow job not updated after the unlink (non-blocking)', userId, {
+          provider,
+          error: jobErr instanceof Error ? jobErr.message : String(jobErr),
+        })
+      }
     }
 
     // « Ma communauté » (185) : délier X (ou un réseau dont les abonnements comptaient) change ma

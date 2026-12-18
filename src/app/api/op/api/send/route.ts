@@ -38,11 +38,15 @@ import { umamiWebsiteId } from '@/lib/v3/umamiSite';
  * la seule exception au schéma. Un texte libre de 500 caractères au plus (accents, ponctuation, emoji ;
  * aucun caractère de contrôle — `isSurveyFreeText`) passe seulement sur les clés listées pour sa partie
  * (`isSurveyFreeTextKey`) : `reason_other`, `networks_other` pour `beta_survey_context_sent` ;
- * `blockers_other`, `friction` pour `beta_survey_experience_sent` ; `reassure`, `nps_why` pour
- * `beta_survey_trust_sent` ; `future_use`, `wanted_other`, `one_thing`, `other_feedback` pour
- * `beta_survey_future_sent`. `interview_email` : une adresse e-mail valide (254 caractères au plus), sur
- * `beta_survey_future_sent` seulement, refusée partout ailleurs. Les curseurs (`scale_*`, `trust`, `nps`) :
- * un entier dans leurs bornes, sur l'événement de leur partie. Tout le reste garde le schéma.
+ * `blockers_other` pour `beta_survey_experience_sent` ; `friction` pour `beta_survey_rating_sent` ;
+ * `reassure`, `nps_why` pour `beta_survey_trust_sent` ; `future_use`, `wanted_other`, `one_thing`,
+ * `other_feedback` pour `beta_survey_future_sent`. `interview_email` : une adresse e-mail valide (254
+ * caractères au plus), sur `beta_survey_future_sent` seulement, refusée partout ailleurs. Les curseurs
+ * (`scale_*`, `trust`, `nps`) : un entier dans leurs bornes, sur l'événement de leur partie. **L'ancien
+ * format** (quatre parties, jusqu'au 17/12) : les quatre `scale_*` et `friction` restent acceptés sur
+ * `beta_survey_experience_sent`, pour une page ouverte avant le déploiement des cinq parties
+ * (`SURVEY_LEGACY_KEY_EVENTS` ; à retirer un mois après leur mise en prod, au plus tôt le 01/02/2027). Tout
+ * le reste garde le schéma.
  *
  * Le pays (02/11) : Umami Cloud localise d'après qui se connecte à lui — notre serveur,
  * donc « France » pour tous. L'événement `visit_country` (une fois par visite, VisitCountryPing)

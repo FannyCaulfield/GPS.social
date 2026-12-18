@@ -4,7 +4,7 @@ import logger from '@/lib/log_utils'
 import { withValidation } from '@/lib/validation/middleware'
 import { apiError, internalErrorResponse } from '@/lib/api-errors'
 import { followJobService } from '@/lib/services/followJobService'
-import { FOLLOW_NETWORKS } from '@/lib/types/followJob'
+import { AUTOMATIC_FOLLOW_MOMENTS, FOLLOW_NETWORKS } from '@/lib/types/followJob'
 import { MAP_SCREEN_MAX } from '@/lib/types/graphMap'
 
 /**
@@ -19,6 +19,12 @@ import { MAP_SCREEN_MAX } from '@/lib/types/graphMap'
  *      ou { searchAccount: uuid, networks?: […] } — suivre un résultat de la recherche (064) :
  *         `identityId` de GET /api/search. La base n'accepte qu'une personne montrable à un
  *         inconnu ; toute autre identité → { job: null }. Le job porte `triggered_by = search`.
+ *      ou { automatic: 'onboarding' | 'sync_done' | 'catchup' } — « tout suivre » relancé sans clic pour
+ *         un membre en reconnexion automatique (17/12) : fin de l'onboarding, fin d'une récupération,
+ *         rattrapage à l'ouverture de Relations. Réglage à false, file fermée, ou rattrapage pas dû (un
+ *         suivi en cours, un suivi automatique fini depuis moins de 24 h) → { job: null }, jamais 503.
+ *         La question « on continue ? » pas encore répondue (18/12) → { job: null, confirm: true }.
+ *         Le job porte `triggered_by = automatic_reconnect`.
  *      ou { mapAccounts: uuid[1..100], networks?: […] } — suivre la sélection du « @ » de la carte
  *         (075) : `identityId` des lignes de GET /api/graph/v3/map/screen. La base ne garde que
  *         les personnes montrables aux niveaux graph et legal, suivables ; les autres sont
@@ -60,6 +66,9 @@ const BodySchema = z.union([
     mapAccounts: z.array(z.string().uuid()).min(1).max(MAP_SCREEN_MAX),
     networks: NetworksSchema,
   }).strict(),
+  z.object({
+    automatic: z.enum(AUTOMATIC_FOLLOW_MOMENTS),
+  }).strict(),
 ])
 
 async function startFollowJob(_request: NextRequest, data: z.infer<typeof BodySchema>, session: any) {
@@ -82,6 +91,11 @@ async function startFollowJob(_request: NextRequest, data: z.infer<typeof BodySc
     if ('searchAccount' in body.data) {
       const job = await followJobService.startSearchAccount(session.user.id, body.data.searchAccount, body.data.networks ?? null)
       return NextResponse.json({ job })
+    }
+
+    if ('automatic' in body.data) {
+      const { job, confirm } = await followJobService.startAutomatic(session.user.id, body.data.automatic)
+      return NextResponse.json(confirm ? { job, confirm: true } : { job })
     }
 
     if ('mapAccounts' in body.data) {

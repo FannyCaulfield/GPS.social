@@ -14,6 +14,7 @@ import { TOAST_BOX_SHAPE } from '@/components/v3/feed/FeedToast';
 import { Badge, Panel } from '@/components/v3/relations/FollowJobSheet';
 import { SecondaryButton } from '@/components/v3/ui/SecondaryButton';
 import { Spinner } from '@/components/v3/ui/Spinner';
+import { useAppStatus } from '@/hooks/useAppStatus';
 import { useArchiveImportProgress, type ArchiveImport } from '@/hooks/useArchiveImportProgress';
 import { useNetworkSyncProgresses, type NetworkSyncProgress, type ProviderSyncProgress } from '@/hooks/useNetworkSyncProgress';
 import { useOnboardingResults } from '@/hooks/useOnboardingResults';
@@ -25,6 +26,7 @@ import type { SyncChanges, SyncChangesResponse } from '@/lib/types/syncChanges';
 import { apiRequest } from '@/lib/v3/apiRequest';
 import { appReturnTargetForPath, markAppReturn } from '@/lib/v3/appReturn';
 import { archivePagePath } from '@/lib/v3/archiveImport';
+import { startAutomaticFollow } from '@/lib/v3/automaticFollow';
 import {
   CLOCK_SLACK_MS,
   DONE_BANNER_MS,
@@ -38,6 +40,7 @@ import {
   runningBarsWanted,
   syncChangesEmpty,
   syncChangesJobIds,
+  syncDoneBringsContacts,
   markJobsSeen,
   nextTrackedIds,
   readSeenJobs,
@@ -616,6 +619,19 @@ function AppSyncTracker({ watch: initialWatch, tracked: initialTracked, seen: in
   const needsTotals = succeeded.some((job) => rowChanges(job.provider) === null);
   const silent = stage === 'finished' && changesReady && finishedBannerSilent(succeeded, failed, changesList);
   const visible = shown && (stage === 'running' || (stage === 'finished' && changesReady && !silent));
+
+  // Reconnexion automatique (A1, Fanny, 17/12) : une récupération finie qui apporte des contacts → « tout
+  // suivre », une fois par fin de récupération (vue ou non). Le serveur relit le réglage (false : rien) ; le
+  // job part sans sheet, son bandeau est celui de Relations. Pas de deuxième suivi du statut ici.
+  const store = useAppStatus()?.store ?? null;
+  const autoFollowedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (stage !== 'finished' || !changesReady) return;
+    const key = succeeded.map((job) => job.id).join(',');
+    if (!key || autoFollowedFor.current === key) return;
+    autoFollowedFor.current = key;
+    if (syncDoneBringsContacts(succeeded, changesList)) void startAutomaticFollow('sync_done', store);
+  }, [stage, changesReady, succeeded, changesList, store]);
 
   // Les chiffres de l'écran Résultat, lus quand le bandeau de fin s'affiche avec un réseau récupéré
   // dont on montre le total (premier import, YouTube, archive).

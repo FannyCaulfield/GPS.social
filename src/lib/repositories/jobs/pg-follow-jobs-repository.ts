@@ -162,4 +162,23 @@ export const pgFollowJobsRepository = {
       throw error
     }
   },
+
+  /**
+   * Déliaison d'un réseau (198) : retire du job actif de la personne ses lignes en attente sur ce
+   * réseau, s'il n'y a plus de compte lié ; un job en pause reprend tout de suite. Rend le nombre de
+   * lignes retirées.
+   */
+  async dropUnlinkedNetwork(userId: string, network: FollowNetwork): Promise<number> {
+    try {
+      const res = await queryJobs<{ removed: number }>(
+        `SELECT jobs.drop_unlinked_network_from_follow_job($1::uuid, $2::text) AS removed`,
+        [userId, network]
+      )
+      return Number(res.rows[0]?.removed ?? 0)
+    } catch (error) {
+      logger.logError('Repository', 'pgFollowJobsRepository.dropUnlinkedNetwork',
+        error instanceof Error ? error.message : String(error), userId, { network })
+      throw error
+    }
+  },
 }

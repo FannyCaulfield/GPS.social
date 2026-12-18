@@ -230,6 +230,17 @@ export function toIdentitySettings(
   }
 }
 
+/**
+ * « Afficher chaque post sous le nom de son compte » change-t-il quelque chose (17/12) ? Il ne touche
+ * que le nom et la photo des posts Bluesky et Mastodon : sans un de ces comptes, aucun post dans les
+ * feeds ; avec un seul compte lié qui porte un nom (ou un identifiant), l'identité est déjà celle de
+ * ce compte. Il faut donc un compte Bluesky ou Mastodon et au moins deux comptes dans `nameChoices`
+ * (un compte Bluesky sans photo compte : seul le nom change). LinkedIn n'y est jamais.
+ */
+export function separateHasEffect(settings: Pick<IdentitySettings, 'nameChoices'>): boolean {
+  return settings.nameChoices.length >= 2 && settings.nameChoices.some(choice => choice.network !== 'twitter')
+}
+
 /* ── Les écrans : l'identité à la place du nom et de la photo d'un compte ───────────────────── */
 
 /** Une ligne de `"next-auth".social_accounts` : le membre à qui est un compte auteur de posts. */

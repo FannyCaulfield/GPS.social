@@ -1337,6 +1337,30 @@ export const IDENTITY_DEMO_HANDLE_ONLY: IdentitySettings = {
   nameChoices: [{ id: 'masto', network: 'mastodon', label: 'pseudo@piaille.fr', isHandle: true, identifier: 'pseudo@piaille.fr', avatarUrl: null }],
   photoChoices: [],
 };
+// « Afficher chaque post sous le nom de son compte » (17/12) : montré seulement avec Bluesky ou Mastodon et un autre compte.
+export const IDENTITY_DEMO_X_ONLY: IdentitySettings = {
+  name: 'Flora F.',
+  avatarUrl: null,
+  separate: false,
+  nameAccountId: 'x',
+  photoAccountId: null,
+  nameChoices: [IDENTITY_DEMO.nameChoices[0]],
+  photoChoices: [],
+};
+const IDENTITY_DEMO_X_BLUESKY: IdentitySettings = {
+  ...IDENTITY_DEMO,
+  nameChoices: IDENTITY_DEMO.nameChoices.slice(0, 2),
+  photoChoices: IDENTITY_DEMO.photoChoices.slice(0, 1),
+};
+const IDENTITY_DEMO_BLUESKY_ONLY: IdentitySettings = {
+  name: 'flora.bsky.social',
+  avatarUrl: IDENTITY_PHOTO,
+  separate: false,
+  nameAccountId: 'bsky',
+  photoAccountId: 'bsky',
+  nameChoices: [IDENTITY_DEMO.nameChoices[1]],
+  photoChoices: [IDENTITY_DEMO.photoChoices[0]],
+};
 
 function LiveIdentityChoices() {
   const [settings, setSettings] = useState(IDENTITY_DEMO);
@@ -1374,7 +1398,32 @@ function LiveIdentityChoices() {
           <IdentityNoticeContent notice={IDENTITY_DEMO} onChoose={() => undefined} onKeep={() => undefined} />
         </BottomSheetPanel>
       </Demo>
-      <Demo label="IdentityChoices — un seul compte, sans nom ni photo ; « séparément » activé">
+      <Demo
+        label="IdentityChoices — X seul : « Afficher chaque post… » sans effet (17/12)"
+        note="Aucun post dans les feeds : l'interrupteur et sa description laissent la place à une phrase qui dit quand le réglage comptera (separateHasEffect)."
+      >
+        <div className="w-full max-w-[412px]">
+          <IdentityChoices settings={IDENTITY_DEMO_X_ONLY} onChooseName={() => undefined} onChoosePhoto={() => undefined} onSeparateChange={() => undefined} />
+        </div>
+      </Demo>
+      <Demo
+        label="IdentityChoices — X + Bluesky : l'interrupteur, éteint puis allumé (17/12)"
+        note="Les posts Bluesky passent sous le nom X : le réglage change quelque chose."
+      >
+        <div className="flex w-full max-w-[412px] flex-col gap-8">
+          <IdentityChoices settings={IDENTITY_DEMO_X_BLUESKY} onChooseName={() => undefined} onChoosePhoto={() => undefined} onSeparateChange={() => undefined} />
+          <IdentityChoices settings={{ ...IDENTITY_DEMO_X_BLUESKY, separate: true }} onChooseName={() => undefined} onChoosePhoto={() => undefined} onSeparateChange={() => undefined} />
+        </div>
+      </Demo>
+      <Demo
+        label="IdentityChoices — Bluesky seul : sans effet (17/12)"
+        note="L'identité est déjà celle du compte Bluesky : la phrase à la place de l'interrupteur."
+      >
+        <div className="w-full max-w-[412px]">
+          <IdentityChoices settings={IDENTITY_DEMO_BLUESKY_ONLY} onChooseName={() => undefined} onChoosePhoto={() => undefined} onSeparateChange={() => undefined} />
+        </div>
+      </Demo>
+      <Demo label="IdentityChoices — un seul compte, sans nom ni photo ; « séparément » enregistré, sans effet (la phrase, la valeur reste en base)">
         <div className="w-full max-w-[412px]">
           <IdentityChoices settings={IDENTITY_DEMO_HANDLE_ONLY} onChooseName={() => undefined} onChoosePhoto={() => undefined} onSeparateChange={() => undefined} />
         </div>

@@ -33,6 +33,16 @@ describe('noms des événements Umami', () => {
     expect([0, 1999, 2000, 4999, 5000, 60_000].map(perfReadyRange)).toEqual(['under_2s', 'under_2s', '2_5s', '2_5s', 'over_5s', 'over_5s'])
   })
 
+  it('l’avis des beta testeurs : une partie envoyée = un nom, cinq parties depuis le 17/12', () => {
+    expect(names.filter((name) => /^beta_survey_[a-z]+_sent$/.test(name))).toEqual([
+      'beta_survey_context_sent',
+      'beta_survey_experience_sent',
+      'beta_survey_rating_sent',
+      'beta_survey_trust_sent',
+      'beta_survey_future_sent',
+    ])
+  })
+
   it('le relais reconnaît un nom de la liste et refuse les autres', () => {
     expect(isUmamiEventName('visit_country')).toBe(true)
     expect(isUmamiEventName('feed_tab_global_click')).toBe(true)

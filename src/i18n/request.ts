@@ -1,5 +1,6 @@
 import { getRequestConfig } from 'next-intl/server';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { requestTimeZone, TIME_ZONE_COOKIE } from '@/lib/v3/timeZone';
 import { builtOverrides, composeMessages, type Messages } from './textOverrides';
 
 /**
@@ -31,13 +32,16 @@ export function messagesOf(locale: string): Promise<Messages> {
 export default getRequestConfig(async () => {
   const headersList = await headers();
   const locale = headersList.get('X-NEXT-INTL-LOCALE') || 'fr';
+  // Le fuseau du navigateur (cookie posé par TimeZoneCookie), sinon l'heure de Paris : les serveurs
+  // tournent en UTC (src/lib/v3/timeZone.ts). Transmis aux composants client par NextIntlClientProvider.
+  const timeZone = requestTimeZone((await cookies()).get(TIME_ZONE_COOKIE)?.value);
 
-  if (locale === 'en') return { messages: await messagesOf('en'), locale: 'en' };
+  if (locale === 'en') return { messages: await messagesOf('en'), locale: 'en', timeZone };
   try {
-    return { messages: await messagesOf(locale), locale };
+    return { messages: await messagesOf(locale), locale, timeZone };
   } catch (error) {
     console.error(`Failed to load translations for locale ${locale}:`, error);
     // En cas d'erreur, les textes anglais (la langue demandée reste celle de l'interface).
-    return { messages: await messagesOf('en'), locale };
+    return { messages: await messagesOf('en'), locale, timeZone };
   }
 });

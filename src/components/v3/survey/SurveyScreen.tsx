@@ -279,7 +279,7 @@ function StepQuestions({
  * d'une sous-page des Réglages sur mobile ; sur desktop, dans le panneau, la carte seule derrière, un titre
  * et une ✕ (Échap aussi).
  *
- * Une seule suite de quatre parties (Contexte, Expérience, Confiance, Pour la suite), « Étape n sur 4 », puis
+ * Une seule suite de cinq parties (Contexte, Expérience, Vos notes, Confiance, Pour la suite ; 17/12), « Étape n sur 5 », puis
  * « Merci ». Une partie = un événement Umami (`SURVEY_STEPS[].event`, réponses en codes, curseurs en
  * nombres, `version`), envoyé par nous au « Suivant » / « Envoyer » : on attend le 200 du relais avant de
  * passer à la suite, sinon la modale d'erreur des Réglages et son « Réessayer ». Une partie envoyée reste

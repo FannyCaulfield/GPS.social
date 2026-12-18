@@ -284,6 +284,23 @@ export async function createBlueskyOAuthClient(): Promise<NodeOAuthClient> {
   return cachedClientPromise;
 }
 
+/**
+ * Déliaison de Bluesky : la session OAuth (jetons DPoP) ne reste pas en base. Effacée chez nous
+ * (Postgres, puis le cache Redis) ; pas de révocation chez Bluesky : elle couperait aussi le lot que le
+ * worker a peut-être en main, qui finirait en « reconnexion requise », et sans le jeton de rafraîchissement
+ * plus personne ne peut prolonger le jeton d'accès. Seul l'effacement en Postgres lève : la route répond
+ * alors 500 plutôt que « délié » avec des jetons encore stockés.
+ */
+export async function deleteBlueskySession(did: string): Promise<void> {
+  await queryNextAuth(`DELETE FROM "next-auth".bluesky_oauth_sessions WHERE did = $1`, [did]);
+  try {
+    const { getRedis } = await import("../services/redisClient");
+    await getRedis().del(`bsky:session:${did}`);
+  } catch (e: any) {
+    logger.logWarning("BlueskyOAuthClient", "deleteBlueskySession", "Redis session cache not cleared", undefined, { did, error: e?.message ?? String(e) });
+  }
+}
+
 // Reads the stored OAuth session directly from Postgres (the single source of
 // truth) and decrypts it. Use this to extract rotated tokens / scope after a
 // refresh instead of relying on a Redis cache, which can be stale and would

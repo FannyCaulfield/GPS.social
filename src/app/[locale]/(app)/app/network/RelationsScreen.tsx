@@ -7,7 +7,7 @@ import { useRelationsMap } from '@/components/v3/RelationsMapState';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { relationsMapTab } from '@/lib/v3/relationsMap';
 import { UnreachableSheet, type UnreachableSheetContentProps } from '@/components/v3/relations/UnreachableSheet';
-import { SettingsErrorMessage } from '@/components/v3/settings/SettingsErrorModal';
+import { SettingsErrorMessage, SettingsErrorModal, type SettingsFailure } from '@/components/v3/settings/SettingsErrorModal';
 import { ConnectNetworkBlock } from '@/components/v3/relations/ConnectNetworkBlock';
 import { ContactRow, contactDisplayName, type ContactRowFollowState } from '@/components/v3/relations/ContactRow';
 import { ContactRowSkeleton } from '@/components/v3/relations/ContactRowSkeleton';
@@ -18,7 +18,7 @@ import { useProfileReturn } from '@/hooks/useProfileReturn';
 import { rememberProfileOpen } from '@/lib/v3/ficheBack';
 import { UnfollowSheets, useProfileUnfollow } from '@/components/v3/relations/UnfollowSheets';
 import { useAuthorLastPost } from '@/hooks/useFeedAuthor';
-import { ArchiveImportBanner, FollowJobBanner, ReauthBanner } from '@/components/v3/relations/RelationsBanners';
+import { ArchiveImportBanner, AutoFollowConfirm, AutoFollowNote, FollowJobBanner, ReauthBanner } from '@/components/v3/relations/RelationsBanners';
 import { RelationsEmptyState } from '@/components/v3/relations/RelationsEmptyState';
 import { RelationsSectionTitle, RelationsShowMore } from '@/components/v3/relations/RelationsSections';
 import { RelationsSubHeader } from '@/components/v3/relations/RelationsSubHeader';
@@ -41,12 +41,17 @@ import type { FollowJobView } from '@/lib/types/followJob';
 import type { MyNetworkItem, MyNetworkTab } from '@/lib/types/myNetwork';
 import type { GlobalStats, RelationsCounts } from '@/lib/types/stats';
 import { apiRequest } from '@/lib/v3/apiRequest';
+import { confirmAutomaticFollow, isSilentFollowJob, startAutomaticFollow } from '@/lib/v3/automaticFollow';
+import { setAutomaticReconnect } from '@/lib/services/settingsService';
+import { readTipsState, TIPS_CHANGE_EVENT, type TipsState } from '@/lib/v3/tips';
 import { clearAppReturn, markAppReturn } from '@/lib/v3/appReturn';
 import { archivePagePath, archivesToOffer, dismissArchiveBanner, readArchiveBannerDismissed } from '@/lib/v3/archiveImport';
 import { useAppStatus } from '@/hooks/useAppStatus';
 import { useArchiveImportProgress } from '@/hooks/useArchiveImportProgress';
 import {
   arrivalTab,
+  autoConfirmVisible,
+  catchupWanted,
   isToFollowEmpty,
   loadSelection,
   reauthProviders,
@@ -73,10 +78,18 @@ import { identityIdFromKey } from '@/lib/v3/unfollow';
  *
  * - En-tête : GET /api/stats/total (57,7 M, + N en 24 h) ; en échec, les chiffres disparaissent.
  *   La prise = `automatic_reconnect`, elle mène aux Réglages.
- * - Onglets (relationTabs) : sans reconnexion automatique, À suivre · Lien mutuel · Suivi · Vous
- *   suit, arrivée sur À suivre ; avec, sans À suivre, arrivée sur Suivi. À suivre disparaît quand
- *   sa première page n'a ni `items` ni `unlinked` (elle est lue dès l'arrivée, quel que soit
- *   l'onglet). Point = contact devenu suivable depuis la dernière visite d'À suivre (localStorage).
+ * - Onglets (relationTabs) : À suivre · Lien mutuel · Suivi · Vous suit ; arrivée sur À suivre sans
+ *   reconnexion automatique, sur Suivi avec. À suivre disparaît quand sa première page n'a ni `items` ni
+ *   `unlinked` (elle est lue dès l'arrivée, quel que soit l'onglet) ; en reconnexion automatique, il ne
+ *   paraît qu'une fois lu non vide (17/12), avec une ligne en tête (AutoFollowNote).
+ * - Reconnexion automatique (17/12) : rattrapage à l'arrivée (catchupWanted → POST /api/follow-jobs
+ *   { automatic: 'catchup' }, le serveur décide) ; le job lancé sans clic n'ouvre pas sa sheet, le bandeau
+ *   suffit.
+ * - La question « on continue ? » (18/12, `autoConfirmDue`, lue côté serveur) : tant qu'elle attend, l'écran
+ *   est celui du mode manuel (onglets, arrivée sur À suivre, aucun rattrapage) ; elle se montre en tête d'À
+ *   suivre, à la place d'AutoFollowNote, après les astuces de l'écran (`autoConfirmVisible`). « Oui » → POST
+ *   /api/users/automatic-reconnect/confirm puis le rattrapage ; « Non » → le réglage éteint (la route des
+ *   Réglages). L'onglet ouvert ne bouge pas à la réponse.
  * - Listes : GET /api/my_network, keyset, la suite au défilement ; pas de cache (v1). Vous suit :
  *   « Communautés de vos followers » (GET /api/graph/followers-community-stats) au-dessus ; un clic
  *   sur une pastille réduit la liste à sa communauté (`community`, 090), un second l'enlève ; le
@@ -121,11 +134,14 @@ function useHeaderStats(): HeaderStats {
 
 export function RelationsScreen({
   autoReconnect,
+  autoConfirmDue = false,
   reconnect,
   mastodonInstance = null,
   initialTab = null,
 }: {
   autoReconnect: boolean;
+  /** La question « on continue ? » attend la réponse de la personne (`followJobService.automaticConfirmDue`, 18/12). */
+  autoConfirmDue?: boolean;
   reconnect: RelationsReconnectTargets;
   /** Hôte de l'instance Mastodon liée : « Injoignable depuis … » (050). */
   mastodonInstance?: string | null;
@@ -142,11 +158,29 @@ export function RelationsScreen({
   // Arrivé ici au retour d'un détour par l'onboarding : le marqueur a servi.
   useEffect(() => clearAppReturn(), []);
 
+  /* ── La question « on continue ? » (Fanny, 18/12) ───────────────────────── */
+
+  // La réponse donnée sur cet écran ; oubliée quand la page relue (router.refresh) change le réglage ou la question.
+  const [confirmAnswer, setConfirmAnswer] = useState<'yes' | 'no' | null>(null);
+  useEffect(() => setConfirmAnswer(null), [autoReconnect, autoConfirmDue]);
+  const confirmPending = autoReconnect && autoConfirmDue && confirmAnswer === null;
+  // Tant que la question attend (ou après « Non »), rien ne part sans clic : l'écran est celui du mode manuel.
+  const followsAutomatically = autoReconnect && !confirmPending && confirmAnswer !== 'no';
+  // Les astuces vues sur l'appareil : la question passe après celles de Relations.
+  const [tipsState, setTipsState] = useState<TipsState | null>(null);
+  useEffect(() => {
+    const sync = () => setTipsState(readTipsState());
+    sync();
+    window.addEventListener(TIPS_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(TIPS_CHANGE_EVENT, sync);
+  }, []);
+
   /* ── Onglets ─────────────────────────────────────────────────────────── */
 
-  const toFollow = useMyNetworkList(autoReconnect ? null : 'to_follow');
-  const toFollowEmpty = !autoReconnect && toFollow.status === 'ready' && toFollow.firstPage ? isToFollowEmpty(toFollow.firstPage) : null;
-  const tabs = relationTabs(autoReconnect, toFollowEmpty);
+  // Lu dans les deux modes (17/12) : en reconnexion automatique aussi, « À suivre » paraît s'il n'est pas vide.
+  const toFollow = useMyNetworkList('to_follow');
+  const toFollowEmpty = toFollow.status === 'ready' && toFollow.firstPage ? isToFollowEmpty(toFollow.firstPage) : null;
+  const tabs = relationTabs(followsAutomatically, toFollowEmpty);
   const [chosenTab, setChosenTab] = useState<MyNetworkTab | null>(initialTab);
   // `?tab=` a servi : retiré de l'adresse (un rechargement repartirait sur l'onglet d'arrivée).
   useEffect(() => {
@@ -160,7 +194,7 @@ export function RelationsScreen({
   // Desktop, DK5 (06/11) : ou une sous-communauté de cette communauté (122), posée par
   // « Voir les N dans le panneau → » de la modale de la carte.
   const [subFilter, setSubFilter] = useState<string | null>(null);
-  const activeTab = chosenTab && tabs.includes(chosenTab) ? chosenTab : arrivalTab(autoReconnect, toFollowEmpty);
+  const activeTab = chosenTab && tabs.includes(chosenTab) ? chosenTab : arrivalTab(followsAutomatically, toFollowEmpty);
   const other = useMyNetworkList(activeTab === 'to_follow' ? null : activeTab, activeTab === 'followers' ? communityFilter : null, activeTab === 'followers' ? subFilter : null);
   // 052 : « Nouveaux depuis votre dernière visite » (À suivre) et « Suivis ces 7 derniers jours » (Suivi).
   const toFollowNewCount = toFollow.firstPage?.newCount ?? 0;
@@ -279,7 +313,9 @@ export function RelationsScreen({
       // Un job sans aucune cible (« tout suivre » lancé par le réglage, rien à suivre) n'a rien à
       // annoncer : la sheet ne s'ouvre pas d'elle-même (01/10). Déjà ouverte, elle dit « Rien de
       // nouveau à suivre ».
-      if (view.total > 0) setSheetOpen(true);
+      // Un « tout suivre » lancé sans clic (17/12 : rattrapage, fin d'une récupération) non plus : le
+      // bandeau a suffi, les listes relues disent le reste.
+      if (view.total > 0 && !isSilentFollowJob(view.jobId)) setSheetOpen(true);
       void toFollow.reload();
       if (activeTab !== 'to_follow') void other.reload();
       // La fin du job change l'empreinte du cache côté serveur : chiffres recalculés.
@@ -288,6 +324,40 @@ export function RelationsScreen({
     [toFollow, other, activeTab, loadRelationsCounts],
   );
   const followJob = useFollowJob({ onEnded: onJobEnded });
+
+  // Rattrapage (A2, Fanny, 17/12) : reconnexion automatique et des contacts à suivre dans À suivre → « tout
+  // suivre », une fois par ouverture de l'écran. Le serveur relit le réglage, le suivi en cours et le dernier
+  // suivi automatique (24 h) ; le job, s'il part, arrive par useFollowJob (bandeau, sans sheet).
+  const catchupAsked = useRef(false);
+  const toFollowFirstPage = toFollow.status === 'ready' ? toFollow.firstPage : null;
+  useEffect(() => {
+    if (catchupAsked.current || !catchupWanted(followsAutomatically, toFollowFirstPage, followJob.active)) return;
+    catchupAsked.current = true;
+    void startAutomaticFollow('catchup', appStatus?.store);
+  }, [followsAutomatically, toFollowFirstPage, followJob.active, appStatus]);
+
+  // La question « on continue ? » : vue une fois par ouverture ; « Oui » l'enregistre puis le rattrapage part
+  // (l'effet ci-dessus), « Non » éteint le réglage. L'onglet ouvert est gardé (sinon l'arrivée passerait à Suivi).
+  const [confirmBusy, setConfirmBusy] = useState<'yes' | 'no' | null>(null);
+  const [confirmFailure, setConfirmFailure] = useState<SettingsFailure | null>(null);
+  const answerConfirm = async (answer: 'yes' | 'no', retried = false) => {
+    if (confirmBusy) return;
+    if (retried) trackUmami('relations_auto_confirm_retry');
+    setConfirmBusy(answer);
+    const result = answer === 'yes' ? await confirmAutomaticFollow() : await setAutomaticReconnect(false);
+    setConfirmBusy(null);
+    if (!result.ok) {
+      trackUmami('relations_auto_confirm_error', { code: result.code });
+      setConfirmFailure({ code: result.code, retry: () => void answerConfirm(answer, true) });
+      return;
+    }
+    trackUmami(answer === 'yes' ? 'relations_auto_confirm_yes' : 'relations_auto_confirm_no');
+    setChosenTab(activeTab);
+    // « Oui » sur un réglage éteint entre-temps (autre onglet) : rien d'écrit, l'écran repasse en mode manuel.
+    setConfirmAnswer(answer === 'yes' && result.data === true ? 'yes' : 'no');
+    // Le réglage et la question sont lus côté serveur : la page relue (et le cache de 30 s du navigateur vidé).
+    router.refresh();
+  };
 
   // Job arrêté (reconnexion automatique désactivée) : le worker finit son lot après l'arrêt. Une
   // relecture des listes et du compteur, une minute après l'arrêt — seulement dans ce cas (01/10).
@@ -343,6 +413,15 @@ export function RelationsScreen({
     saveSelection(selection);
   }, [selection]);
   const selecting = activeTab === 'to_follow' && selection !== null;
+
+  // La question « on continue ? » à l'écran : en tête d'À suivre, hors sélection (`autoConfirmVisible`).
+  const confirmVisible = activeTab === 'to_follow' && !selecting && autoConfirmVisible(confirmPending, toFollowEmpty, tipsState);
+  const confirmShown = useRef(false);
+  useEffect(() => {
+    if (!confirmVisible || confirmShown.current) return;
+    confirmShown.current = true;
+    trackUmami('relations_auto_confirm_shown');
+  }, [confirmVisible]);
   // La barre ne revient en bas qu'à la vraie fin : pas pendant que la suite se charge.
   const chrome = useScrollChrome(!selecting, !list.nextCursor || list.moreCode !== null);
   const selectable = useMemo(
@@ -492,7 +571,10 @@ export function RelationsScreen({
         <RelationsTitle counts={relationsCounts} jobRunning={followJob.active} onOpenJob={() => openJobSheet('title')} />
         <RelationTabs
           // Le tutoriel (10/12) : l'astuce « Vos contacts, retrouvés » montre « À suivre », pas quand la liste est vide.
-          tabs={tabs.map((id) => ({ id, tip: id === 'to_follow' && toFollowEmpty === false ? 'relations_to_follow' : undefined }))}
+          // En reconnexion automatique, son texte dit que GPS.social les suit (17/12).
+          tabs={tabs.map((id) =>
+            id === 'to_follow' && toFollowEmpty === false ? { id, tip: 'relations_to_follow', tipVariant: autoReconnect ? 'auto' : undefined } : { id },
+          )}
           active={activeTab}
           onChange={(tab) => {
             changeTab(tab);
@@ -540,6 +622,13 @@ export function RelationsScreen({
         {reauth.map((provider) => (
           <ReauthBanner key={provider} network={provider} onReconnect={() => void reconnectNetwork(provider)} className="mb-3" />
         ))}
+        {/* En reconnexion automatique (17/12) : la ligne qui dit que GPS.social suit ces personnes ; un suivi
+            en cours, le bandeau juste dessous le montre. */}
+        {activeTab === 'to_follow' && followsAutomatically && !selecting ? <AutoFollowNote running={followJob.active} className="mb-3" /> : null}
+        {/* La question « on continue ? » (18/12), à la place de cette ligne, tant qu'elle attend. */}
+        {confirmVisible ? (
+          <AutoFollowConfirm busy={confirmBusy} onYes={() => void answerConfirm('yes')} onNo={() => void answerConfirm('no')} className="mb-3" />
+        ) : null}
         {followJob.active && followJob.job && !sheetOpen ? (
           <FollowJobBanner job={followJob.job} onOpen={() => openJobSheet('banner')} className="mb-3" />
         ) : null}
@@ -754,6 +843,7 @@ export function RelationsScreen({
         }
       />
       <UnfollowSheets sheets={unfollow.sheets} />
+      <SettingsErrorModal failure={confirmFailure} onClose={() => setConfirmFailure(null)} />
     </div>
   );
 }
