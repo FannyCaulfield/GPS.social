@@ -3,6 +3,7 @@ import logger from '../log_utils'
 import {
   PG_INVALID_PARAMETER_VALUE,
   pgMyNetworkRepository,
+  type MyNetworkPageTab,
   type MyNetworkRow,
   type MyNetworkUnlinkedRow,
 } from '../repositories/network/pg-my-network-repository'
@@ -22,6 +23,15 @@ import { withMemberYoutubeAccount } from '../v3/memberYoutube'
 import { withMemberIdentity, type MemberIdentity } from '../v3/memberIdentity'
 import { profileTwitterIds, withYoutubeChannels } from '../v3/youtubeChannel'
 import { decodeMyNetworkCursor, encodeMyNetworkCursor, type MyNetworkCommunityFilter } from '../v3/myNetworkCursor'
+import {
+  RELATIONS_FILTER_MAX_READS,
+  TO_FOLLOW_FILTER_NETWORKS,
+  networkShown,
+  relationRowShown,
+  restrictNetworks,
+  type NetworkSelection,
+  type RelationsFilterNetwork,
+} from '../v3/networkFilter'
 import { communityCatalogService } from './communityCatalogService'
 import { relationsCountsService } from './relationsCountsService'
 import { graphMapService } from './graphMapService'
@@ -47,6 +57,12 @@ export type MyNetworkQuery = {
    * dans la version en cours. `followers` seulement.
    */
   sub?: string | null
+  /**
+   * Filtrer par plateforme (Fanny, 18/12) : les plateformes cochées (X, Bluesky, Mastodon) ; null = toutes.
+   * Une ligne reste quand la personne a un compte sur l'une d'elles (« À suivre » : une cible Bluesky ou
+   * Mastodon cochée). Tous les onglets.
+   */
+  networks?: NetworkSelection<RelationsFilterNetwork>
 }
 
 /** Une page du bloc « Suivis ces 7 derniers jours » (052), après ses 20 premières lignes. */
@@ -176,6 +192,47 @@ function cursorAfter(tab: MyNetworkTab, last: MyNetworkRow, filter: MyNetworkCom
   })
 }
 
+/**
+ * Une page filtrée par plateforme (18/12) : parcourt les lignes lues (`first`, `limit + 1` lignes) puis la
+ * suite (`fetchAfter`, à partir de la dernière ligne lue), garde celles que `keep` accepte, jusqu'à `limit`
+ * lignes gardées ou `RELATIONS_FILTER_MAX_READS` lectures. `more` : il reste des lignes après la dernière lue
+ * (son curseur). `newCount` (À suivre, 052) : les lignes gardées parmi les `newCount` premières lues.
+ */
+export async function fillFilteredPage(
+  first: MyNetworkRow[],
+  limit: number,
+  newCount: number,
+  keep: (row: MyNetworkRow) => boolean,
+  fetchAfter: (last: MyNetworkRow, n: number) => Promise<MyNetworkRow[]>,
+): Promise<{ rows: MyNetworkRow[]; more: boolean; lastRead: MyNetworkRow | null; newCount: number }> {
+  const rows: MyNetworkRow[] = []
+  let keptNew = 0
+  let read = 0
+  let reads = 1
+  let lastRead: MyNetworkRow | null = null
+  let batch = first
+  for (;;) {
+    const batchMore = batch.length > limit
+    const scan = batchMore ? batch.slice(0, limit) : batch
+    for (let index = 0; index < scan.length; index++) {
+      const row = scan[index]
+      lastRead = row
+      if (keep(row)) {
+        rows.push(row)
+        if (read < newCount) keptNew++
+      }
+      read++
+      if (rows.length === limit) {
+        return { rows, more: index < scan.length - 1 || batchMore, lastRead, newCount: keptNew }
+      }
+    }
+    if (!batchMore || !lastRead) return { rows, more: false, lastRead, newCount: keptNew }
+    if (reads >= RELATIONS_FILTER_MAX_READS) return { rows, more: true, lastRead, newCount: keptNew }
+    reads++
+    batch = await fetchAfter(lastRead, limit + 1)
+  }
+}
+
 /** Les lignes d'aperçu, déjà triées par le SQL, regroupées en un bloc par réseau. */
 function toUnlinkedBlocks(rows: MyNetworkUnlinkedRow[], extras: RowExtras): MyNetworkUnlinkedBlock[] {
   const blocks: MyNetworkUnlinkedBlock[] = []
@@ -286,22 +343,48 @@ export const myNetworkService = {
         }
       }
     } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code
-      if (code === PG_INVALID_PARAMETER_VALUE) throw invalidCursor()
-      if (filter && code === PG_QUERY_CANCELED) {
-        throw new ApiError(503, 'ERR_SRV_UNAVAILABLE', 'Filtered followers page took too long')
-      }
-      if (filter?.sub && code === PG_UNDEFINED_FUNCTION) {
-        logger.logWarning('Service', 'myNetworkService.getPage',
-          'network.my_network_followers_sub_page missing (122 not applied)', userId)
-        throw new ApiError(503, 'ERR_SRV_UNAVAILABLE', 'Sub-community filter unavailable')
-      }
-      throw error
+      throw pageError(error)
     }
 
-    const hasMore = rows.length > limit
-    const page = hasMore ? rows.slice(0, limit) : rows
-    const last = page[page.length - 1]
+    // Filtrer par plateforme (Fanny, 18/12) : la page se remplit des lignes gardées, en relisant la suite au
+    // besoin (RELATIONS_FILTER_MAX_READS lectures au plus : une page peut sortir courte, son curseur suit la
+    // dernière ligne LUE). Le SQL ne change pas (aucune migration).
+    const networks = query.networks ?? null
+    const filtering = tab === 'to_follow' ? restrictNetworks(networks, TO_FOLLOW_FILTER_NETWORKS) !== null : networks !== null
+    let page: MyNetworkRow[]
+    let hasMore: boolean
+    let last: MyNetworkRow | undefined
+    if (filtering) {
+      const fetchAfter = async (row: MyNetworkRow, n: number): Promise<MyNetworkRow[]> => {
+        try {
+          if (tab === 'to_follow') {
+            if (!row.sort_at || !row.identity_id) return []
+            return (await pgMyNetworkRepository.getToFollowPage(userId, row.sort_at, row.identity_id, n, linked)).rows
+          }
+          if (filter?.sub) return await pgMyNetworkRepository.getFollowersInSubCommunityPage(userId, filter.community, filter.sub, row.segment, row.seg_key, n)
+          if (filter) return await pgMyNetworkRepository.getFollowersInCommunityPage(userId, filter.community, row.segment, row.seg_key, n)
+          return await pgMyNetworkRepository.getPage(userId, tab as MyNetworkPageTab, row.segment, row.seg_key, n)
+        } catch (error) {
+          throw pageError(error)
+        }
+      }
+      const filled = await fillFilteredPage(rows, limit, newCount, (row) => relationRowShown(tab, row, networks), fetchAfter)
+      page = filled.rows
+      hasMore = filled.more
+      last = filled.lastRead ?? undefined
+      newCount = filled.newCount
+      unlinkedRows = unlinkedRows.filter(block => networkShown(restrictNetworks(networks, TO_FOLLOW_FILTER_NETWORKS), block.network))
+      if (recent) {
+        // « Suivis ces 7 derniers jours » sous le filtre : ses seules lignes gardées, sans suite (la liste
+        // principale, filtrée elle aussi, a tout ; choix de la session, 18/12).
+        const items = recent.items.filter(item => relationRowShown(tab, item, networks))
+        recent = { count: items.length, items, nextCursor: null }
+      }
+    } else {
+      hasMore = rows.length > limit
+      page = hasMore ? rows.slice(0, limit) : rows
+      last = page[page.length - 1]
+    }
     const extras = await extrasOf(userId, [...page, ...unlinkedRows.map(unlinked => unlinked.row)])
 
     return {
@@ -311,6 +394,21 @@ export const myNetworkService = {
       linked,
       ...(withUnlinked ? { unlinked: toUnlinkedBlocks(unlinkedRows, extras), newCount } : {}),
       ...(recent ? { recent } : {}),
+    }
+
+    /** Les erreurs de la base d'une page (la première lecture et les suivantes d'une page filtrée). */
+    function pageError(error: unknown): unknown {
+      const code = (error as { code?: unknown } | null)?.code
+      if (code === PG_INVALID_PARAMETER_VALUE) return invalidCursor()
+      if (filter && code === PG_QUERY_CANCELED) {
+        return new ApiError(503, 'ERR_SRV_UNAVAILABLE', 'Filtered followers page took too long')
+      }
+      if (filter?.sub && code === PG_UNDEFINED_FUNCTION) {
+        logger.logWarning('Service', 'myNetworkService.getPage',
+          'network.my_network_followers_sub_page missing (122 not applied)', userId)
+        return new ApiError(503, 'ERR_SRV_UNAVAILABLE', 'Sub-community filter unavailable')
+      }
+      return error
     }
   },
 

@@ -2,6 +2,7 @@
 
 import clsx from 'clsx';
 import { useFormatter, useTranslations } from 'next-intl';
+import type { ReactNode } from 'react';
 import { AppScreenTitle } from '@/components/v3/AppScreenTitle';
 import { Spinner } from '@/components/v3/ui/Spinner';
 import type { RelationsCounts } from '@/lib/types/stats';
@@ -15,16 +16,19 @@ import type { RelationsCounts } from '@/lib/types/stats';
  * Le cercle à côté du titre (CircleNotch, écran de sélection 51:12337) = un job de follow tourne
  * (connu par le SSE `followJob`, décidé le 29/09) : il est affiché dans tous les onglets, et
  * rouvre la sheet du job. Interprétation de la maquette.
+ * `action` (18/12) : le rond « Plateformes » (filtrer par plateforme), calé à droite de la ligne.
  */
 export function RelationsTitle({
   counts = null,
   jobRunning = false,
   onOpenJob,
+  action,
   className,
 }: {
   counts?: RelationsCounts | null;
   jobRunning?: boolean;
   onOpenJob?: () => void;
+  action?: ReactNode;
   className?: string;
 }) {
   const t = useTranslations('v3Relations');
@@ -55,6 +59,7 @@ export function RelationsTitle({
           <Spinner />
         </button>
       ) : null}
+      {action ? <span className="ml-auto flex shrink-0 items-center">{action}</span> : null}
     </div>
   );
 }

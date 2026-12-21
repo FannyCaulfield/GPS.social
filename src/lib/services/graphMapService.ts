@@ -47,6 +47,7 @@ import type {
   GraphMapNamesResponse,
   GraphMapScreenResponse,
   GraphMapTileResponse,
+  MapDegreeSource,
   GraphVersion,
 } from '@/lib/types/graphMap'
 import { MAP_CLUSTERS_REVISION, MAP_COMMUNITIES_REVISION, MAP_NODES_REVISION } from '@/lib/types/graphMap'
@@ -88,7 +89,8 @@ const CLUSTERS_TTL_SECONDS = 24 * 3600
 const CLUSTERS_ESTIMATED_TTL_SECONDS = 300
 const clustersKey = (version: number) => `graph:map:clusters:${version}:r${MAP_CLUSTERS_REVISION}`
 const BASE_TTL_SECONDS = 24 * 3600
-const baseKey = (version: number) => `graph:map:base:${version}:r${MAP_NODES_REVISION}`
+const baseKey = (version: number, degree: MapDegreeSource = 'twitter') =>
+  `graph:map:base:${version}:r${MAP_NODES_REVISION}${degree === 'bm' ? ':bm' : ''}`
 const NAMES_TTL_SECONDS = 300
 const namesKey = (version: number) => `graph:map:names:${version}`
 const ME_TTL_SECONDS = 1800
@@ -323,21 +325,24 @@ export const graphMapService = {
     }, compute)
   },
 
-  /** Le fond de la version en cours. null : aucune version en cours. */
-  async base(): Promise<GraphMapBaseResponse | null> {
+  /**
+   * Le fond de la version en cours, au degré demandé (`bm` : 199). null : aucune version en cours.
+   * Un degré `bm` servi en Twitter (199 absente) n'est pas gardé dans Redis.
+   */
+  async base(degree: MapDegreeSource = 'twitter'): Promise<GraphMapBaseResponse | null> {
     const version = await this.currentVersion()
     if (version) {
-      const cached = parseCached<GraphMapBaseResponse>(await readCache(baseKey(version.id)), 'nodes')
+      const cached = parseCached<GraphMapBaseResponse>(await readCache(baseKey(version.id, degree)), 'nodes')
       if (cached) return cached
     }
-    const response = await capped('Graph map base', () => pgGraphMapRepository.base())
-    if (response) await writeCache(baseKey(response.version.id), response, BASE_TTL_SECONDS)
+    const response = await capped('Graph map base', () => pgGraphMapRepository.base(degree))
+    if (response && (response.degree ?? 'twitter') === degree) await writeCache(baseKey(response.version.id, degree), response, BASE_TTL_SECONDS)
     return response
   },
 
-  /** Une tuile de la version en cours (sans Redis). null : aucune version en cours. */
-  async tile(z: number, tx: number, ty: number): Promise<GraphMapTileResponse | null> {
-    const response = await capped('Graph map tile', () => pgGraphMapRepository.tile(z, tx, ty))
+  /** Une tuile de la version en cours (sans Redis), au degré demandé. null : aucune version en cours. */
+  async tile(z: number, tx: number, ty: number, degree: MapDegreeSource = 'twitter'): Promise<GraphMapTileResponse | null> {
+    const response = await capped('Graph map tile', () => pgGraphMapRepository.tile(z, tx, ty, degree))
     return response ? { ...response, z, tx, ty } : null
   },
 

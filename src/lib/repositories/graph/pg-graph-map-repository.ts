@@ -25,6 +25,7 @@ import type {
   GraphMapRelationTab,
   GraphMapScreenAccount,
   GraphVersion,
+  MapDegreeSource,
 } from '@/lib/types/graphMap'
 import {
   MAP_RELATION_NAMES_MAX,
@@ -76,8 +77,12 @@ const PG_INVALID_PARAMETER_VALUE = '22023'
 /** Une identité (uuid, en minuscules) : la seule clé d'un nom des onglets de Relations (124). */
 const IDENTITY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-/** Niveaux de tuiles : 2^z tuiles par côté du carré [0, 1]². */
-export const MAP_TILE_MIN_Z = 3
+/**
+ * Niveaux de tuiles : 2^z tuiles par côté du carré [0, 1]². Le niveau 2 (17/12, réunion : les comptes
+ * dès l'échelle des sous-communautés, et le mode expert) : 16 tuiles qui couvrent tout l'écran de loin ;
+ * l'échelle Réseau seule part toujours du niveau 3.
+ */
+export const MAP_TILE_MIN_Z = 2
 export const MAP_TILE_MAX_Z = 8
 
 type VersionRow = { id: number | string; calculated_at: Date | string }
@@ -154,11 +159,35 @@ function toFlatNodes(rows: NodeRow[]): number[] {
  * ils ne sont plus des points de la carte, la place libérée va aux degrés suivants. Un masquage changé
  * en base : monter MAP_NODES_REVISION (nginx garde ces réponses 7 jours, Redis le fond 24 h).
  */
+/** Les nœuds lus : `degree` présent (`bm`) seulement quand le degré Bluesky + Mastodon est servi. */
+type MapNodesRead = { version: GraphVersion; nodes: number[]; degree?: 'bm' }
+
 async function readNodes(
   where: string,
   params: number[],
   limit: number,
-): Promise<{ version: GraphVersion; nodes: number[] } | null> {
+  degree: MapDegreeSource = 'twitter',
+): Promise<MapNodesRead | null> {
+  try {
+    return await readNodesWith(where, params, limit, degree)
+  } catch (error) {
+    // 199 pas appliquée : le degré Twitter, un avertissement (la route ne le garde pas en cache).
+    if (degree === 'bm' && (error as { code?: unknown } | null)?.code === PG_UNDEFINED_TABLE) {
+      logger.logWarning('Repository', 'pgGraphMapRepository.readNodes', 'graph.node_degrees_bm missing (199 not applied)', 'system')
+      return readNodesWith(where, params, limit, 'twitter')
+    }
+    throw error
+  }
+}
+
+async function readNodesWith(
+  where: string,
+  params: number[],
+  limit: number,
+  degree: MapDegreeSource,
+): Promise<MapNodesRead | null> {
+  // Le degré Bluesky + Mastodon (199) : lu à côté, la coupe reste sur le degré Twitter.
+  const bm = degree === 'bm'
   return transactionGraph(async (client) => {
     await client.query(`SET LOCAL statement_timeout = ${MAP_READ_TIMEOUT_MS}`)
     const res = await client.query<NodeRow>(
@@ -169,21 +198,24 @@ async function readNodes(
          JOIN v ON c.nodes_table = v.nodes_table
          WHERE (to_jsonb(c) ->> 'hidden')::boolean IS TRUE
        )
-       SELECT v.id, v.calculated_at, n.x, n.y, n.community, n.degree
+       SELECT v.id, v.calculated_at, n.x, n.y, n.community, ${bm ? 'COALESCE(d.degree, 0)' : 'n.degree'} AS degree
        FROM v
        CROSS JOIN h
        LEFT JOIN LATERAL (
-         SELECT g.x, g.y, g.community, g.degree
+         SELECT ${bm ? 'g.id, ' : ''}g.x, g.y, g.community, g.degree
          FROM ${GRAPH_CURRENT_RELATION} g
          WHERE g.x IS NOT NULL AND g.y IS NOT NULL AND g.community IS NOT NULL
            AND g.community <> ALL (h.ids) ${where}
          ORDER BY g.degree DESC NULLS LAST, g.x, g.y
          LIMIT ${limit}
-       ) n ON true`,
+       ) n ON true${bm ? `
+       LEFT JOIN graph.node_degrees_bm d ON d.nodes_table = v.nodes_table AND d.id = n.id` : ''}`,
       params,
     )
     if (res.rows.length === 0) return null
-    return { version: toVersion(res.rows[0]), nodes: toFlatNodes(res.rows.filter((r) => r.x !== null)) }
+    const read = { version: toVersion(res.rows[0]), nodes: toFlatNodes(res.rows.filter((r) => r.x !== null)) }
+    // `degree` seulement quand le degré Bluesky + Mastodon est servi : sans lui, le degré Twitter.
+    return bm ? { ...read, degree: 'bm' } : read
   })
 }
 
@@ -504,9 +536,9 @@ export const pgGraphMapRepository = {
   },
 
   /** Le fond : les MAP_BASE_LIMIT plus gros degrés de la version en cours. null : aucune version. */
-  async base(): Promise<{ version: GraphVersion; nodes: number[] } | null> {
+  async base(degree: MapDegreeSource = 'twitter'): Promise<MapNodesRead | null> {
     try {
-      return await readNodes('', [], MAP_BASE_LIMIT)
+      return await readNodes('', [], MAP_BASE_LIMIT, degree)
     } catch (error) {
       logger.logError('Repository', 'pgGraphMapRepository.base',
         error instanceof Error ? error.message : String(error), 'system')
@@ -518,13 +550,14 @@ export const pgGraphMapRepository = {
    * Une tuile : x dans [tx, tx + 1) / 2^z, y dans [ty, ty + 1) / 2^z (coordonnées du graphe, avant
    * la rotation de la carte), ses MAP_TILE_LIMIT plus gros degrés. Index (x, y) : migration 073.
    */
-  async tile(z: number, tx: number, ty: number): Promise<{ version: GraphVersion; nodes: number[] } | null> {
+  async tile(z: number, tx: number, ty: number, degree: MapDegreeSource = 'twitter'): Promise<MapNodesRead | null> {
     const size = 1 / 2 ** z
     try {
       return await readNodes(
         'AND g.x >= $1 AND g.x < $2 AND g.y >= $3 AND g.y < $4',
         [tx * size, (tx + 1) * size, ty * size, (ty + 1) * size],
         MAP_TILE_LIMIT,
+        degree,
       )
     } catch (error) {
       logger.logError('Repository', 'pgGraphMapRepository.tile',

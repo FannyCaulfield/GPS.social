@@ -264,6 +264,11 @@ function umamiEventList() {
     ...TIP_HANDOFF_EVENTS,
     'settings_tutorial_on',
     'settings_tutorial_off',
+    // Le mode expert de la carte (Fanny, 18/12) : l'interrupteur des Réglages (la valeur posée sur
+    // l'appareil) ; la carte affichée en mode expert, une fois par visite.
+    'settings_map_expert_on',
+    'settings_map_expert_off',
+    'map_expert_view',
     'settings_howto_open',
     'rail_about_howto_click',
     'landing_howto_click',
@@ -401,6 +406,11 @@ function umamiEventList() {
     'relations_profile_open',
     'relations_follow_job_end',
     'relations_followers_community_filter',
+    // Filtrer par plateforme dans Relations (Fanny, 18/12) : les mêmes que le feed, X au lieu de YouTube.
+    'relations_filter_networks_open',
+    ...(['x', 'bluesky', 'mastodon'] as const).flatMap((n) => [`relations_filter_network_${n}_on` as const, `relations_filter_network_${n}_off` as const]),
+    'relations_filter_networks_empty',
+    'relations_filter_networks_reset',
     'profile_unfollow_click',
     'relations_unfollow_job_end',
     'feed_like_click',
@@ -620,6 +630,13 @@ function umamiEventList() {
     'feed_filter_verified_on',
     'feed_filter_verified_off',
     'feed_filter_verified_empty',
+    // Filtrer par plateforme (Fanny, 18/12) : le rond touché (la sheet ouverte), chaque case cochée ou
+    // décochée, la liste filtrée vide affichée, « Voir tous les posts » ; pendant qu'une plateforme est
+    // décochée, `viewing_networks` (les cochées, `bluesky,mastodon`) va avec `viewing`.
+    'feed_filter_networks_open',
+    ...(['bluesky', 'mastodon', 'youtube'] as const).flatMap((n) => [`feed_filter_network_${n}_on` as const, `feed_filter_network_${n}_off` as const]),
+    'feed_filter_networks_empty',
+    'feed_filter_networks_reset',
     'feed_load_error',
     'feed_load_retry',
     'feed_action_retry',
@@ -812,8 +829,13 @@ export type UmamiEventData = {
   changed?: boolean | number;
   /** Signalement d'un post (F15 C2a) : le motif choisi. */
   reason?: FeedReportReason;
-  /** Recherche : longueur de la saisie (jamais la saisie), nombre de comptes rendus, chip. */
+  /** Recherche : longueur de la saisie, nombre de comptes rendus, chip. */
   length?: number;
+  /**
+   * Recherche : la saisie elle-même, SEULEMENT dans `search_no_result` (Fanny, 18/12 : savoir ce qui ne
+   * trouve rien du tout), 64 caractères au plus ; jamais dans un autre événement.
+   */
+  query?: string;
   results?: number;
   list?: SearchList;
   /** Recherche : le résultat ouvert, et pour un compte pourquoi il est montrable. */
@@ -843,6 +865,11 @@ export type UmamiEventData = {
    */
   viewing?: FeedTab | MyNetworkTab | MapLevelName | 'list' | SearchList | 'home';
   viewing_community?: number;
+  /**
+   * Feeds, Relations (18/12) : les plateformes cochées (`bluesky,mastodon`) quand une plateforme est décochée,
+   * jointes à `viewing` (pas `networks`, qui dit déjà autre chose sur d'autres événements).
+   */
+  viewing_networks?: string;
   /** Relations : le bloc « Communautés de vos followers » déplié (true) ou replié. */
   open?: boolean;
   /** Feeds, publier un post (04/11) : le nombre d'images jointes, jamais les images. */

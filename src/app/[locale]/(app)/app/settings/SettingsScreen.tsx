@@ -14,6 +14,7 @@ import { SettingsNetworkIcon } from '@/components/v3/settings/SettingsNetworkIco
 import { SettingsRow } from '@/components/v3/settings/SettingsRow';
 import { SettingsAboutRows } from '@/components/v3/settings/SettingsAboutRows';
 import { TutorialSettingsRow } from '@/components/v3/settings/TutorialSettingsRow';
+import { MapExpertSettingsRow } from '@/components/v3/settings/MapExpertSettingsRow';
 import { SurveySettingsRow } from '@/components/v3/survey/SurveyEntries';
 import { SettingsSection } from '@/components/v3/settings/SettingsSection';
 import { AppScreenTitle } from '@/components/v3/AppScreenTitle';
@@ -602,6 +603,8 @@ export function SettingsScreen({
           </div>
           {/* Le tutoriel (10/12) : à la place prévue par la maquette, sous « Visibilité sur le graphe ». */}
           <TutorialSettingsRow />
+          {/* Le mode expert de la carte (Fanny, 18/12) : juste sous le tutoriel, gardé sur l'appareil lui aussi. */}
+          <MapExpertSettingsRow />
           <SettingsRow
             kind="switch"
             label={t('data.automaticReconnect')}

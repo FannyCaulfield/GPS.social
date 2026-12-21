@@ -5,8 +5,6 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { BookmarkButton, MediaTile, PostAge, ReportButton, ShareButton } from '@/components/v3/feed/FeedPostCard';
 import { FeedYoutubePlayer, useFeedVideo } from '@/components/v3/feed/FeedVideoPlayer';
 import { MemberBadge } from '@/components/v3/MemberBadge';
-import { OrganisationTag } from '@/components/v3/OrganisationTag';
-import { feedPostIsOrganisation } from '@/lib/v3/feed';
 import { ContactAvatar } from '@/components/v3/relations/ContactAvatar';
 import { NetworkBadges } from '@/components/v3/relations/NetworkBadges';
 import type { FeedVideoPost } from '@/lib/types/feed';
@@ -95,8 +93,6 @@ export function FeedVideoCard({
         </div>
         <div className="flex min-w-0 items-center gap-2">
           <NetworkBadges networks={['youtube']} />
-          {/* La vidéo d'une personne morale (08/12) : « Organisation ». */}
-          {feedPostIsOrganisation(post) ? <OrganisationTag compact backdrop="surface" /> : null}
           {handle && handle !== name && handle.slice(1) !== name ? <span className="min-w-0 truncate font-body text-micro leading-[normal] font-medium text-subtle">{handle}</span> : null}
         </div>
       </div>

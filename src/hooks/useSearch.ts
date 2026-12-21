@@ -137,8 +137,11 @@ export function useSearch() {
       if (query !== '') {
         const length = [...query].length;
         trackUmami('search_query', { length, results: result.data.accounts.length, list });
-        // Ni compte ni communauté : la saisie ne trouve rien (jamais le texte, sa longueur seulement).
-        if (result.data.accounts.length === 0 && result.data.communities.length === 0) trackUmami('search_no_result', { list, length });
+        // Ni compte ni communauté : la saisie ne trouve rien. `search_no_result` porte la saisie (Fanny, 18/12),
+        // 64 caractères au plus ; le seul événement qui la porte (le relais /api/op la refuse ailleurs).
+        if (result.data.accounts.length === 0 && result.data.communities.length === 0) {
+          trackUmami('search_no_result', { list, length, query: [...query].slice(0, 64).join('') });
+        }
       }
       setVersion((version) => version + 1);
     });

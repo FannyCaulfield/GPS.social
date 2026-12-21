@@ -77,13 +77,22 @@ export function publicAlternates(path: string, locale: string) {
   };
 }
 
+/**
+ * Les routes de lecture qu'une page ouverte appelle pour se dessiner : la carte de `/discover` (communautés, tuiles,
+ * noms) et ses fiches. Sans elles, Google voyait la page avec le message d'erreur de la carte à la place de la carte
+ * et la classait en « soft 404 » (Search Console, 21/12/2026). Déjà publiques et sans compte ; celles de
+ * `/api/discover/` répondent `X-Robots-Tag: noindex`. Le reste de `/api/` reste fermé.
+ */
+export const RENDER_API_PATHS = ['/api/graph/v3/', '/api/discover/'] as const;
+
 /** Les règles de `robots.txt`, sans l'adresse du sitemap (`src/app/robots.ts`). */
 export function robotsRules(indexed: boolean): { allow?: string[]; disallow: string[] } {
   if (!indexed) return { disallow: ['/'] };
   return {
-    allow: INDEXED_LOCALES.flatMap((locale) => INDEXED_PATHS.map((path) => `/${locale}${path}`)),
+    allow: [...INDEXED_LOCALES.flatMap((locale) => INDEXED_PATHS.map((path) => `/${locale}${path}`)), ...RENDER_API_PATHS],
     // Le reste de chaque langue : l'app, l'onboarding, l'admin, les pages d'essai. Google suit la règle la plus
-    // longue : `/fr/landing` l'emporte sur `/fr/`. `/_next/` reste ouvert : Google en a besoin pour dessiner.
+    // longue : `/fr/landing` l'emporte sur `/fr/`, `/api/discover/` sur `/api/`. `/_next/` reste ouvert : Google en a
+    // besoin pour dessiner.
     disallow: ['/fr/', '/en/', '/es/', '/it/', '/de/', '/sv/', '/pt/', '/api/', '/umami'],
   };
 }

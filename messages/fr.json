@@ -136,8 +136,8 @@
       "action": "Réessayer plus tard"
     },
     "ERR_FEED_FILTER_UNAVAILABLE": {
-      "title": "Le filtre « Vérifiés » n’est pas encore disponible",
-      "body": "Le service qui prépare les feeds ne sait pas encore garder les seuls comptes vérifiés. Réessayez plus tard, ou voyez tous les posts.",
+      "title": "Ce filtre n’est pas encore disponible",
+      "body": "Le service qui prépare les feeds ne sait pas encore appliquer ce filtre (comptes vérifiés ou plateformes). Réessayez plus tard, ou voyez tous les posts.",
       "action": "Réessayer"
     },
     "ERR_FEED_SERVICE_UNAVAILABLE": {
@@ -745,6 +745,8 @@
       "graphVisibilityDescription": "Votre nom est affiché sur le graphe pour les autres comptes",
       "tutorial": "Tutoriel d’utilisation",
       "tutorialDescription": "Montrer une astuce la première fois que vous ouvrez un écran. Rallumé : toutes les astuces reviennent.",
+      "mapExpert": "Carte en mode expert",
+      "mapExpertDescription": "La carte sans les bulles : tous les comptes en points, à la couleur de leur communauté, avec le nom des communautés. Gardé sur cet appareil.",
       "newsletters": "Newsletters",
       "automaticReconnect": "Reconnexion automatique",
       "automaticReconnectDescription": "Suivre les comptes dès qu’ils deviennent disponibles",
@@ -879,6 +881,11 @@
       "intro": "Ce qui a changé sur GPS.social, version après version, depuis la 3.0. Le détail technique est sur <link>le dépôt GitLab</link>.",
       "version": "Version {version}",
       "versions": {
+        "v3_1_11": {
+          "platformFilter": "Filtrer par plateforme : dans le feed (Bluesky, Mastodon, YouTube) et dans Relations (X, Bluesky, Mastodon), un bouton « Plateformes » ne garde que celles que vous cochez, une ou plusieurs à la fois.",
+          "organisationTag": "Le mot « Organisation » ne s’affiche plus à côté du nom d’une personne morale ; les badges Certifié et Vérifié restent.",
+          "botWelcome": "Accompagnement personnalisé : le message d’accueil du bot n’arrive plus qu’une seule fois."
+        },
         "v3_1_10": {
           "autoFollow": "Reconnexion automatique : les contacts arrivés depuis sont suivis aussi ; si vous l’aviez activée avant cette version, l’app vous demande d’abord si vous voulez continuer.",
           "followPace": "Sur Bluesky, les abonnements partent à un rythme qui protège votre compte (400 par jour au plus), et un suivi en pause explique pourquoi.",
@@ -1557,6 +1564,12 @@
       "mutual": {
         "title": "Aucun lien mutuel pour l’instant",
         "body": "Un lien mutuel apparaît quand vous vous suivez l’un l’autre."
+      },
+      "networks": {
+        "title": "Personne sur ces plateformes ici",
+        "body": "Aucune personne de cette liste n’a de compte sur {networks}.",
+        "bodyToFollow": "Personne à suivre sur {networks} pour l’instant.",
+        "clear": "Voir tout le monde"
       }
     },
     "loading": "Chargement des relations…",
@@ -1717,7 +1730,9 @@
     },
     "backToRelations": "Retour aux relations",
     "loadMoreError": "La suite n’a pas pu être chargée.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "networksIntro": "Montrer les personnes présentes sur :",
+    "networksToFollowNote": "Dans « À suivre », on suit sur Bluesky ou Mastodon : X n’y est pas."
   },
   "v3Feed": {
     "title": "Mes feeds",
@@ -1726,7 +1741,9 @@
     "header": {
       "label": "Activité des feeds",
       "windowPosts": "{count, plural, one {<n>#</n> <b>nouveau post</b> en 48 h} other {<n>#</n> <b>nouveaux posts</b> en 48 h}}",
-      "windowPostsVerified": "{count, plural, one {<n>#</n> <b>nouveau post</b> d’un compte vérifié en 48 h} other {<n>#</n> <b>nouveaux posts</b> de comptes vérifiés en 48 h}}"
+      "windowPostsVerified": "{count, plural, one {<n>#</n> <b>nouveau post</b> d’un compte vérifié en 48 h} other {<n>#</n> <b>nouveaux posts</b> de comptes vérifiés en 48 h}}",
+      "windowPostsNetworks": "{count, plural, one {<n>#</n> <b>nouveau post</b> sur {networks} en 48 h} other {<n>#</n> <b>nouveaux posts</b> sur {networks} en 48 h}}",
+      "windowPostsVerifiedNetworks": "{count, plural, one {<n>#</n> <b>nouveau post</b> d’un compte vérifié sur {networks} en 48 h} other {<n>#</n> <b>nouveaux posts</b> de comptes vérifiés sur {networks} en 48 h}}"
     },
     "timeline": {
       "now": "Maintenant",
@@ -1788,7 +1805,14 @@
       },
       "retry": "Réessayer",
       "retrying": "Nouvel essai en cours",
-      "showAll": "Voir tous les posts"
+      "showAll": "Voir tous les posts",
+      "noNetworks": {
+        "title": "Pas de post récent sur ces plateformes ici",
+        "titleVerified": "Pas de post récent d’un compte vérifié sur ces plateformes ici",
+        "body": "Personne n’a publié ici ces dernières 48 h sur les plateformes cochées.",
+        "bodyVerified": "Aucun compte certifié ou vérifié n’a publié ici ces dernières 48 h sur les plateformes cochées.",
+        "showAll": "Voir tous les posts"
+      }
     },
     "post": {
       "open": "Ouvrir le post de {name} sur {network}",
@@ -2041,7 +2065,8 @@
       "restrictedTitle": "Post non disponible ici",
       "restrictedBody": "Son auteur ou {network} ne le montre pas en dehors du réseau.",
       "seeOn": "Voir sur {network}"
-    }
+    },
+    "networksIntro": "Montrer les posts de :"
   },
   "v3Search": {
     "title": "Recherche",
@@ -2346,10 +2371,6 @@
       }
     }
   },
-  "v3Organisation": {
-    "tag": "Organisation",
-    "label": "Organisation (personne morale : média, institution, association…)"
-  },
   "v3Invite": {
     "title": "Inviter mon réseau",
     "label": "Inviter mon réseau",
@@ -2508,5 +2529,21 @@
     "replayDone": "C’est noté : les astuces reviendront sur chaque écran.",
     "contact": "Une question ? <link>Contacter l’équipe</link>",
     "position": "Calculer ma position →"
+  },
+  "v3NetworkFilter": {
+    "title": "Plateformes",
+    "close": "Fermer",
+    "done": "Terminé",
+    "all": "toutes",
+    "buttonLabel": "Plateformes : {networks}",
+    "tooltip": "Choisir les plateformes montrées",
+    "tooltipOn": "Seulement : {networks}",
+    "lastChecked": "Une plateforme au moins reste cochée.",
+    "networks": {
+      "twitter": "X",
+      "bluesky": "Bluesky",
+      "mastodon": "Mastodon",
+      "youtube": "YouTube"
+    }
   }
 }

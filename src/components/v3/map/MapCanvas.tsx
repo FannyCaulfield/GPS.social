@@ -21,6 +21,7 @@ import { FALLBACK_RGB, hueRgb, parseCssColor, type RGB } from '@/lib/v3/map/colo
 import { SubTooltip } from './MapControls';
 import {
   burstRadius,
+  CLUSTER_OVER_ACCOUNTS,
   CLUSTER_STYLE,
   clusterAt,
   HOVERED_CLUSTER_STYLE,
@@ -31,7 +32,8 @@ import {
   type MapCluster,
 } from '@/lib/v3/map/clusters';
 import { shapeAt, type ClusterShapes, type Polygon } from '@/lib/v3/map/shapes';
-import { clampZoom, CLUSTER_LEVEL_ABOVE_FIT, lodAt, MAP_TO_NETWORK_END, MINOR_CLUSTERS_END, nodesOnlyLod, showingAboveFit, zoomBoundsBeside, type MapLevel } from '@/lib/v3/map/lod';
+import { accountNamesFade, accountsArrivalAboveFit, accountsFade, accountsRetreat, clampZoom, CLUSTER_LEVEL_ABOVE_FIT, lodAt, MAP_TO_NETWORK_END, MINOR_CLUSTERS_END, nodesOnlyLod, showingAboveFit, withoutBubbles, zoomBoundsBeside, type MapLevel } from '@/lib/v3/map/lod';
+import type { MapAccountsFrom } from '@/lib/v3/map/mapSettings';
 import {
   bubbleGlide,
   glidedMe,
@@ -46,11 +48,17 @@ import {
   nearLinesFade,
   NETWORK_MAX_ZOOM_ABOVE_FIT,
   NETWORK_STYLE,
-  nodeAlpha,
   nodeGrowth,
-  nodeRadiusAt,
-  relationGrowthPx,
+  sizedNodeAlpha,
+  sizedNodeRadius,
+  degreeRankScale,
+  DEGREE_SIZING,
+  PRELOAD_TILE_Z,
+  sizedRelationGrowthPx,
+  TILE_FAR_MIN_Z,
   positionKey,
+  type NodeSizes,
+  type NodeSizing,
   SELECTION_STYLE,
   selectionFirst,
   type GraphWindow,
@@ -58,7 +66,7 @@ import {
   type MeSpec,
 } from '@/lib/v3/map/network';
 import { FEED_FOLLOW_DWELL_MS, FEED_FOLLOW_GESTURE_PAUSE_MS, FEED_READING_STYLE, isInFollowZone } from '@/lib/v3/map/feedLink';
-import { boundsCenter, cameraOnLayoutChange, cameraTargetFor, fitZoom, focusOfCamera, freshInitialView, interpolateAroundFocus, mapBounds, projectToScreen, rememberedMapView, rememberMapView, toMapSpace, type MapBounds } from '@/lib/v3/map/view';
+import { boundsCenter, cameraOnLayoutChange, cameraTargetFor, fitZoom, focusOfCamera, freshInitialView, interpolateAroundFocus, mapBounds, projectToScreen, rememberedMapView, rememberMapView, toMapSpace, type MapBounds , type MapStretch } from '@/lib/v3/map/view';
 import { readTipsState, tipAnchor, TIPS_CHANGE_EVENT } from '@/lib/v3/tips';
 import { ContactAvatar } from '@/components/v3/relations/ContactAvatar';
 import { MapController } from './MapController';
@@ -168,6 +176,9 @@ type InitialView = {
 type Size = { width: number; height: number };
 type Dot = { position: [number, number]; px: number; id: number };
 type Label = { id: number; position: [number, number]; text: string };
+
+/** Les noms des communautés (échelle Carte ; à tous les zooms en mode expert, où ils se touchent). */
+const BUBBLE_LABEL_LAYER_ID = 'v3-map-bubble-labels';
 type NameDatum = GraphMapName & { p: [number, number]; x: number; y: number; text: string };
 /** L'infobulle d'un nom survolé (desktop, DK3) : un nom de la carte ou de la sélection « @ ». */
 type TooltipName = { key: string; name: string; avatarUrl?: string | null; community: number | null };
@@ -323,11 +334,11 @@ export type MapCanvasProps = {
    */
   textScale?: number;
   /**
-   * Desktop (12/11) : la carte étirée en largeur (view.ts, `autoMapStretch`) ; les données
-   * reçues le sont déjà (CommunityMap), la carte étire ce qu'elle convertit elle-même (fond, tuiles,
-   * noms) et défait l'étirement pour la fenêtre du « @ ». Mobile : 1.
+   * La rotation et l'étirement de la carte (frame.ts ; un facteur seul = tournée, étirée en largeur) : les données
+   * reçues sont déjà converties (CommunityMap), la carte convertit pareil ce qu'elle lit elle-même (fond, tuiles,
+   * noms) et défait la conversion pour la fenêtre du « @ ». Par défaut : tournée, sans étirement.
    */
-  stretch?: number;
+  stretch?: MapStretch;
   /** L'échelle change (au zoom ou par une demande). */
   onLevelChange?: (level: MapLevel) => void;
   /** Thème appliqué : couleurs et police se relisent quand il change. */
@@ -433,6 +444,22 @@ export type MapCanvasProps = {
    * Absent : la carte de l'app, inchangée.
    */
   nodesOnly?: boolean;
+  /**
+   * `/admin` › Réglages › La carte (réunion du 17/12, `mapSettings.ts`) : la taille des comptes selon le
+   * degré (`degree` ; absent : `flat`, la carte d'avant), l'échelle où ils apparaissent (`clusters` : dès
+   * les sous-communautés, par-dessus leurs bulles ; absent : `network`), le degré demandé aux tuiles
+   * (`&deg=bm` ; absent : le degré Twitter).
+   */
+  nodeSizing?: NodeSizing;
+  /** Les rayons des plus petits et des plus gros comptes à l'arrivée (`/admin` › La carte, 18/12). */
+  nodeSizes?: NodeSizes;
+  accountsFrom?: MapAccountsFrom;
+  degreeQuery?: string;
+  /**
+   * Le mode expert (réunion du 17/12, Réglages, sur l'appareil) : la carte sans bulles, les comptes à tous
+   * les zooms, les noms des communautés au milieu de leurs points (un tap sur un nom ouvre sa fiche).
+   */
+  expert?: boolean;
   /** Premier rendu deck.gl avec les bulles posées. */
   onFirstRender: () => void;
   /** WebGL refusé ou contexte perdu. */
@@ -529,6 +556,11 @@ export function MapCanvas({
   tabRelations = null,
   relationNames = null,
   nodesOnly = false,
+  nodeSizing = 'flat',
+  nodeSizes = DEGREE_SIZING,
+  accountsFrom = 'network',
+  degreeQuery = '',
+  expert = false,
   onFirstRender,
   onError,
 }: MapCanvasProps) {
@@ -689,9 +721,27 @@ export function MapCanvas({
   // Niveau de détail quantifié : glissement des bulles, sortie des sous-communautés (C5), puis
   // fondu vers Réseau (`hasClusters` : plus haut, avec le suivi de la caméra).
   const aboveFit = lod / 10;
-  const glide = bubbleGlide(aboveFit);
-  const { mapFade, clusterFade, clusterBurst, minorFade, networkFade } = nodesOnly ? nodesOnlyLod(aboveFit) : lodAt(aboveFit, hasClusters);
+  // Mode expert : les bulles à leur vraie place (les noms des communautés au milieu de leurs points).
+  const glide = expert ? 1 : bubbleGlide(aboveFit);
+  const lodNow = nodesOnly ? nodesOnlyLod(aboveFit) : expert ? withoutBubbles(lodAt(aboveFit, hasClusters)) : lodAt(aboveFit, hasClusters);
+  const { mapFade, clusterFade, clusterBurst, minorFade, networkFade } = lodNow;
   const networkActive = networkFade > 0.01;
+  // Les comptes (17/12) : avec l'échelle Réseau, dès les sous-communautés (`/admin`), ou toujours (expert).
+  const accountsOptions = { accountsFrom, expert: expert && !nodesOnly, hasClusters };
+  const nodesFade = nodesOnly ? networkFade : accountsFade(lodNow, accountsOptions);
+  const nodesActive = nodesFade > 0.01;
+  const nodesArrival = accountsArrivalAboveFit(accountsOptions);
+  // Les noms des comptes (Fanny, 18/12) : en même temps que les comptes quand ceux-ci paraissent dès les
+  // sous-communautés ; sinon (et en mode expert) avec l'échelle Réseau, comme avant.
+  const namesFade = nodesOnly ? networkFade : accountNamesFade(lodNow, accountsOptions);
+  const namesActive = namesFade > 0.01;
+  // Par-dessus les bulles des sous-communautés quand ils les rejoignent (pas en mode expert : sans bulles,
+  // les comptes restent sous les noms des communautés).
+  const nodesOverBubbles = accountsFrom === 'clusters' && !expert && !nodesOnly;
+  // … et en retrait par-dessus elles, à moitié pâles jusqu'à l'échelle Réseau (Fanny, 18/12).
+  const nodesRetreat = nodesOnly ? 1 : accountsRetreat(lodNow, accountsOptions);
+  // Vus de loin (sous-communautés, expert) : les tuiles du niveau 2, qui couvrent l'écran.
+  const tileMinZ = nodesOverBubbles || (expert && !nodesOnly) ? TILE_FAR_MIN_Z : undefined;
   const clusterActive = clusterFade > 0.01;
 
   // Demandes de caméra : une fois par jeton.
@@ -780,7 +830,26 @@ export function MapCanvas({
     for (let i = 0; i + 3 < baseNodes.length; i += 4) keys.add(positionKey(baseNodes[i], baseNodes[i + 1]));
     return { nodes: nodesFromFlat(baseNodes, undefined, stretch), keys };
   }, [baseNodes, stretch]);
-  const tiles = useNetworkTiles({ versionId, active: networkActive && baseNodes !== null, viewRef, size, baseKeys: base.keys, stretch });
+  // Mode expert (Fanny, 18/12) : toute la vue d'ensemble préchargée, les comptes dessinés d'un coup quand elle est là.
+  const { tiles, ready: tilesReady } = useNetworkTiles({
+    versionId, active: nodesActive && baseNodes !== null, viewRef, size, baseKeys: base.keys, stretch, degreeQuery, minZ: tileMinZ,
+    preload: expert,
+  });
+  const nodesShown = nodesActive && (!expert || tilesReady);
+  // Mode expert, taille selon le degré : le rang parmi les comptes préchargés (Fanny, 18/12 : la différence des
+  // tailles dès la vue d'ensemble) ; calculé une fois les préchargées là, stable ensuite.
+  const preloadedKey = useMemo(
+    () => (expert && tilesReady ? tiles.filter((t) => t.tile.z === PRELOAD_TILE_Z).map((t) => t.key).sort().join('|') : ''),
+    [expert, tilesReady, tiles],
+  );
+  const expertDegreeScale = useMemo(() => {
+    if (!preloadedKey || nodeSizing !== 'degree') return null;
+    const degrees = base.nodes.map((n) => n.d);
+    for (const t of tiles) if (t.tile.z === PRELOAD_TILE_Z) for (const n of t.nodes) degrees.push(n.d);
+    return degreeRankScale(degrees);
+    // `tiles` est lu à travers `preloadedKey` : une tuile de détail n'y change rien.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preloadedKey, nodeSizing, base.nodes]);
 
   // Les noms arrivés (compteur `?perf=1`).
   // Compteur de performance (`?perf=1` dans l'adresse) : images par seconde, zoom et nœuds,
@@ -961,6 +1030,15 @@ export function MapCanvas({
     const keys = new Set(placedLabelKeys.map((l) => l.key));
     return clusterLabelCandidates.filter((l) => keys.has(l.key));
   }, [placedLabelKeys, clusterLabelCandidates]);
+  // Les comptes dès les sous-communautés (Fanny, 18/12) : un nom de compte ne cache jamais le nom d'une
+  // sous-communauté — leur place est réservée dans le placement des noms des comptes.
+  const accountNameReserve = useMemo(
+    () =>
+      nodesOverBubbles && clusterActive && placedClusterLabels.length > 0
+        ? { candidates: placedClusterLabels, fontPx: textPx(CLUSTER_STYLE.labelPx), anchor: 'middle' as const }
+        : undefined,
+    [nodesOverBubbles, clusterActive, placedClusterLabels, textPx],
+  );
   const clusterCharacters = useMemo(
     () => mapCharacterSet(clusterLabelCandidates.map((l) => l.text)),
     [clusterLabelCandidates],
@@ -1039,13 +1117,14 @@ export function MapCanvas({
   // et ne les répètent pas.
   const nameCandidates = useMemo(() => selectionFirst(selectionNames, nameData), [selectionNames, nameData]);
   const placedCandidates = useVisibleLabels({
-    active: networkActive,
+    active: namesActive,
     viewRef,
     size,
     candidates: nameCandidates,
     fontPx: textPx(NETWORK_STYLE.namePx),
     offsetPx: NAME_OFFSET_PX,
     max: LABEL_PLACEMENT.max + selectionNames.length,
+    reserve: accountNameReserve,
   });
   const placedNames = useMemo(() => placedCandidates.filter((n): n is NameDatum => !('account' in n)), [placedCandidates]);
   // Une planche de lettres bornée (mapCharacterSet) : trop haute, elle ne s'affiche pas sur téléphone.
@@ -1197,29 +1276,39 @@ export function MapCanvas({
       c.key === hoveredSub && c.key !== selectedSub
         ? [...colors.text, alpha(HOVERED_CLUSTER_STYLE.strokeAlpha)]
         : [...rgb(c.community), alpha(dimFor(c.community) * (c.key === selectedSub ? SELECTED_BUBBLE_STYLE.strokeAlpha : CLUSTER_STYLE.strokeAlpha))];
+    // Les comptes dès les sous-communautés (Fanny, 18/12) : une sous-communauté a la teinte de ses comptes ;
+    // son contour et son nom passent par-dessus eux dans une teinte plus franche (vers la couleur du texte :
+    // plus foncée en clair, plus claire en sombre).
+    const deeper = (community: number): RGB => {
+      const base = rgb(community);
+      return [0, 1, 2].map((i) => Math.round(base[i] + (colors.text[i] - base[i]) * CLUSTER_OVER_ACCOUNTS.deeper)) as unknown as RGB;
+    };
     const list: (Layer | null)[] = [];
 
     // ── Échelle Réseau (15/10) : les comptes en poussière, sous les bulles qui s'effacent ;
     // 4 px à l'arrivée, ils grossissent en zoomant jusqu'à 8 px au zoom maximal (12/11), au demi-cran de zoom.
     // Le haut du demi-cran (le palier arrondit vers le bas) : au zoom maximal, 8 px pile. ──
-    const nodeGrowthNow = step === null || fit === null ? 0 : nodeGrowth((step + 1) / 2 - fit);
+    // Taille selon le degré (17/12, `/admin`) : 4 → 8 px selon le degré à l'arrivée, le zoom double tout.
+    const nodeGrowthNow = step === null || fit === null ? 0 : nodeGrowth((step + 1) / 2 - fit, nodesArrival);
     // Mes relations (disque, anneau gris) grossissent d'autant : elles restent plus larges que les comptes.
-    const missingRadius = NETWORK_STYLE.missingRadiusPx + relationGrowthPx(nodeGrowthNow);
-    const relationRadius = NETWORK_STYLE.relationRadiusPx + relationGrowthPx(nodeGrowthNow);
+    const missingRadius = NETWORK_STYLE.missingRadiusPx + sizedRelationGrowthPx(nodeGrowthNow, nodeSizing, nodeSizes);
+    const relationRadius = NETWORK_STYLE.relationRadiusPx + sizedRelationGrowthPx(nodeGrowthNow, nodeSizing, nodeSizes);
     const nodeLayer = (id: string, data: NodeDatum[]) =>
       new ScatterplotLayer<NodeDatum>({
         id,
         data,
-        visible: networkActive,
-        opacity: networkFade,
+        visible: nodesShown,
+        opacity: nodesFade * nodesRetreat,
         getPosition: (d) => d.p,
-        getRadius: (d) => nodeRadiusAt(d.d, nodeGrowthNow),
+        getRadius: (d) => sizedNodeRadius(expertDegreeScale ? expertDegreeScale(d.d) : d.d, nodeGrowthNow, nodeSizing, nodeSizes),
         radiusUnits: 'pixels',
-        getFillColor: (d) => [...rgb(d.c), alpha(nodeAlpha(d.d))],
-        updateTriggers: { ...colorTriggers, getRadius: nodeGrowthNow },
+        getFillColor: (d) => [...rgb(d.c), alpha(sizedNodeAlpha(d.d, nodeSizing))],
+        updateTriggers: { ...colorTriggers, getRadius: [nodeGrowthNow, nodeSizing, expertDegreeScale, nodeSizes], getFillColor: [colorTriggers.getFillColor, nodeSizing] },
       });
-    list.push(nodeLayer('v3-map-base', base.nodes));
-    for (const tile of tiles) list.push(nodeLayer(`v3-map-tile-${tile.key}`, tile.nodes));
+    const nodeLayers = [nodeLayer('v3-map-base', base.nodes), ...tiles.map((tile) => nodeLayer(`v3-map-tile-${tile.key}`, tile.nodes))];
+    // Sous les bulles qui s'effacent (l'arrivée de l'échelle Réseau) ; par-dessus celles des
+    // sous-communautés quand ils les rejoignent (plus bas, après elles).
+    if (!nodesOverBubbles) list.push(...nodeLayers);
 
     // De près, un trait rose de « Vous » vers chacune de mes relations retrouvées à l'écran.
     const lineOpacity = networkFade * linesFade;
@@ -1358,13 +1447,17 @@ export function MapCanvas({
         // Le nom, sur une ligne, au centre de la bulle ; il peut en dépasser (14/10).
         list.push(
           new TextLayer<Label>({
-            id: 'v3-map-bubble-labels',
+            id: BUBBLE_LABEL_LAYER_ID,
             data: labels,
-            visible: bubbleVisible,
-            opacity: mapFade,
+            // Mode expert (17/12) : les noms seuls, à tous les zooms, au milieu des points de leur
+            // communauté, cerclés du fond pour se lire sur eux ; un tap ouvre la fiche.
+            visible: expert || bubbleVisible,
+            opacity: expert ? 1 : mapFade,
+            pickable: expert,
             getPosition: (l) => l.position,
             getText: (l) => l.text,
             getColor: (l) => [...rgb(l.id), alpha(dimFor(l.id))],
+            ...(expert ? { outlineWidth: CLUSTER_LABEL_OUTLINE, outlineColor: [...colors.outline, 255] as [number, number, number, number] } : {}),
             getSize: textPx(LABEL_PX),
             sizeUnits: 'pixels',
             fontFamily,
@@ -1433,6 +1526,33 @@ export function MapCanvas({
         }),
       );
     }
+    // Les comptes dès les sous-communautés (17/12) : par-dessus leurs bulles, sous leurs noms ; le contour
+    // des bulles repasse par-dessus eux, plus franc (Fanny, 18/12).
+    if (nodesOverBubbles) {
+      list.push(...nodeLayers);
+      if (hasClusters && !clusterShapes) {
+        const contourLayer = (id: string, data: DrawnCluster[], fade: number) =>
+          new ScatterplotLayer<DrawnCluster>({
+            id,
+            data,
+            visible: fade > 0.01,
+            opacity: fade,
+            getPosition: (c) => [c.x, c.y],
+            getRadius: (c) => c.r,
+            radiusUnits: 'common',
+            filled: false,
+            stroked: true,
+            lineWidthUnits: 'pixels',
+            getLineWidth: (c) => Math.max(clusterLineWidth(c), CLUSTER_OVER_ACCOUNTS.strokePx),
+            getLineColor: (c) =>
+              c.key === hoveredSub || c.key === selectedSub
+                ? clusterLine(c)
+                : [...deeper(c.community), alpha(dimFor(c.community) * CLUSTER_OVER_ACCOUNTS.strokeAlpha)],
+            updateTriggers: { ...colorTriggers, ...selectedTriggers, getPosition: clusterBurst, getRadius: clusterBurst },
+          });
+        list.push(contourLayer('v3-map-cluster-contour', majorClusters, clusterFade), contourLayer('v3-map-cluster-contour-minor', minorClusters, minorFade));
+      }
+    }
     // ── Desktop (DK2) : l'anneau pointillé de la bulle choisie — celle de la communauté à l'échelle
     // Carte (avec elle, en fondu), celle de la sous-communauté à l'échelle Clusters. ──
     if (selectedRings.map.length > 0 && bubbleVisible) {
@@ -1490,11 +1610,12 @@ export function MapCanvas({
       );
     }
 
+    let clusterLabelLayer: TextLayer<ClusterLabel> | null = null;
     // Les noms des sous-communautés, disques ou flaques. Sur une flaque remplie à la teinte de sa
     // communauté, un nom de la même teinte disparaît : en essai, la couleur du texte de la page.
     if (hasClusters) {
       if (fontFamily && placedClusterLabels.length > 0) {
-        list.push(
+        clusterLabelLayer = (
           new TextLayer<ClusterLabel>({
             id: CLUSTER_LABELS_LAYER_ID,
             data: placedClusterLabels,
@@ -1502,8 +1623,11 @@ export function MapCanvas({
             opacity: clusterFade,
             getPosition: (l) => [l.x, l.y],
             getText: (l) => l.text,
-            getColor: (l) => (clusterShapes ? [...colors.text, alpha(dimFor(l.community))] : [...rgb(l.community), alpha(dimFor(l.community))]),
-            outlineWidth: CLUSTER_LABEL_OUTLINE,
+            getColor: (l) =>
+              clusterShapes
+                ? [...colors.text, alpha(dimFor(l.community))]
+                : [...(nodesOverBubbles ? deeper(l.community) : rgb(l.community)), alpha(dimFor(l.community))],
+            outlineWidth: nodesOverBubbles ? NAME_OUTLINE : CLUSTER_LABEL_OUTLINE,
             outlineColor: [...colors.outline, 255],
             getSize: textPx(CLUSTER_STYLE.labelPx),
             sizeUnits: 'pixels',
@@ -1513,9 +1637,11 @@ export function MapCanvas({
             getTextAnchor: 'middle',
             getAlignmentBaseline: 'center',
             fontSettings: NAME_FONT,
-            updateTriggers: { ...colorTriggers, getColor: [colors.version, clusterShapes !== null, litKey] },
-          }),
+            updateTriggers: { ...colorTriggers, getColor: [colors.version, clusterShapes !== null, litKey, nodesOverBubbles] },
+          })
         );
+        // Par-dessus les noms des comptes quand les comptes paraissent dès les sous-communautés (18/12).
+        if (!nodesOverBubbles) list.push(clusterLabelLayer);
       }
     }
 
@@ -1614,8 +1740,8 @@ export function MapCanvas({
         new TextLayer<NameDatum>({
           id: NAMES_LAYER_ID,
           data: placedNames,
-          visible: networkActive,
-          opacity: networkFade,
+          visible: namesActive,
+          opacity: namesFade,
           pickable: true,
           getPosition: (n) => n.p,
           getText: (n) => n.name,
@@ -1635,6 +1761,7 @@ export function MapCanvas({
         }),
       );
     }
+    if (clusterLabelLayer && nodesOverBubbles) list.push(clusterLabelLayer);
     // Les noms des comptes de la sélection « @ » : le dessin des noms, au fondu de leurs anneaux.
     if (fontFamily && placedSelectionNames.length > 0) {
       list.push(
@@ -2029,6 +2156,7 @@ export function MapCanvas({
     feedReading, feedReadingPoint, feedEdge,
     searchPoints, searchHovered, searchHoveredPoint, placedSearchLabels, searchEdge,
     colors, me, relations, foundRelations, missingRelations, visibleLines, selectionNames, placedSelectionNames, selectionShown, clusterFade, linesFade, networkFade, networkActive, base.nodes, tiles, mapFade, glide,
+    nodesFade, nodesActive, nodesShown, nodesArrival, nodesOverBubbles, nodesRetreat, expertDegreeScale, nodeSizes, nodeSizing, expert, namesFade, namesActive,
     glided, dots, labels, characterSet, fontFamily, placedNames, nameCharacters, mePoint, meLabel, meTouchable, account, accountPoint,
     hasClusters, clusterActive, clusterFade, clusterBurst, minorFade, majorClusters, minorClusters,
     placedClusterLabels, clusterCharacters, clusterShapes, shapeData, communityShapeData, communityShapeLabels,
@@ -2109,6 +2237,11 @@ export function MapCanvas({
       if (info.layer?.id.startsWith(FEED_ARROW_LAYER_PREFIX) && info.picked) {
         onFeedArrowPress?.();
         glideTo(feedReadingPoint);
+        return;
+      }
+      // Mode expert (17/12) : le nom d'une communauté ouvre sa fiche, comme sa bulle.
+      if (info.layer?.id === BUBBLE_LABEL_LAYER_ID && info.object) {
+        onCommunityPress((info.object as Label).id, [info.x, info.y]);
         return;
       }
       if (!info.coordinate) return;
@@ -2226,8 +2359,8 @@ export function MapCanvas({
     if (clusterFade < 0.5) clearSubHover();
   }, [clusterFade, clearSubHover]);
   useEffect(() => {
-    if (!networkActive && !selectionShown && tooltipRef.current) setTooltip(null);
-  }, [networkActive, selectionShown]);
+    if (!namesActive && !selectionShown && tooltipRef.current) setTooltip(null);
+  }, [namesActive, selectionShown]);
 
   return (
     <div

@@ -7,6 +7,7 @@ import type { FeedPost, FeedResponse } from '@/lib/types/feed';
 import { apiRequest } from '@/lib/v3/apiRequest';
 import { withoutReportedPosts } from '@/lib/v3/feedReport';
 import { FEED_POLL_INTERVAL_MS, countAddedPosts, countNewPosts, feedListKey, feedRequestUrl, type FeedPill } from '@/lib/v3/feedScreen';
+import type { FeedFilterNetwork, NetworkSelection } from '@/lib/v3/networkFilter';
 
 /**
  * Le fil d'une pastille — GET /api/contents/feed (contrat : NOTE_feeds_F6_2026-10-06.md). 200
@@ -60,12 +61,18 @@ function dropPost(response: FeedResponse | null, uri: string): FeedResponse | nu
   return posts.length === response.posts.length ? response : { ...response, posts };
 }
 
-export function useFeed(pill: FeedPill, restored: FeedResponse | null = null, options: { positions?: boolean; verified?: boolean } = {}) {
+export function useFeed(
+  pill: FeedPill,
+  restored: FeedResponse | null = null,
+  options: { positions?: boolean; verified?: boolean; networks?: NetworkSelection<FeedFilterNetwork> } = {},
+) {
   /** Desktop (DK4) : la place des auteurs sur la carte, servie avec les posts (`positions=1`). */
   const positions = options.positions === true;
   /** L'interrupteur « Vérifiés » (08/12) : une autre liste, filtrée par le service (`verified=1`). */
   const verified = options.verified === true;
-  const key = feedListKey(pill, verified);
+  /** Les plateformes cochées (17/12) : une autre liste encore, filtrée par le service (`networks=`). */
+  const networks = options.networks ?? null;
+  const key = feedListKey(pill, verified, networks);
   /** « Mes abonnements », filtré ou non : relu post par post après un suivi. */
   const personal = pill.kind === 'personal';
   const [state, setState] = useState<FeedState>(() =>
@@ -85,7 +92,7 @@ export function useFeed(pill: FeedPill, restored: FeedResponse | null = null, op
 
   const read = useCallback(async () => {
     lastReadAt.current = Date.now();
-    return apiRequest<FeedResponse>(feedRequestUrl(pill, { positions, verified }), { cache: 'no-store' });
+    return apiRequest<FeedResponse>(feedRequestUrl(pill, { positions, verified, networks }), { cache: 'no-store' });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` résume la pastille et le filtre.
   }, [key, positions]);
 

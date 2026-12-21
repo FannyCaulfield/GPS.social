@@ -96,15 +96,21 @@ export const pgPythonTasksRepository = {
     platform: 'bluesky' | 'mastodon',
     taskType: string,
     payload: any
-  ): Promise<string> {
+  ): Promise<string | null> {
     try {
+      // ON CONFLICT DO NOTHING : un `test-dm` déjà en attente ou en cours pour ce membre sur ce
+      // réseau (index unique de la migration 202) n'en crée pas un second. Rend null dans ce cas.
+      // Le 15/12, la prod est passée à douze processus de l'app, chacun avec son écouteur : la
+      // vérification « déjà en attente ? » faite en même temps par les douze laissait passer douze
+      // tâches, donc douze messages d'accueil.
       const res = await queryJobs<{ id: string }>(
         `INSERT INTO jobs.python_tasks (user_id, status, task_type, platform, payload)
          VALUES ($1, 'pending', $2, $3, $4::jsonb)
+         ON CONFLICT DO NOTHING
          RETURNING id`,
         [userId, taskType, platform, JSON.stringify(payload)]
       )
-      return res.rows[0].id
+      return res.rows[0]?.id ?? null
     } catch (error) {
       logger.logError('Repository', 'pgPythonTasksRepository.createPendingTask', 'Error creating pending task', userId, { platform, taskType, error })
       throw error

@@ -333,3 +333,30 @@ describe('le relais d’Umami : les textes libres, l’e-mail et les curseurs de
     expect((await relay(future({ interview_email: `${'a'.repeat(64)}@${'b'.repeat(186)}.fr` }), nextIp()).response).status).toBe(200)
   })
 })
+
+describe('relais Umami : la saisie d’une recherche sans résultat (Fanny, 18/12)', () => {
+  let ip = 0
+  const fresh = () => ({ 'X-Real-IP': `198.51.100.${++ip}` })
+
+  it('accepte la saisie, accentuée et ponctuée, sur search_no_result seulement', async () => {
+    const { response, sent } = relay(event('search_no_result', { list: 'all', length: 14, query: 'Hélène d’Arc 🌍' }), fresh())
+    expect((await response).status).toBe(200)
+    const [, init] = sent.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(init.body as string).payload.data.query).toBe('Hélène d’Arc 🌍')
+  })
+
+  it('refuse la saisie sur tout autre événement, même en texte simple', async () => {
+    for (const other of ['search_query', 'search_posts_empty', 'discover_search_no_result']) {
+      const { response, sent } = relay(event(other, { query: 'martin' }), fresh())
+      expect((await response).status).toBe(400)
+      expect(sent).not.toHaveBeenCalled()
+    }
+  })
+
+  it('refuse plus de 64 caractères, un caractère de contrôle, une saisie vide', async () => {
+    for (const query of ['a'.repeat(65), 'mar\ntin', '']) {
+      expect((await relay(event('search_no_result', { list: 'all', length: 3, query }), fresh()).response).status).toBe(400)
+    }
+    expect((await relay(event('search_no_result', { list: 'all', length: 64, query: 'é'.repeat(64) }), fresh()).response).status).toBe(200)
+  })
+})

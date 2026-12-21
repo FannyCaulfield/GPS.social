@@ -14,7 +14,7 @@
  * Réseau.
  */
 import type { GraphMapCluster } from '@/lib/types/graphMap'
-import { toMapSpace } from './view'
+import { toMapSpace, type MapStretch } from './frame'
 
 /*
  * Le lien communauté → sous-communautés (19/10, après trois dessins comparés sur
@@ -29,6 +29,17 @@ import { toMapSpace } from './view'
  * trait 60 % de 1,9 px, anneaux, points) — 19/10, sur la beta : alléger ; pas de points, pas
  * d'anneaux.
  */
+/**
+ * Les comptes dès les sous-communautés (Fanny, 18/12) : une sous-communauté a la teinte de ses comptes, qui
+ * la recouvrent ; son contour repasse par-dessus eux, plus épais, et son nom aussi, dans une teinte poussée
+ * vers la couleur du texte (`deeper` : la part du chemin ; plus foncée en clair, plus claire en sombre).
+ */
+export const CLUSTER_OVER_ACCOUNTS = {
+  strokePx: 2,
+  strokeAlpha: 0.9,
+  deeper: 0.4,
+} as const
+
 export const CLUSTER_STYLE = {
   fillAlpha: 0.14,
   strokeAlpha: 0.45,
@@ -118,7 +129,7 @@ export type MapCluster = GraphMapCluster & {
   minor: boolean
 }
 
-export function clustersInMapSpace(clusters: readonly GraphMapCluster[], minShare: number = CLUSTER_MIN_SHARE, stretch = 1): MapCluster[] {
+export function clustersInMapSpace(clusters: readonly GraphMapCluster[], minShare: number = CLUSTER_MIN_SHARE, stretch: MapStretch = 1): MapCluster[] {
   const readable = clusters.filter((c) => [c.cx, c.cy, c.r, c.size].every(Number.isFinite) && c.r > 0)
   const totals = new Map<number, number>()
   for (const c of readable) totals.set(c.community, (totals.get(c.community) ?? 0) + Math.max(c.size, 0))

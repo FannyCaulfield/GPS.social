@@ -42,7 +42,6 @@ import {
 } from '@/lib/v3/commonRelations';
 import { CommonRelationsList } from './CommonRelationsList';
 import { SupporterTag } from '@/components/v3/donate/SupporterTag';
-import { OrganisationTag } from '@/components/v3/OrganisationTag';
 import { CommunityTag, SubCommunityTag } from './CommunityTag';
 import { DeveloperTag, type DeveloperTagLook } from './DeveloperTag';
 import { ContactAvatar } from './ContactAvatar';
@@ -270,8 +269,6 @@ export function ProfileSheetContent({
               </>
             )}
             {supporter ? <SupporterTag /> : null}
-            {/* Une personne morale (08/12) : « Organisation », après les étiquettes de communauté. */}
-            {item.level === 'legal' ? <OrganisationTag backdrop="surface" /> : null}
             <NetworkBadges networks={item.accounts.map((account) => account.network)} />
           </div>
           {relationVisible ? (

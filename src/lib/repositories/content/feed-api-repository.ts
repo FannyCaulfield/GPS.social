@@ -11,7 +11,8 @@
  */
 import logger from '@/lib/log_utils'
 import { outcomeOfError, recordFeedCall } from '@/lib/feedCallStats'
-import type { FeedApiHeaders } from '@/lib/v3/feed'
+import { networksApplied, type FeedApiHeaders } from '@/lib/v3/feed'
+import type { FeedFilterNetwork } from '@/lib/v3/networkFilter'
 
 /** Le Personnel le plus lourd répond en 250 ms (relevé du 06/10) : au-delà de 5 s, c'est une panne. */
 export const FEED_API_TIMEOUT_MS = 5_000
@@ -54,6 +55,14 @@ export interface FetchFeedParams {
   fallback?: boolean
   /** Le feed « vérifiés » (08/12) : seulement les auteurs Certifiés ou Vérifiés (`verified=1`). */
   verified?: boolean
+  /**
+   * Avec `verified` (les certificateurs, 21/12) : `all` = le classement « tous » (`verified_tier=all`,
+   * certifiés par n'importe quel émetteur), pour une lectrice qui a coché un émetteur non reconnu.
+   */
+  verifiedTier?: 'trusted' | 'all'
+  /** Filtrer par plateforme (17/12) : les plateformes gardées (`networks=bluesky,mastodon`) ; absent = toutes. */
+  /** Filtrer par plateforme (17/12) : les plateformes gardées (`networks=bluesky,mastodon`) ; absent = toutes. */
+  networks?: FeedFilterNetwork[]
 }
 
 export interface FeedApiResult {
@@ -89,8 +98,11 @@ export const feedApiRepository = {
     if (typeof params.community === 'number') url.searchParams.set('community', String(params.community))
     if (params.fallback) url.searchParams.set('fallback', '1')
     if (params.verified) url.searchParams.set('verified', '1')
+    if (params.verified && params.verifiedTier === 'all') url.searchParams.set('verified_tier', 'all')
+    const networks = params.networks && params.networks.length > 0 ? params.networks : null
+    if (networks) url.searchParams.set('networks', networks.join(','))
 
-    const context = { hasViewer: Boolean(params.viewer), community: params.community ?? null, verified: Boolean(params.verified) }
+    const context = { hasViewer: Boolean(params.viewer), community: params.community ?? null, verified: Boolean(params.verified), networks: networks?.join(',') ?? null }
     const headers: Record<string, string> = { Authorization: `Bearer ${secret}`, Accept: 'application/json' }
     if (params.viewer) headers[FEED_VIEWER_ID_HEADER] = params.viewer
 
@@ -139,10 +151,21 @@ export const feedApiRepository = {
       throw new FeedApiError('unavailable', 'Feed service body is not a JSON array', response.status)
     }
     const verified = response.headers.get('x-feed-verified')
-    if (params.verified && verified !== '1') {
+    if (params.verified && verified !== '1' && verified !== 'all') {
       // Un service qui ne connaît pas le paramètre l'ignore : ce serait le feed entier sous l'interrupteur.
       logger.logWarning('FeedApi', 'fetchFeed', 'Feed service did not apply the verified filter (X-Feed-Verified missing)', 'system', context)
       throw new FeedApiError('filter_unsupported', 'Feed service did not apply the verified filter', response.status)
+    }
+    if (params.verified && params.verifiedTier === 'all' && verified !== 'all') {
+      // Un service d'avant la migration 042 ignore `verified_tier` et sert les « reconnus » (21/12) : on les
+      // sert (filtrés ensuite par le choix de la lectrice), sans les auteurs des autres émetteurs.
+      logger.logWarning('FeedApi', 'fetchFeed', 'Feed service served the trusted verified ranking (verified_tier ignored)', 'system', context)
+    }
+    const networksHeader = response.headers.get('x-feed-networks')
+    if (!networksApplied(networks, networksHeader)) {
+      // De même pour les plateformes (17/12) : jamais le feed entier sous le filtre.
+      logger.logWarning('FeedApi', 'fetchFeed', 'Feed service did not apply the networks filter (X-Feed-Networks missing or different)', 'system', context)
+      throw new FeedApiError('filter_unsupported', 'Feed service did not apply the networks filter', response.status)
     }
 
     return {
@@ -155,6 +178,7 @@ export const feedApiRepository = {
         windowPosts: response.headers.get('x-feed-window-posts'),
         source: response.headers.get('x-feed-source'),
         ...(verified !== null ? { verified } : {}),
+        ...(networksHeader !== null ? { networks: networksHeader } : {}),
       },
     }
   },

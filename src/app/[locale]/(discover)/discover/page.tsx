@@ -7,6 +7,8 @@ import { DiscoverScreen } from '@/components/v3/discover/DiscoverScreen';
 import { ThemeRoot } from '@/components/v3/ThemeRoot';
 import { communityCatalogService } from '@/lib/services/communityCatalogService';
 import { graphMapService } from '@/lib/services/graphMapService';
+import { mapSettingsService } from '@/lib/services/mapSettingsService';
+import { MapSettingsProvider } from '@/components/v3/map/MapSettingsProvider';
 import { StatsService } from '@/lib/services/statsServices';
 import { pgStatsRepository } from '@/lib/repositories/cache/pg-stats-repository';
 import { discoverEntryRedirect } from '@/lib/v3/discover';
@@ -42,11 +44,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function DiscoverPage() {
   const elsewhere = discoverEntryRedirect((await getSession())?.user);
   if (elsewhere) redirect(`/${await getLocale()}${elsewhere}`);
-  const [catalog, version, graph, global] = await Promise.all([
+  // Les réglages de la carte de `/admin` (17/12) : la taille et l'échelle des comptes, comme dans l'app.
+  const [catalog, version, graph, global, mapSettings] = await Promise.all([
     communityCatalogService.current(),
     graphMapService.currentVersion().catch(() => null),
     graphMapService.allCommunities().catch(() => null),
     new StatsService(pgStatsRepository).getGlobalStats().catch(() => null),
+    mapSettingsService.read(),
   ]);
   const accounts = graph ? graph.communities.reduce((sum, c) => sum + (Number.isFinite(c.size) ? c.size : 0), 0) : null;
   // La taille de chaque communauté : le départage de la recherche à longueur de nom égale (26/11).
@@ -60,9 +64,11 @@ export default async function DiscoverPage() {
 
   return (
     <CommunitiesProvider catalog={catalog}>
-      <ThemeRoot className="relative isolate h-svh overflow-hidden bg-page text-on-bg">
-        <DiscoverScreen version={version} catalog={catalog} stats={stats} communitySizes={communitySizes} />
-      </ThemeRoot>
+      <MapSettingsProvider settings={mapSettings}>
+        <ThemeRoot className="relative isolate h-svh overflow-hidden bg-page text-on-bg">
+          <DiscoverScreen version={version} catalog={catalog} stats={stats} communitySizes={communitySizes} />
+        </ThemeRoot>
+      </MapSettingsProvider>
     </CommunitiesProvider>
   );
 }

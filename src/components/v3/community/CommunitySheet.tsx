@@ -13,7 +13,6 @@ import { PostAge } from '@/components/v3/feed/FeedPostCard';
 import { AccountCardSheets, useAccountCard, type AccountCardLinked, type AccountCardReconnectTargets } from '@/components/v3/relations/AccountCard';
 import { NetworkBadges } from '@/components/v3/relations/NetworkBadges';
 import { MemberBadge } from '@/components/v3/MemberBadge';
-import { OrganisationTag } from '@/components/v3/OrganisationTag';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { CommunityCardResponse, CommunityInfluencer } from '@/lib/types/community';
 import type { FeedPost } from '@/lib/types/feed';
@@ -864,8 +863,6 @@ function InfluencerRowBody({
         {entry.badge ? (
           <MemberBadge badge={entry.badge} name={entry.name?.trim() || handle} source={badgeSource} className="pointer-events-auto" />
         ) : null}
-        {/* Une personne morale (08/12) : l'étiquette « Organisation », compacte, avant le nombre de suiveurs. */}
-        {entry.level === 'legal' ? <OrganisationTag compact backdrop="surface" /> : null}
         <span aria-hidden="true" className="shrink-0 font-body text-micro leading-[normal] text-strong">
           •
         </span>

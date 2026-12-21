@@ -24,12 +24,18 @@ function allowed(rules: { allow?: string[]; disallow: string[] }, url: string): 
 describe('robots.txt', () => {
   it('en prod : les pages sans compte en fr et en ouvertes, l’app, l’onboarding, l’admin, l’API et les autres langues fermés', () => {
     const rules = robotsRules(true)
-    for (const url of ['/', '/fr/landing', '/en/landing?via=invitation', '/fr/discover', '/fr/soutenir', '/fr/mentions-legales', '/en/privacy_policy', '/v3/og/landing-fr.png', '/_next/static/x.js']) {
+    for (const url of ['/', '/fr/landing', '/en/landing?via=invitation', '/fr/discover', '/fr/soutenir', '/fr/mentions-legales', '/en/privacy_policy', '/v3/og/landing-fr.png', '/_next/static/x.js', '/api/graph/v3/communities?v=1', '/api/graph/v3/map/tiles?v=1&z=0', '/api/discover/cards']) {
       expect(allowed(rules, url), url).toBe(true)
     }
-    for (const url of ['/fr/app', '/fr/app/soutenir', '/en/app/feed', '/fr/onboarding/network', '/fr/admin', '/fr/dev/components', '/es/landing', '/api/discover/names', '/umami']) {
+    for (const url of ['/fr/app', '/fr/app/soutenir', '/en/app/feed', '/fr/onboarding/network', '/fr/admin', '/fr/dev/components', '/es/landing', '/api/op', '/api/auth/session', '/api/search', '/api/graph/v2/x', '/umami']) {
       expect(allowed(rules, url), url).toBe(false)
     }
+  })
+
+  it('les routes de lecture de la carte publique sont ouvertes : sans elles, Google voyait /discover en erreur (soft 404)', () => {
+    const rules = robotsRules(true)
+    expect(rules.allow).toEqual(expect.arrayContaining(['/api/graph/v3/', '/api/discover/']))
+    expect(rules.disallow).toContain('/api/')
   })
 
   it('la beta ferme tout et ne donne pas de sitemap', async () => {

@@ -19,8 +19,15 @@ export async function register() {
       logger.logInfo('Instrumentation', 'API request log enabled', '', 'system');
     }
 
-    // Check if listener is already running (handles HMR in development)
-    if (!isPgNotifyListenerRunning()) {
+    // Un seul écouteur pour toute la prod (21/12) : Postgres remet chaque NOTIFY à TOUS les
+    // processus qui écoutent. Avec douze processus (port 3000 et onze copies, depuis le 15/12),
+    // chaque consentement était traité douze fois : douze messages d'accueil du bot, douze mises en
+    // file de synchro, douze événements SSE. Les copies tournent avec PG_NOTIFY_LISTENER=off
+    // (openportability-ops, durcissement/prod-app-copie@.service) ; tout ce que font les handlers
+    // passe par Redis ou la base, partagés : le port 3000 suffit.
+    if (process.env.PG_NOTIFY_LISTENER === 'off') {
+      logger.logInfo('Instrumentation', 'PgNotify listener disabled', 'PG_NOTIFY_LISTENER=off (copy process)', 'system');
+    } else if (!isPgNotifyListenerRunning()) {
       logger.logInfo('Instrumentation', 'Starting PgNotify listener on server startup', '', 'system');
       
       const started = await startPgNotifyListener();

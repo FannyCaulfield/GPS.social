@@ -14,3 +14,11 @@ export const OTHER_VERSION_CACHE_CONTROL = 'no-store'
 export function versionedCacheControl(requested: string | null, servedVersionId: number, cacheControl: string): string {
   return requested === String(servedVersionId) ? cacheControl : OTHER_VERSION_CACHE_CONTROL
 }
+
+/**
+ * Le degré des nœuds (`&deg=bm`, 199) : une réponse au degré Twitter faute de 199 ne se garde pas sous
+ * l'URL du degré Bluesky + Mastodon — sinon nginx la servirait 7 jours après l'application de 199.
+ */
+export function degreeCacheControl(requested: 'twitter' | 'bm', served: 'twitter' | 'bm' | undefined, cacheControl: string): string {
+  return requested === (served ?? 'twitter') ? cacheControl : OTHER_VERSION_CACHE_CONTROL
+}

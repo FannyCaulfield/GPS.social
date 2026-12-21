@@ -9,6 +9,7 @@ import { getErrorRecovery, isApiErrorCode, type ErrorCode } from '@/lib/client-e
 import type { FeedCommunitiesResponse, FeedFallbackReason, FeedNetworkPost, FeedPost, FeedResponse, FeedVideoPost } from '@/lib/types/feed'
 import type { FeedAction, FeedPlatform } from '@/lib/types/feedActions'
 import type { SearchAccount } from '@/lib/types/search'
+import { networksParam, type FeedFilterNetwork, type NetworkSelection } from './networkFilter'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
@@ -45,8 +46,10 @@ export function samePill(a: FeedPill, b: FeedPill): boolean {
  * La clé d'une liste : la pastille, et l'interrupteur « Vérifiés » (08/12). La liste filtrée d'une
  * pastille est une autre liste que la sienne : `useFeed`, la mémoire des 15 min (F12), Umami.
  */
-export function feedListKey(pill: FeedPill, verified: boolean): string {
-  return verified ? `${pillKey(pill)}:verified` : pillKey(pill)
+export function feedListKey(pill: FeedPill, verified: boolean, networks: NetworkSelection<FeedFilterNetwork> = null): string {
+  // Les plateformes (17/12) : la pastille filtrée par plateforme est, elle aussi, une autre liste.
+  const filtered = networks ? `${pillKey(pill)}:net=${networks.join(',')}` : pillKey(pill)
+  return verified ? `${filtered}:verified` : filtered
 }
 
 /**
@@ -71,13 +74,19 @@ export function feedPills(communities: FeedCommunitiesResponse | null): FeedPill
  * L'appel de GET /api/contents/feed pour une pastille. L'id est toujours envoyé en mode Communauté.
  * `verified` : l'interrupteur « Vérifiés » (08/12), la pastille aux seuls comptes Certifiés ou Vérifiés.
  */
-export function feedRequestUrl(pill: FeedPill, options: { positions?: boolean; verified?: boolean } = {}): string {
+export function feedRequestUrl(
+  pill: FeedPill,
+  options: { positions?: boolean; verified?: boolean; networks?: NetworkSelection<FeedFilterNetwork> } = {},
+): string {
   const params: string[] = []
   if (pill.kind === 'global') params.push('mode=global')
   if (pill.kind === 'community') params.push('mode=community', `community=${pill.id}`)
   // Desktop (DK4) : le panneau de l'accueil demande aussi la place des auteurs sur la carte.
   if (options.positions) params.push('positions=1')
   if (options.verified) params.push('verified=1')
+  // Filtrer par plateforme (17/12) : les plateformes cochées, filtrées par le service.
+  const networks = networksParam(options.networks ?? null)
+  if (networks) params.push(`networks=${networks}`)
   return params.length ? `/api/contents/feed?${params.join('&')}` : '/api/contents/feed'
 }
 
@@ -103,6 +112,11 @@ export type FeedBody =
    * (08/12) : un texte à lui, et « Voir tous les posts » qui l'éteint — jamais le Global à la place.
    */
   | { kind: 'noVerified' }
+  /**
+   * Des plateformes décochées (17/12), et aucun post récent sur les autres ici (`verified` : aussi
+   * « Vérifiés » allumé) : un texte à lui, et « Voir tous les posts » qui remet tout.
+   */
+  | { kind: 'noNetworks'; verified: boolean }
   | { kind: 'list' }
 
 /**
@@ -115,6 +129,7 @@ export function feedBody(state: { loading: boolean; response: FeedResponse | nul
   if (response && response.posts.length > 0) return { kind: 'list' }
   if (state.loading) return { kind: 'loading' }
   if (state.code) return { kind: 'error', code: state.code }
+  if (response?.meta.networks) return { kind: 'noNetworks', verified: response.meta.verified === true }
   if (response?.meta.verified) return { kind: 'noVerified' }
   if (response) return { kind: 'noPost', community: response.meta.served === 'community' }
   return { kind: 'loading' }

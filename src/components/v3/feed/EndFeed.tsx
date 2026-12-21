@@ -108,6 +108,21 @@ export function EndFeedNoVerified({ onShowAll, className }: { onShowAll: () => v
 }
 
 /**
+ * Des plateformes décochées (17/12), et aucun post récent sur les autres ici (`verified` : « Vérifiés »
+ * allumé aussi). Modèle « Vérifiés » : « Voir tous les posts » remet tout (les plateformes et l'interrupteur).
+ */
+export function EndFeedNoNetworks({ verified, onShowAll, className }: { verified: boolean; onShowAll: () => void; className?: string }) {
+  const t = useTranslations('v3Feed.end.noNetworks');
+  return (
+    <Frame illustration={noPostIllustration} className={className}>
+      <p className={TITLE}>{t(verified ? 'titleVerified' : 'title')}</p>
+      <p className={BODY}>{t(verified ? 'bodyVerified' : 'body')}</p>
+      <TextLink onClick={onShowAll}>{t('showAll')}</TextLink>
+    </Frame>
+  );
+}
+
+/**
  * Rien à afficher, la route a échoué. Posé sur une carte (--color-surface-raised, comme un post) :
  * le texte d'erreur et le code gardent leurs couleurs de surface, lisibles dans les deux thèmes.
  */
@@ -121,7 +136,7 @@ export function EndFeedError({
   code: ErrorCode;
   retrying?: boolean;
   onRetry: () => void;
-  /** L'interrupteur « Vérifiés » allumé (08/12) : « Voir tous les posts » sous l'erreur, qui l'éteint. */
+  /** L'interrupteur « Vérifiés » allumé (08/12) ou des plateformes décochées (17/12) : « Voir tous les posts » sous l'erreur, qui remet tout. */
   onShowAll?: () => void;
   className?: string;
 }) {

@@ -1,5 +1,6 @@
 import type { FeedCommunitiesResponse, FeedResponse } from '@/lib/types/feed'
 import { feedListKey, type FeedPill } from './feedScreen'
+import type { FeedFilterNetwork, NetworkSelection } from './networkFilter'
 
 /**
  * F12 — retrouver son feed en revenant d'un autre onglet (07/10 et 05/11).
@@ -85,9 +86,15 @@ export type FeedArrival = {
  * pastille, en haut, avec sa liste si elle est gardée — **sauf si c'est la pastille quittée** (04/12,
  * P3 de la navigation : le feed d'une communauté retrouvé au retour d'un post, mobile `/app/feed?community=`
  * et panneau desktop) : elle revient comme les autres, au même endroit. L'interrupteur « Vérifiés »
- * (08/12) reste comme on l'a laissé, sur la pastille rendue.
+ * (08/12) reste comme on l'a laissé, sur la pastille rendue. `networks` : les plateformes cochées
+ * (17/12, retenues sur l'appareil) — la liste gardée est celle de ce filtre.
  */
-export function feedArrival(cache: FeedCache, now: number, initialCommunity: number | null): FeedArrival | null {
+export function feedArrival(
+  cache: FeedCache,
+  now: number,
+  initialCommunity: number | null,
+  networks: NetworkSelection<FeedFilterNetwork> = null,
+): FeedArrival | null {
   const departure = cache.departure
   if (!departure) return null
   if (!feedCacheIsFresh(departure.leftAt, now)) {
@@ -98,9 +105,9 @@ export function feedArrival(cache: FeedCache, now: number, initialCommunity: num
   const verified = departure.verified === true
   if (initialCommunity !== null && !leftThisCommunity) {
     const pill: FeedPill = { kind: 'community', id: initialCommunity }
-    return { pill, verified, response: cache.lists.get(feedListKey(pill, verified)) ?? null, scrollTop: 0, endReached: null, depth: null }
+    return { pill, verified, response: cache.lists.get(feedListKey(pill, verified, networks)) ?? null, scrollTop: 0, endReached: null, depth: null }
   }
-  const response = cache.lists.get(feedListKey(departure.pill, verified)) ?? null
+  const response = cache.lists.get(feedListKey(departure.pill, verified, networks)) ?? null
   return {
     pill: departure.pill,
     verified,

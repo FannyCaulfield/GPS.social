@@ -16,7 +16,12 @@
 
 /** Ce qui est gardé d'une connexion (`metadata.profile.proofs`), en snake_case comme la base. */
 export type StoredProofs = {
-  certifications?: { issuer_did: string; issuer_name: string | null; issuer_handle: string | null; at: string | null }[]
+  /**
+   * `trusted` (200, 21/12) : posé à `false` sur une certification collectée d'un émetteur que Bluesky ne
+   * reconnaît pas (`network.bluesky_certifications`) ; absent = reconnu (les preuves gardées à la
+   * connexion ne portent que des émetteurs reconnus : Bluesky ne renvoie qu'eux dans le profil).
+   */
+  certifications?: { issuer_did: string; issuer_name: string | null; issuer_handle: string | null; at: string | null; trusted?: boolean }[]
   /** `path` : le chemin d'un lien vérifié (`/mastodon` de github.com/mastodon) ; absent pour un domaine entier. */
   domains?: { domain: string; path?: string; kind: 'handle' | 'link'; at: string | null }[]
 }
@@ -56,6 +61,53 @@ export type MemberBadge = {
     verifier: string | null
     at: string | null
   }[]
+}
+
+/**
+ * Le choix des certificateurs d'une lectrice (Fanny, 17/12 et 21/12 ; migration 200,
+ * `network.certifier_choices`) : ce qu'elle a changé au défaut. Défaut : les émetteurs reconnus par
+ * Bluesky cochés, les autres non. `hidden` : des reconnus décochés ; `shown` : des autres cochés.
+ */
+export type CertifierFilter = { hidden: ReadonlySet<string>; shown: ReadonlySet<string> }
+
+export const DEFAULT_CERTIFIER_FILTER: CertifierFilter = { hidden: new Set(), shown: new Set() }
+
+/** Le choix depuis ses lignes en base ; une ligne qui ne se lit pas est écartée. */
+export function certifierFilterFrom(rows: readonly { issuer_did: unknown; shown: unknown }[]): CertifierFilter {
+  const hidden = new Set<string>()
+  const shown = new Set<string>()
+  for (const row of rows) {
+    if (typeof row.issuer_did !== 'string' || !DID.test(row.issuer_did) || typeof row.shown !== 'boolean') continue
+    if (row.shown) shown.add(row.issuer_did)
+    else hidden.add(row.issuer_did)
+  }
+  return hidden.size === 0 && shown.size === 0 ? DEFAULT_CERTIFIER_FILTER : { hidden, shown }
+}
+
+/** Rien de changé au défaut. */
+export function isDefaultCertifierFilter(filter: CertifierFilter): boolean {
+  return filter.hidden.size === 0 && filter.shown.size === 0
+}
+
+/**
+ * Le feed « Vérifiés » à demander (21/12) : « tous » (`all`) dès qu'un émetteur non reconnu est coché,
+ * sinon les « reconnus » (`trusted`).
+ */
+export function verifiedTierFor(filter: CertifierFilter): 'trusted' | 'all' {
+  return filter.shown.size > 0 ? 'all' : 'trusted'
+}
+
+/** Ce certificateur compte-t-il pour cette lectrice ? */
+export function certifierShown(issuerDid: string, trusted: boolean, filter: CertifierFilter): boolean {
+  return trusted ? !filter.hidden.has(issuerDid) : filter.shown.has(issuerDid)
+}
+
+/**
+ * Ce qu'une lectrice garde quand elle coche ou décoche un émetteur : `null` = revenir au défaut (la
+ * ligne s'efface), sinon la valeur à garder.
+ */
+export function certifierChoiceToStore(trusted: boolean, checked: boolean): boolean | null {
+  return checked === trusted ? null : checked
 }
 
 /** Une ligne lue en base : les preuves gardées d'un compte lié Bluesky ou Mastodon. */
@@ -213,8 +265,10 @@ function instanceHost(instance: string | null): string | null {
 /**
  * Le badge d'un membre, depuis les preuves gardées de ses comptes liés ; null s'il n'en a aucune.
  * Relu ici comme une donnée venue d'ailleurs : tout ce qui ne se lit pas est écarté.
+ * `filter` (200, 21/12) : le choix des certificateurs de la lectrice ; une certification d'un
+ * certificateur qu'elle ne garde pas n'existe pas pour elle (son badge disparaît s'il n'y a qu'elle).
  */
-export function toMemberBadge(rows: readonly MemberProofsRow[]): MemberBadge | null {
+export function toMemberBadge(rows: readonly MemberProofsRow[], filter: CertifierFilter = DEFAULT_CERTIFIER_FILTER): MemberBadge | null {
   const certifications: MemberBadge['certifications'] = []
   const domains: MemberBadge['domains'] = []
   const seenIssuers = new Set<string>()
@@ -227,6 +281,7 @@ export function toMemberBadge(rows: readonly MemberProofsRow[]): MemberBadge | n
         if (!item || typeof item !== 'object') continue
         const c = item as Record<string, unknown>
         if (typeof c.issuer_did !== 'string' || !DID.test(c.issuer_did) || seenIssuers.has(c.issuer_did)) continue
+        if (!certifierShown(c.issuer_did, c.trusted !== false, filter)) continue
         seenIssuers.add(c.issuer_did)
         certifications.push({ name: text(c.issuer_name), handle: cleanDomain(c.issuer_handle), at: isoDate(c.at) })
       }
@@ -253,8 +308,8 @@ export function toMemberBadge(rows: readonly MemberProofsRow[]): MemberBadge | n
   }
 }
 
-/** Les badges par membre (`user_id`). */
-export function memberBadgesByUser(rows: readonly MemberProofsRow[]): Map<string, MemberBadge> {
+/** Les badges par membre (`user_id`), vus par une lectrice (`filter`, 200). */
+export function memberBadgesByUser(rows: readonly MemberProofsRow[], filter: CertifierFilter = DEFAULT_CERTIFIER_FILTER): Map<string, MemberBadge> {
   const byUser = new Map<string, MemberProofsRow[]>()
   for (const row of rows) {
     if (!row.user_id) continue
@@ -264,7 +319,7 @@ export function memberBadgesByUser(rows: readonly MemberProofsRow[]): Map<string
   }
   const out = new Map<string, MemberBadge>()
   for (const [userId, list] of byUser) {
-    const badge = toMemberBadge(list)
+    const badge = toMemberBadge(list, filter)
     if (badge) out.set(userId, badge)
   }
   return out
@@ -293,7 +348,7 @@ export type PublicAccountBadges = {
 export const NO_PUBLIC_ACCOUNT_BADGES: PublicAccountBadges = { byId: new Map(), byTwitterId: new Map(), byUsername: new Map() }
 
 /** Les badges des personnes morales (08/12) : mêmes règles que pour un membre, marqués `organisation`. */
-export function publicAccountBadges(rows: readonly PublicAccountProofsRow[]): PublicAccountBadges {
+export function publicAccountBadges(rows: readonly PublicAccountProofsRow[], filter: CertifierFilter = DEFAULT_CERTIFIER_FILTER): PublicAccountBadges {
   const byAccount = new Map<string, PublicAccountProofsRow[]>()
   for (const row of rows) {
     if (!row.public_account_id) continue
@@ -305,7 +360,7 @@ export function publicAccountBadges(rows: readonly PublicAccountProofsRow[]): Pu
   const byTwitterId = new Map<string, MemberBadge>()
   const byUsername = new Map<string, MemberBadge>()
   for (const [id, list] of byAccount) {
-    const badge = toMemberBadge(list.map(row => ({ user_id: id, network: row.network, instance: row.instance, proofs: row.proofs })))
+    const badge = toMemberBadge(list.map(row => ({ user_id: id, network: row.network, instance: row.instance, proofs: row.proofs })), filter)
     if (!badge) continue
     const organisation: MemberBadge = { ...badge, organisation: true }
     byId.set(id, organisation)

@@ -1,9 +1,11 @@
 'use client';
 
 import { Globe, PushPin, SealCheck, X } from '@phosphor-icons/react';
+import { NetworkFilterButton } from '@/components/v3/NetworkFilter';
+import type { FeedFilterNetwork, NetworkSelection } from '@/lib/v3/networkFilter';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
-import { useEffect, useId, useRef, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { SubTooltip } from '@/components/v3/map/MapControls';
 import { useCommunities } from '@/components/v3/CommunitiesProvider';
 import { pillKey, type FeedPill, type FeedPillItem } from '@/lib/v3/feedScreen';
@@ -13,7 +15,7 @@ import { tipAnchor } from '@/lib/v3/tips';
  * Pastilles des feeds — Figma « Tabs-Feeds » (75:7490) : « Mes abonnements », un filet, 🌐 Global
  * (icône seule), puis les communautés, la mienne d'abord avec une punaise. Mêmes pastilles que
  * RelationTabs (padding 8/16, rayon plein, contour de 0,5px, General Sans Medium 14 ; active :
- * --color-brand). Pas de sous-communauté, pas de filtre par plateforme (v1).
+ * --color-brand). Pas de sous-communauté ; le filtre par plateforme est un rond à part (17/12, `networks`).
  *
  * Icônes de la maquette : Phosphor Globe et PushPin, 20px.
  *
@@ -45,6 +47,7 @@ export function FeedTabs({
   className,
   onRemoveCommunity,
   verified,
+  networks,
 }: {
   pills: readonly FeedPillItem[];
   active: FeedPill;
@@ -64,6 +67,11 @@ export function FeedTabs({
    * d'interrupteur (vitrine, barre de la fiche).
    */
   verified?: { on: boolean; onToggle: () => void };
+  /**
+   * Filtrer par plateforme (17/12 ; esquisse « À voir avec David », cas 18) : le rond « Plateformes », juste
+   * après « Vérifiés », hors de la rangée qui défile ; il ouvre la sheet des cases. Absent : pas de rond.
+   */
+  networks?: { selection: NetworkSelection<FeedFilterNetwork>; onOpen: () => void };
 }) {
   const t = useTranslations('v3Feed.tabs');
   const label = useFeedPillLabel();
@@ -107,7 +115,13 @@ export function FeedTabs({
   return (
     <div className="group/feedtabs relative flex min-w-0 flex-col">
     <div className="flex min-w-0 items-center">
-    {verified ? <VerifiedToggle on={verified.on} onToggle={verified.onToggle} /> : null}
+    {verified ? (
+      <VerifiedToggle
+        on={verified.on}
+        onToggle={verified.onToggle}
+        after={networks ? <NetworkFilterButton selection={networks.selection} onOpen={networks.onOpen} /> : undefined}
+      />
+    ) : null}
     <div ref={rowRef} role="tablist" aria-label={t('label')} onKeyDown={onKeyDown} {...tipAnchor('feed_tabs')} className={clsx('scrollbar-hidden flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1', verified ? 'pr-6 pl-2' : 'px-6', className)}>
       {pills.map((item) => {
         const selected = item.key === activeKey;
@@ -193,7 +207,7 @@ export function FeedTabs({
  * l'interrupteur ne défile pas, elle se pose simplement sous lui. Non dessiné :
  * `A_VOIR_DESIGNER_feeds.md`.
  */
-export function VerifiedToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+export function VerifiedToggle({ on, onToggle, after }: { on: boolean; onToggle: () => void; after?: ReactNode }) {
   const t = useTranslations('v3Feed.tabs');
   return (
     <span className="group/verified relative flex shrink-0 items-center gap-2 py-1 pl-6">
@@ -211,6 +225,8 @@ export function VerifiedToggle({ on, onToggle }: { on: boolean; onToggle: () => 
       >
         <SealCheck aria-hidden="true" focusable="false" size={20} weight={on ? 'fill' : 'regular'} />
       </button>
+      {/* Le rond « Plateformes » (17/12), entre l'interrupteur et le filet. */}
+      {after}
       <span aria-hidden="true" className="h-8 w-px shrink-0 bg-interactive/40" />
       <span
         aria-hidden="true"

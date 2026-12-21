@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { placeLabels, type LabelCandidate } from '@/lib/v3/map/network';
+import { placeLabels, type LabelCandidate, type LabelReserve } from '@/lib/v3/map/network';
 
 /** Lecture de la caméra : trois fois par seconde au plus, hors de React. */
 const POLL_MS = 300;
@@ -21,6 +21,7 @@ export function useVisibleLabels<T extends LabelCandidate>({
   offsetPx,
   max,
   anchor,
+  reserve,
 }: {
   active: boolean;
   viewRef: MutableRefObject<{ target: [number, number, number]; zoom: number } | null>;
@@ -32,6 +33,8 @@ export function useVisibleLabels<T extends LabelCandidate>({
   max?: number;
   /** `middle` : centrés sur le point (les bulles des sous-communautés, C5). */
   anchor?: 'start' | 'middle';
+  /** Des noms placés ailleurs, à ne jamais chevaucher (les sous-communautés, 18/12). */
+  reserve?: LabelReserve;
 }): T[] {
   const [shown, setShown] = useState<T[]>([]);
   const keyRef = useRef('');
@@ -48,7 +51,7 @@ export function useVisibleLabels<T extends LabelCandidate>({
       if (document.hidden) return;
       const view = viewRef.current;
       if (!view) return;
-      const indexes = placeLabels(candidates, { target: [view.target[0], view.target[1]], zoom: view.zoom, ...size }, { fontPx, offsetPx, max, anchor });
+      const indexes = placeLabels(candidates, { target: [view.target[0], view.target[1]], zoom: view.zoom, ...size }, { fontPx, offsetPx, max, anchor, reserve });
       const key = indexes.join(',');
       if (key === keyRef.current) return;
       keyRef.current = key;
@@ -57,7 +60,7 @@ export function useVisibleLabels<T extends LabelCandidate>({
     tick();
     const interval = window.setInterval(tick, POLL_MS);
     return () => window.clearInterval(interval);
-  }, [active, size, candidates, viewRef, fontPx, offsetPx, max, anchor]);
+  }, [active, size, candidates, viewRef, fontPx, offsetPx, max, anchor, reserve]);
 
   return shown;
 }

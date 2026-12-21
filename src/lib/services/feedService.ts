@@ -21,8 +21,11 @@ import {
   withActionStates,
   withPublicAccountAuthorKeys,
   withVideoAuthorKeys,
+  withoutUnbadgedAuthors,
   type FeedRequestKind,
 } from '../v3/feed'
+import { DEFAULT_CERTIFIER_FILTER, isDefaultCertifierFilter, verifiedTierFor } from '../v3/memberBadge'
+import { certifierFilterOf } from './certifierService'
 import { feedReportUris, withoutReportedPosts } from '../v3/feedReport'
 import { feedActionService } from './feedActionService'
 import { pgFeedBookmarksRepository } from '../repositories/network/pg-feed-bookmarks-repository'
@@ -35,6 +38,7 @@ import { withPostIdentities } from '../v3/feedIdentity'
 import { replyUris, toFeedReplies, withLikedReplies, withOwnReplies, type FeedRepliesResponse, type OwnReplyAccounts } from '../v3/feedReplies'
 import { pgSocialAccountRepository } from '../repositories/auth/pg-social-account-repository'
 import { pgAccountRepository } from '../repositories/auth/pg-account-repository'
+import type { FeedFilterNetwork, NetworkSelection } from '../v3/networkFilter'
 
 /** 10 min : la communauté d'une personne ne change que si elle lie ou délie un compte. */
 const VIEWER_COMMUNITY_TTL_SECONDS = 600
@@ -240,7 +244,7 @@ export const feedService = {
    * Les posts que la personne a signalés sont retirés (F15 C2a).
    * Lève `FeedApiError` (repository) : c'est la route qui la traduit.
    */
-  async getFeed(userId: string, mode: FeedMode, community?: number, options: { positions?: boolean; verified?: boolean } = {}): Promise<FeedResponse> {
+  async getFeed(userId: string, mode: FeedMode, community?: number, options: { positions?: boolean; verified?: boolean; networks?: NetworkSelection<FeedFilterNetwork> } = {}): Promise<FeedResponse> {
     let request: FeedRequestKind
     if (mode === 'community') {
       // Une communauté masquée (159) demandée par son numéro : comme aucune (la mienne, sinon le Global).
@@ -251,7 +255,13 @@ export const feedService = {
     }
 
     // Le feed « vérifiés » (08/12) : filtré par le service, jamais ici (200 posts filtrés en laisseraient trop peu).
-    const result = await feedApiRepository.fetchFeed(feedApiParams(request, userId, options.verified === true))
+    // Les plateformes (17/12) : de même, filtrées par le service (un classement par plateforme).
+    // Les certificateurs (21/12) : le classement « tous » pour qui a coché un émetteur non reconnu ; puis, pour
+    // qui a changé le défaut, les auteurs que son choix prive de badge retirés ici (withoutUnbadgedAuthors).
+    const certifiers = options.verified === true ? await certifierFilterOf(userId, 'feedService.getFeed') : DEFAULT_CERTIFIER_FILTER
+    const result = await feedApiRepository.fetchFeed(
+      feedApiParams(request, userId, options.verified === true, options.networks ?? null, verifiedTierFor(certifiers)),
+    )
 
     const posts: FeedPost[] = []
     // Le post d'une personne morale (service, 029) : son id, gardé côté serveur (jamais servi).
@@ -287,7 +297,10 @@ export const feedService = {
     const shown = withoutReportedPosts(posts, reported)
     // La preuve de chaque auteur servi : sa carte ne s'ouvre qu'avec elle.
     const keyed = withPublicAccountAuthorKeys(withVideoAuthorKeys(withBookmarkStates(withActionStates(shown, states), bookmarks), authors), publicAccountByUri, publicAuthors)
-    const served = withAuthorProofs(userId, withPostIdentities(withPublicAccountBadges(keyed, publicAccountByUri, publicBadges), identities))
+    const served = withoutUnbadgedAuthors(
+      withAuthorProofs(userId, withPostIdentities(withPublicAccountBadges(keyed, publicAccountByUri, publicBadges), identities)),
+      options.verified === true && !isDefaultCertifierFilter(certifiers),
+    )
 
     const response: FeedResponse = {
       mode,

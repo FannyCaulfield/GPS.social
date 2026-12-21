@@ -400,6 +400,58 @@ describe('GET /api/my_network', () => {
     })
   })
 
+  describe('filtrer par plateforme (18/12)', () => {
+    const bsky = (id: number) => ({ network: 'bluesky', accountId: `did:${id}`, handle: `b${id}.bsky.social`, instance: null, followedViaGps: false })
+    const masto = (id: number) => ({ network: 'mastodon', accountId: `m${id}`, handle: `m${id}`, instance: 'piaille.fr', followedViaGps: false })
+    const mixed = (n: number, from = 1) =>
+      Array.from({ length: n }, (_, i) => {
+        const id = from + i
+        return row({ person_key: `x:${id}`, seg_key: String(id), node_id: String(id), accounts: id % 2 === 0 ? [bsky(id)] : [masto(id)] })
+      })
+
+    it('Vous suit : seules les personnes présentes sur une plateforme cochée, la suite relue au besoin', async () => {
+      mockGetPage.mockResolvedValueOnce(mixed(4)).mockResolvedValueOnce(mixed(4, 4)).mockResolvedValue([])
+      const res = await appeler({ tab: 'followers', limit: '3', networks: 'bluesky' })
+      expect(res.status ?? 200).toBe(200)
+      expect(res.data.items.map((i: any) => i.id)).toEqual(['x:2', 'x:4', 'x:6'])
+      // La suite relue après la dernière ligne LUE (x:3), pas après la dernière gardée.
+      expect(mockGetPage).toHaveBeenNthCalledWith(2, 'user-1', 'followers', 'x', '3', 4)
+      expect(res.data.nextCursor).toEqual(expect.any(String))
+    })
+
+    it('les trois plateformes cochées : pas de filtre, une seule lecture', async () => {
+      mockGetPage.mockResolvedValue(mixed(4))
+      const res = await appeler({ tab: 'followers', limit: '3', networks: 'twitter,bluesky,mastodon' })
+      expect(res.data.items).toHaveLength(3)
+      expect(mockGetPage).toHaveBeenCalledTimes(1)
+    })
+
+    it('À suivre, X seul coché : rien de filtré (on n’y suit pas sur X)', async () => {
+      mockGetToFollow.mockResolvedValue(mixed(2))
+      const res = await appeler({ tab: 'to_follow', networks: 'twitter' })
+      expect(res.data.items).toHaveLength(2)
+    })
+
+    it('À suivre, Mastodon : les cibles Mastodon, et les blocs des réseaux non liés réduits à Mastodon', async () => {
+      const target = (network: string, i: number) =>
+        row({ person_key: `i:${i}`, follow: { identityId: `00000000-0000-4000-8000-00000000000${i}`, nodeId: null, targets: [{ network, accountId: `a${i}`, handle: `h${i}`, instance: null, state: 'available' }] } })
+      mockGetToFollow.mockResolvedValue([target('bluesky', 1), target('mastodon', 2)])
+      mockGetToFollowUnlinked.mockResolvedValue([
+        { network: 'mastodon', total: 3, row: target('mastodon', 3) },
+        { network: 'bluesky', total: 2, row: target('bluesky', 4) },
+      ])
+      const res = await appeler({ tab: 'to_follow', networks: 'mastodon' })
+      expect(res.data.items.map((i: any) => i.id)).toEqual(['i:2'])
+      expect(res.data.unlinked.map((b: any) => b.network)).toEqual(['mastodon'])
+    })
+
+    it.each(['youtube', 'bluesky,bluesky', 'X', 'bluesky;mastodon'])('valeur refusée « %s » : 400, sans toucher la base', async (networks) => {
+      const res = await appeler({ tab: 'followers', networks })
+      expect(res.status).toBe(400)
+      expect(mockGetPage).not.toHaveBeenCalled()
+    })
+  })
+
   describe('isolation', () => {
     it('la base n’est interrogée qu’avec l’id de la session', async () => {
       await appeler({ tab: 'followers' }, { user: { id: 'user-2', social_accounts: [] } })

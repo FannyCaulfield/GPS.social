@@ -116,6 +116,62 @@ export function nodesOnlyLod(zoomAboveFit: number): MapLOD {
   return { level: 'network', mapFade: 0, clusterFade: 0, clusterBurst: 0, minorFade: 0, networkFade: 1, zoomAboveFit }
 }
 
+/**
+ * Quand les comptes se dessinent (réunion du 17/12 ; `/admin` › Réglages › La carte, `accountsFrom`) :
+ * - `network` : avec l'échelle Réseau (la carte d'avant) ;
+ * - `clusters` : **dès l'échelle des sous-communautés, par-dessus leurs bulles** — ils apparaissent avec
+ *   elles (CLUSTER_IN_START → MAP_TO_CLUSTER_END), à l'échelle Communautés les bulles seules ; sans
+ *   sous-communautés dans la version, comme `network` ;
+ * - le mode expert (`expert`, sur l'appareil) : à tous les zooms, sans bulles.
+ * La limite du dézoom ne bouge pas. Les noms des comptes, « Vous » en balise, mes relations et leurs
+ * traits gardent l'échelle Réseau (`networkFade`).
+ */
+export type AccountsOptions = { accountsFrom: 'network' | 'clusters'; expert: boolean; hasClusters: boolean }
+
+/** Opacité des comptes (0..1) pour le LOD donné. */
+export function accountsFade(lod: MapLOD, options: AccountsOptions): number {
+  if (options.expert) return 1
+  if (options.accountsFrom === 'clusters' && options.hasClusters) {
+    return Math.max(lod.networkFade, smoothstep(CLUSTER_IN_START, MAP_TO_CLUSTER_END, lod.zoomAboveFit))
+  }
+  return lod.networkFade
+}
+
+/** Les comptes en retrait à l'échelle des sous-communautés (Fanny, 18/12) : leur opacité, en part de la pleine. */
+export const ACCOUNTS_RETREAT = 0.5
+
+/**
+ * Le retrait des comptes (Fanny, 18/12 : « les comptes en retrait ») : quand ils paraissent dès les
+ * sous-communautés, à moitié pâles par-dessus les bulles, ils prennent leur couleur pleine avec l'échelle
+ * Réseau ; sinon, et en mode expert, 1. À multiplier par `accountsFade`.
+ */
+export function accountsRetreat(lod: MapLOD, options: AccountsOptions): number {
+  if (options.expert || options.accountsFrom !== 'clusters' || !options.hasClusters) return 1
+  return ACCOUNTS_RETREAT + (1 - ACCOUNTS_RETREAT) * lod.networkFade
+}
+
+/**
+ * Opacité des noms des comptes (Fanny, 18/12 : « que les étiquettes apparaissent en même temps que les nodes ») :
+ * celle des comptes quand ils paraissent dès les sous-communautés ; sinon, et en mode expert, l'échelle Réseau.
+ */
+export function accountNamesFade(lod: MapLOD, options: AccountsOptions): number {
+  return options.accountsFrom === 'clusters' && !options.expert ? accountsFade(lod, options) : lod.networkFade
+}
+
+/** Le Δfit où les comptes sont arrivés (leur grossissement part de là, network.ts `nodeGrowth`). */
+export function accountsArrivalAboveFit(options: AccountsOptions): number {
+  if (options.expert) return 0
+  return options.accountsFrom === 'clusters' && options.hasClusters ? MAP_TO_CLUSTER_END : MAP_TO_NETWORK_END
+}
+
+/**
+ * Le mode expert : aucune bulle (ni communautés, ni sous-communautés) ; l'échelle (le sélecteur, `viewing`)
+ * suit toujours le zoom.
+ */
+export function withoutBubbles(lod: MapLOD): MapLOD {
+  return { ...lod, mapFade: 0, clusterFade: 0, clusterBurst: 0, minorFade: 0 }
+}
+
 /** Le LOD au zoom donné. */
 export function computeLOD(zoom: number, fitZoom: number, hasClusters = false): MapLOD {
   return lodAt(zoom - fitZoom, hasClusters)

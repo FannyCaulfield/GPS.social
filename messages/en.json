@@ -136,8 +136,8 @@
       "action": "Try again later"
     },
     "ERR_FEED_FILTER_UNAVAILABLE": {
-      "title": "The “Verified” filter is not available yet",
-      "body": "The service that prepares the feeds cannot keep verified accounts only yet. Try again later, or see all posts.",
+      "title": "This filter is not available yet",
+      "body": "The service that prepares the feeds cannot apply this filter yet (verified accounts or platforms). Try again later, or see all posts.",
       "action": "Try again"
     },
     "ERR_FEED_SERVICE_UNAVAILABLE": {
@@ -745,6 +745,8 @@
       "graphVisibilityDescription": "Your name is shown on the graph to other accounts",
       "tutorial": "Tutorial",
       "tutorialDescription": "Show a tip the first time you open a screen. Turned back on: all the tips come back.",
+      "mapExpert": "Map in expert mode",
+      "mapExpertDescription": "The map without bubbles: every account as a dot in its community’s colour, with the community names. Kept on this device.",
       "newsletters": "Newsletters",
       "automaticReconnect": "Automatic reconnection",
       "automaticReconnectDescription": "Follow accounts as soon as they become available",
@@ -879,6 +881,11 @@
       "intro": "What changed on GPS.social, version by version, since 3.0. The technical details are in <link>the GitLab repository</link>.",
       "version": "Version {version}",
       "versions": {
+        "v3_1_11": {
+          "platformFilter": "Filter by platform: in the feed (Bluesky, Mastodon, YouTube) and in Relations (X, Bluesky, Mastodon), a “Platforms” button keeps only the ones you tick, one or several at a time.",
+          "organisationTag": "The word “Organisation” no longer appears next to the name of an organisation; the Certified and Verified badges stay.",
+          "botWelcome": "Personal guidance: the bot’s welcome message now arrives only once."
+        },
         "v3_1_10": {
           "autoFollow": "Automatic reconnection: contacts who joined since are followed too; if you turned it on before this version, the app first asks whether you want to keep going.",
           "followPace": "On Bluesky, follows go out at a pace that protects your account (400 a day at most), and a paused follow explains why.",
@@ -1557,6 +1564,12 @@
       "mutual": {
         "title": "No mutual connections yet",
         "body": "A mutual connection shows up when you follow each other."
+      },
+      "networks": {
+        "title": "Nobody on these platforms here",
+        "body": "Nobody in this list has an account on {networks}.",
+        "bodyToFollow": "Nobody to follow on {networks} for now.",
+        "clear": "See everyone"
       }
     },
     "loading": "Loading connections…",
@@ -1717,7 +1730,9 @@
     },
     "backToRelations": "Back to connections",
     "loadMoreError": "Could not load more.",
-    "retry": "Retry"
+    "retry": "Retry",
+    "networksIntro": "Show people who are on:",
+    "networksToFollowNote": "In “To follow”, you follow on Bluesky or Mastodon: X isn’t there."
   },
   "v3Feed": {
     "title": "My feeds",
@@ -1726,7 +1741,9 @@
     "header": {
       "label": "Feed activity",
       "windowPosts": "{count, plural, one {<n>#</n> <b>new post</b> in 48h} other {<n>#</n> <b>new posts</b> in 48h}}",
-      "windowPostsVerified": "{count, plural, one {<n>#</n> <b>new post</b> from a verified account in 48h} other {<n>#</n> <b>new posts</b> from verified accounts in 48h}}"
+      "windowPostsVerified": "{count, plural, one {<n>#</n> <b>new post</b> from a verified account in 48h} other {<n>#</n> <b>new posts</b> from verified accounts in 48h}}",
+      "windowPostsNetworks": "{count, plural, one {<n>#</n> <b>new post</b> on {networks} in 48h} other {<n>#</n> <b>new posts</b> on {networks} in 48h}}",
+      "windowPostsVerifiedNetworks": "{count, plural, one {<n>#</n> <b>new post</b> from a verified account on {networks} in 48h} other {<n>#</n> <b>new posts</b> from verified accounts on {networks} in 48h}}"
     },
     "timeline": {
       "now": "Now",
@@ -1788,7 +1805,14 @@
       },
       "retry": "Try again",
       "retrying": "Trying again",
-      "showAll": "See all posts"
+      "showAll": "See all posts",
+      "noNetworks": {
+        "title": "No recent post on these platforms here",
+        "titleVerified": "No recent post from a verified account on these platforms here",
+        "body": "Nobody has posted here in the last 48h on the checked platforms.",
+        "bodyVerified": "No certified or verified account has posted here in the last 48h on the checked platforms.",
+        "showAll": "See all posts"
+      }
     },
     "post": {
       "open": "Open {name}’s post on {network}",
@@ -2041,7 +2065,8 @@
       "restrictedTitle": "Post not available here",
       "restrictedBody": "Its author or {network} doesn’t show it outside the network.",
       "seeOn": "See it on {network}"
-    }
+    },
+    "networksIntro": "Show posts from:"
   },
   "v3Search": {
     "title": "Search",
@@ -2346,10 +2371,6 @@
       }
     }
   },
-  "v3Organisation": {
-    "tag": "Organisation",
-    "label": "Organisation (a legal entity: media outlet, institution, association…)"
-  },
   "v3Invite": {
     "title": "Invite my network",
     "label": "Invite my network",
@@ -2508,5 +2529,21 @@
     "replayDone": "Done: the tips will come back on each screen.",
     "contact": "A question? <link>Contact the team</link>",
     "position": "Find my position →"
+  },
+  "v3NetworkFilter": {
+    "title": "Platforms",
+    "close": "Close",
+    "done": "Done",
+    "all": "all",
+    "buttonLabel": "Platforms: {networks}",
+    "tooltip": "Choose which platforms to show",
+    "tooltipOn": "Only: {networks}",
+    "lastChecked": "At least one platform stays checked.",
+    "networks": {
+      "twitter": "X",
+      "bluesky": "Bluesky",
+      "mastodon": "Mastodon",
+      "youtube": "YouTube"
+    }
   }
 }

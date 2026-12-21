@@ -7,6 +7,7 @@ import { myNetworkService } from '@/lib/services/myNetworkService'
 import { MY_NETWORK_DEFAULT_LIMIT, MY_NETWORK_MAX_LIMIT, MY_NETWORK_SECTIONS, MY_NETWORK_TABS } from '@/lib/types/myNetwork'
 import { MY_NETWORK_CURSOR_PATTERN } from '@/lib/v3/myNetworkCursor'
 import { SUB_COMMUNITY_KEY_PATTERN } from '@/lib/v3/routes'
+import { NETWORKS_PARAM_PATTERN, RELATIONS_FILTER_NETWORKS, parseNetworksParam } from '@/lib/v3/networkFilter'
 
 /**
  * GET /api/my_network?tab=to_follow|followers|following|mutual&cursor=<opaque>&limit=<1..100>
@@ -29,6 +30,12 @@ import { SUB_COMMUNITY_KEY_PATTERN } from '@/lib/v3/routes'
  * - 122 (desktop DK5) : `sub=<C.k>` en plus de `community`, Vous suit réduit à cette
  *   sous-communauté (de `community`, dans la version en cours) ; le curseur porte aussi `sc`.
  *   Sans `sub`, rien ne change (ancienne fonction, ancien curseur).
+ * - Filtrer par plateforme (Fanny, 18/12) : `networks=twitter,mastodon` (parmi twitter, bluesky, mastodon ; les
+ *   trois = pas de filtre), sur les quatre onglets et avec `community` : les personnes qui ont un compte sur
+ *   une plateforme cochée (À suivre : une cible Bluesky ou Mastodon cochée ; X seul = pas de filtre). La page
+ *   se remplit en relisant la suite, 4 lectures au plus : elle peut sortir courte, voire vide, avec un
+ *   `nextCursor`. Blocs « Connectez-vous » des seules plateformes cochées ; « Suivis ces 7 derniers jours »
+ *   réduit à ses lignes gardées, sans suite. Aucune migration.
  * 400 ERR_SRV_VALIDATION : tab, limit ou curseur invalides (dont un curseur d'un autre onglet, d'un
  * autre filtre ou d'une autre version du graphe) ; `community` sur un autre onglet, ou hors du
  * catalogue de la version en cours ; `sub` sans `community`, d'une autre communauté ou absente de la
@@ -50,6 +57,8 @@ const QuerySchema = z.object({
   community: z.string().regex(/^\d{1,4}$/).transform(Number).optional(),
   // 122 : une sous-communauté `C.k` de `community`.
   sub: z.string().regex(SUB_COMMUNITY_KEY_PATTERN).optional(),
+  // Filtrer par plateforme (18/12) : les plateformes cochées, séparées par des virgules.
+  networks: z.string().regex(NETWORKS_PARAM_PATTERN).optional(),
 }).strict()
 
 async function getMyNetwork(request: NextRequest, _data: {}, session: any) {
@@ -70,6 +79,11 @@ async function getMyNetwork(request: NextRequest, _data: {}, session: any) {
     }
     // 122 : la sous-communauté seulement avec sa communauté (donc sur Vous suit seulement).
     if (query.data.sub !== undefined && query.data.community === undefined) {
+      return apiError(400, 'ERR_SRV_VALIDATION', 'URL parameters validation failed')
+    }
+
+    const networks = parseNetworksParam(query.data.networks, RELATIONS_FILTER_NETWORKS)
+    if (networks === 'invalid') {
       return apiError(400, 'ERR_SRV_VALIDATION', 'URL parameters validation failed')
     }
 
@@ -94,6 +108,7 @@ async function getMyNetwork(request: NextRequest, _data: {}, session: any) {
         limit: query.data.limit ?? MY_NETWORK_DEFAULT_LIMIT,
         community: query.data.community ?? null,
         sub: query.data.sub ?? null,
+        networks,
       },
       session.user.social_accounts,
     )

@@ -63,6 +63,10 @@ import { useInvite } from '@/components/v3/invite/InviteProvider';
 import { meCardFollowers, meCardFollowing } from '@/lib/v3/map/meCard';
 import { useClusterShapes } from './useClusterShapes';
 import { TIP_LIST_VIEW_EVENT } from '@/lib/v3/tips';
+import { useMapSettings } from './MapSettingsProvider';
+import { useMapExpert } from '@/hooks/useMapExpert';
+import { degreeQuery as degreeQueryOf, mapFrameOf, nodeSizesOf } from '@/lib/v3/map/mapSettings';
+import type { MapFrame } from '@/lib/v3/map/frame';
 
 /** deck.gl ne tourne que dans le navigateur : import dynamique, sans SSR. */
 const MapCanvas = dynamic(() => import('./MapCanvas').then((module) => module.MapCanvas), { ssr: false });
@@ -142,6 +146,9 @@ function trackUmami(event: UmamiEvent, data?: UmamiEventData) {
   trackUmamiEvent(event, data);
 }
 
+/** `map_expert_view` (Fanny, 18/12) : une fois par visite, la première carte dessinée en mode expert. */
+let expertViewSent = false;
+
 /** `/discover` : ce que la page fait d'un tap sur une bulle (sa fiche publique, tenue par la page). */
 export type DiscoverMapControls = {
   onOpen: (community: number, sub: string | null) => void;
@@ -219,7 +226,7 @@ let rememberedFollowFeed = true;
  * `map_account_marker_open`. Une version changée entre-temps, un compte sans position : la vue
  * d'ensemble, sans erreur, `map_account_missing`.
  */
-export function CommunityMap({
+function CommunityMapView({
   version,
   mode = 'home',
   basePath,
@@ -233,6 +240,7 @@ export function CommunityMap({
   stretchInset = DESKTOP_RAIL_WIDTH,
   showOpened = false,
   discover,
+  expertStored,
 }: {
   /** Version en cours du graphe ; null : illisible (071 pas appliquée, base injoignable). */
   version: GraphVersion | null;
@@ -261,10 +269,11 @@ export function CommunityMap({
   linked: AccountCardLinked;
   reconnect: AccountCardReconnectTargets;
   /**
-   * La carte étirée en largeur (12/11 ; view.ts) : `auto` (la carte du layout desktop,
-   * `DesktopMapStage`) — le facteur qui fait remplir la largeur de l'écran au graphe
-   * (`autoMapStretch`), calculé une fois, à l'arrivée des communautés ; mobile, 1. `?etirement=`
-   * l'emporte (pour comparer sur la beta). Toutes les positions reçues passent par `graphToMap`.
+   * `auto` : la carte du layout desktop (`DesktopMapStage`, `/discover` sur desktop) ; 1 : mobile. La disposition
+   * réglée dans `/admin` (`mapFrameOf`) en tire la rotation et l'étirement — aujourd'hui, sur desktop, le facteur
+   * qui fait remplir la largeur de l'écran au graphe (`autoMapStretch`), calculé une fois, à l'arrivée des
+   * communautés, `?etirement=` l'emportant (pour comparer sur la beta). Toutes les positions reçues passent par
+   * `graphToMap`.
    */
   mapStretch?: number | 'auto';
   /** `auto` : ce que la carte ne couvre pas à gauche de l'écran (la barre latérale ; le panneau de `/discover`). */
@@ -283,22 +292,36 @@ export function CommunityMap({
    * appelée. Le panneau desktop de l'app n'existe pas : la logique est celle du mobile, à toute largeur.
    */
   discover?: DiscoverMapControls;
+  /** Le mode expert lu sur l'appareil (par `CommunityMap`, avant le montage : il décide de l'étirement). */
+  expertStored: boolean | null;
 }) {
   const isPublic = mode === 'public';
   const discoverRef = useRef(discover);
   discoverRef.current = discover;
   const t = useTranslations('v3Map');
-  // null : `auto`, pas encore calculé (il attend les communautés). Lu une fois : un changement
-  // obligerait à reconvertir toutes les positions déjà reçues.
+  // `/admin` › Réglages › La carte (17/12 : la taille selon le degré, les comptes dès les sous-communautés ;
+  // 21/12 : la disposition, rotation et étirement ; l'app et `/discover`).
+  const mapSettings = useMapSettings();
+  // La disposition de cette carte (mapSettings.ts, `mapFrameOf`) : tournée ou droite, l'étirement. `auto` = la
+  // carte du layout desktop (et `/discover` sur desktop). Lue une fois : un changement obligerait à reconvertir
+  // toutes les positions déjà reçues (le mode expert remonte la carte, `CommunityMap`).
+  const [frameSpec] = useState(() =>
+    mapFrameOf(mapSettings, { desktop: mapStretch === 'auto', expert: expertStored === true && mode !== 'public' }),
+  );
+  const turned = frameSpec.turned;
+  // null : `auto`, pas encore calculé (il attend les communautés).
   const [stretch, setStretch] = useState<number | null>(() => {
-    if (mapStretch === 1 || typeof window === 'undefined') return mapStretch === 'auto' ? null : mapStretch;
+    // Mode expert (Fanny, 18/12 : « l'aspect réel du graphe, sans le côté élargi ») : 1 (`mapFrameOf`).
+    if (frameSpec.stretch !== 'auto') return frameSpec.stretch;
+    if (typeof window === 'undefined') return null;
+    // La disposition d'aujourd'hui sur desktop : `?etirement=` l'emporte (pour comparer sur la beta).
     const fromAddress = mapStretchFrom(window.location.search, Number.NaN);
-    if (Number.isFinite(fromAddress)) return fromAddress;
-    return mapStretch === 'auto' ? null : mapStretch;
+    return Number.isFinite(fromAddress) ? fromAddress : null;
   });
   const stretchRef = useRef(stretch);
   stretchRef.current = stretch;
-  const graphToMap = useCallback((x: number, y: number) => toMapSpace(x, y, stretch ?? 1), [stretch]);
+  const frame = useMemo<MapFrame>(() => ({ stretch: stretch ?? 1, turned }), [stretch, turned]);
+  const graphToMap = useCallback((x: number, y: number) => toMapSpace(x, y, frame), [frame]);
   const catalog = useCommunities();
   // Inviter son réseau (10/12) : null hors de `/app` (`/discover`) — pas de « Partager ma position ».
   const invite = useInvite();
@@ -321,6 +344,14 @@ export function CommunityMap({
   // communauté choisie, son feed, son « @ » et sa vue Liste.
   const onHome = !isDesktop || mode === 'home';
   const onRelations = isDesktop && mode === 'relations';
+  // Le mode expert (Réglages, sur l'appareil) : ni sur `/discover`, ni sur la carte de Relations (ses bulles
+  // portent la part de mes relations).
+  const degreeQuery = degreeQueryOf(mapSettings);
+  const nodeSizes = useMemo(
+    () => nodeSizesOf({ minPx: mapSettings.minPx, maxPx: mapSettings.maxPx }),
+    [mapSettings.minPx, mapSettings.maxPx],
+  );
+  const expert = expertStored === true && !isPublic && !onRelations;
   const onSearch = isDesktop && mode === 'search';
   const relationsMap = useRelationsMap();
   const pathname = usePathname();
@@ -363,12 +394,12 @@ export function CommunityMap({
       // est replié à l'arrivée) ; une seule lecture, pas de suivi du redimensionnement.
       const factor = stretchRef.current ?? autoMapStretch(raw, window.innerWidth - stretchInset, window.innerHeight);
       setStretch(factor);
-      setState({ status: 'ready', communities: communitiesInMapSpace(raw, factor) });
+      setState({ status: 'ready', communities: communitiesInMapSpace(raw, { stretch: factor, turned }) });
     });
     return () => {
       cancelled = true;
     };
-  }, [versionId, reads, stretchInset]);
+  }, [versionId, reads, stretchInset, turned]);
 
   // Une carte qui a fini en erreur est « prête » pour l'overlay : il n'attend pas ce qui ne viendra pas.
   useEffect(() => {
@@ -397,9 +428,9 @@ export function CommunityMap({
         setClusterData({ clusters: [] });
         return;
       }
-      setClusterData({ clusters: clustersInMapSpace(result.data.clusters ?? [], undefined, stretch ?? 1) });
+      setClusterData({ clusters: clustersInMapSpace(result.data.clusters ?? [], undefined, frame) });
     });
-    void apiRequest<GraphMapBaseResponse>(`/api/graph/v3/map/base?v=${versionId}&r=${MAP_NODES_REVISION}`).then((result) => {
+    void apiRequest<GraphMapBaseResponse>(`/api/graph/v3/map/base?v=${versionId}&r=${MAP_NODES_REVISION}${degreeQuery}`).then((result) => {
       // Fond illisible : les tuiles suffisent (une carte vide au loin, pleine de près).
       if (!cancelled) setBaseNodes(result.ok ? result.data.nodes ?? [] : []);
     });
@@ -436,7 +467,7 @@ export function CommunityMap({
     return () => {
       cancelled = true;
     };
-  }, [ready, versionId, stretch, graphToMap, isPublic]);
+  }, [ready, versionId, frame, graphToMap, isPublic, degreeQuery]);
   const me = meState.status === 'ready' ? meState.me : null;
   const hasPosition = Boolean(me?.position);
 
@@ -996,8 +1027,8 @@ export function CommunityMap({
 
   // La vue gardée de cette carte (17/11) : revenir sur l'onglet Communauté (mobile : la page
   // remontée) ou de la vue Liste retrouve le zoom et l'endroit laissés ; une autre version, un autre
-  // étirement ou l'autre mise en page repartent de la vue d'ensemble. Pas sur `/discover`.
-  const viewMemoryKey = !isPublic && versionId !== null && stretch !== null ? `${versionId}:${stretch}:${isDesktop ? 'desktop' : 'mobile'}` : null;
+  // étirement, une autre rotation ou l'autre mise en page repartent de la vue d'ensemble. Pas sur `/discover`.
+  const viewMemoryKey = !isPublic && versionId !== null && stretch !== null ? `${versionId}:${stretch}:${turned ? 'turned' : 'straight'}:${isDesktop ? 'desktop' : 'mobile'}` : null;
 
   // ── Une entrée de la barre latérale desktop (13/11, « le changement d'onglet reset la vue ») ──
   // Le « @ », la modale de Relations et la balise d'un compte partent. **La caméra, elle, et le choix
@@ -1359,7 +1390,7 @@ export function CommunityMap({
         setModalPoints({ key, points: null, counts: { code: result.code } });
         return;
       }
-      const { found, missing } = splitRelationPoints(result.data.points ?? [], stretch ?? 1);
+      const { found, missing } = splitRelationPoints(result.data.points ?? [], frame);
       setModalPoints({
         key,
         // La version de la carte seulement : une autre version, d'autres positions.
@@ -1370,7 +1401,7 @@ export function CommunityMap({
     return () => controller.abort();
     // relationsModal change d'objet à chaque ouverture : la clé suffit (l'ancre ne relit rien).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modalKey, versionId, pointsRead, stretch]);
+  }, [modalKey, versionId, pointsRead, frame]);
   const relationPoints = modalPoints && modalPoints.key === modalKey ? modalPoints.points : null;
   const anchorless = relationsModal !== null && relationsModal.anchor === null;
   useEffect(() => {
@@ -1425,6 +1456,12 @@ export function CommunityMap({
     if (onHome) setUmamiScreenData({ viewing: showList ? 'list' : level });
   }, [showList, level, onHome, pathname]);
   useTabTime({ tabKey: showList ? 'list' : 'map', event: showList ? 'map_view_list_time' : 'map_view_map_time', enabled: onHome && !isPublic });
+  // Umami (Fanny, 18/12) : la carte dessinée en mode expert, une fois par visite.
+  useEffect(() => {
+    if (!expert || !drawn || showList || expertViewSent) return;
+    expertViewSent = true;
+    trackUmami('map_expert_view');
+  }, [expert, drawn, showList]);
   // La carte illisible : une fois par erreur affichée.
   const mapError = state.status === 'error' ? state.code : null;
   useEffect(() => {
@@ -1489,7 +1526,7 @@ export function CommunityMap({
           viewMemoryKey={viewMemoryKey}
           // 17/11 : le texte de la carte plus gros sur desktop (l'app et `/discover`) ; mobile inchangé.
           textScale={isDesktopScreen ? MAP_TEXT_SCALE_DESKTOP : 1}
-          stretch={stretch ?? 1}
+          stretch={frame}
           onLevelChange={onLevelChange}
           theme={theme}
           reducedMotion={reducedMotion}
@@ -1519,6 +1556,11 @@ export function CommunityMap({
           relationPoints={relationPoints}
           tabRelations={tabRelations}
           relationNames={tabNames}
+          nodeSizing={mapSettings.sizeDegree === 'none' ? 'flat' : 'degree'}
+          nodeSizes={nodeSizes}
+          accountsFrom={mapSettings.accountsFrom}
+          degreeQuery={degreeQuery}
+          expert={expert}
           onFirstRender={onFirstRender}
           onError={onError}
         />
@@ -1691,4 +1733,18 @@ export function CommunityMap({
       />
     </div>
   );
+}
+
+/**
+ * La carte des communautés. Le mode expert se lit sur l'appareil après le montage (`useMapExpert`, null
+ * d'abord) : la carte attend cette lecture (un rendu), puis se remonte s'il change — l'étirement desktop n'est
+ * lu qu'une fois, et en mode expert la carte garde l'aspect réel du graphe (Fanny, 18/12), sur toutes les pages
+ * de l'app où elle s'affiche. `/discover` : ni attente ni mode expert.
+ */
+export function CommunityMap(props: Omit<Parameters<typeof CommunityMapView>[0], 'expertStored'>) {
+  const expertStored = useMapExpert();
+  const isPublic = props.mode === 'public';
+  if (!isPublic && expertStored === null) return null;
+  const unstretched = !isPublic && expertStored === true;
+  return <CommunityMapView key={unstretched ? 'expert' : 'plain'} {...props} expertStored={isPublic ? false : expertStored} />;
 }

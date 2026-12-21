@@ -216,6 +216,11 @@ export interface FeedMeta {
    * (`verified=1`, filtré par le service) ; `windowPosts` compte alors ces seuls auteurs. Absent : pas de filtre.
    */
   verified?: boolean
+  /**
+   * Filtrer par plateforme (17/12) : les plateformes gardées (`networks=`, filtré par le service), dans
+   * l'ordre bluesky, mastodon, youtube ; `windowPosts` compte alors ces seules plateformes. Absent : toutes.
+   */
+  networks?: Array<'bluesky' | 'mastodon' | 'youtube'>
 }
 
 export interface FeedResponse {

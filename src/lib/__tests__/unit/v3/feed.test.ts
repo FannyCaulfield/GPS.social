@@ -4,6 +4,7 @@ import {
   buildFeedMeta,
   feedActionUris,
   feedApiParams,
+  networksApplied,
   mastodonHtmlToText,
   toFeedPost,
   videoAuthorKey,
@@ -342,6 +343,20 @@ describe('feedApiParams', () => {
     expect(feedApiParams({ mode: 'global' }, 'user-1', true)).toEqual({ limit: 200, verified: true })
     expect(feedApiParams({ mode: 'community', community: 4 }, 'user-1', true)).toEqual({ limit: 200, community: 4, verified: true })
     expect(feedApiParams({ mode: 'community', community: null }, 'user-1', true)).toEqual({ limit: 200, verified: true })
+  })
+
+  it('plateformes (18/12) : networks partout, cumulable avec verified ; « Mes abonnements » filtré sans fallback', () => {
+    expect(feedApiParams({ mode: 'personal' }, 'user-1', false, ['bluesky'])).toEqual({ limit: FEED_LIMIT, viewer: 'user-1', networks: ['bluesky'] })
+    expect(feedApiParams({ mode: 'global' }, 'user-1', true, ['mastodon', 'youtube'])).toEqual({ limit: 200, verified: true, networks: ['mastodon', 'youtube'] })
+    expect(feedApiParams({ mode: 'community', community: 4 }, 'user-1', false, ['youtube'])).toEqual({ limit: 200, community: 4, networks: ['youtube'] })
+  })
+
+  it('networksApplied : le service redit les mêmes plateformes, sinon le filtre n’est pas appliqué', () => {
+    expect(networksApplied(null, null)).toBe(true)
+    expect(networksApplied(['mastodon', 'youtube'], 'youtube,mastodon')).toBe(true)
+    expect(networksApplied(['mastodon'], null)).toBe(false)
+    expect(networksApplied(['mastodon'], 'bluesky')).toBe(false)
+    expect(networksApplied(['mastodon'], 'bluesky,mastodon,youtube')).toBe(false)
   })
 
   it('Global et Communauté : jamais de viewer', () => {

@@ -111,10 +111,21 @@ export const MAP_NODE_STRIDE = 4
  */
 export const MAP_NODES_REVISION = 1
 
+/**
+ * Le degré que portent les nœuds (réunion du 17/12, `/admin` › Réglages › La carte) : `twitter`, la
+ * colonne `degree` de la table (les liens des archives X) ; `bm`, les liens Bluesky + Mastodon des
+ * membres (199, `graph.node_degrees_bm` ; `&deg=bm` dans l'URL du fond et des tuiles). La coupe (les
+ * plus gros degrés gardés) suit toujours le degré Twitter.
+ */
+export type MapDegreeSource = 'twitter' | 'bm'
+
 /** GET /api/graph/v3/map/base?v= — le fond : les plus gros degrés de toute la version. */
 export type GraphMapBaseResponse = {
   version: GraphVersion
   nodes: number[]
+  /** `bm` quand le degré Bluesky + Mastodon est servi ; absent : le degré Twitter (aussi quand `bm`
+   *  est demandé sans 199, réponse alors en `no-store`). */
+  degree?: 'bm'
 }
 
 /** Une tuile : niveau `z` (2^z tuiles par côté du carré [0, 1]²), colonne `tx` (x), ligne `ty` (y). */
@@ -124,6 +135,8 @@ export type GraphMapTileId = { z: number; tx: number; ty: number }
 export type GraphMapTileResponse = GraphMapTileId & {
   version: GraphVersion
   nodes: number[]
+  /** Le degré servi (voir GraphMapBaseResponse). */
+  degree?: 'bm'
 }
 
 /** Un nom de la carte : une personne montrable (064) ou une personne morale, à son nœud. */

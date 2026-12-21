@@ -1,8 +1,10 @@
 'use client';
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useCommunities } from '@/components/v3/CommunitiesProvider';
+import { NetworkFilterButton, NetworkFilterSheet } from '@/components/v3/NetworkFilter';
+import { useNetworkSelection } from '@/hooks/useNetworkSelection';
 import { useRelationsMap } from '@/components/v3/RelationsMapState';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { relationsMapTab } from '@/lib/v3/relationsMap';
@@ -72,6 +74,16 @@ import { V3_NETWORK_PATH, V3_RELATIONS_TAB_PARAM } from '@/lib/v3/routes';
 import { settingsSectionLink } from '@/lib/v3/settingsDesktop';
 import { setUmamiScreenData, trackErrorShown, trackUmami } from '@/lib/v3/umami';
 import { identityIdFromKey } from '@/lib/v3/unfollow';
+import {
+  RELATIONS_FILTER_NETWORKS,
+  RELATIONS_NETWORKS_STORAGE_KEY,
+  TO_FOLLOW_FILTER_NETWORKS,
+  networksParam,
+  restrictNetworks,
+  toggleNetwork,
+  toggleNetworkInSubset,
+  type RelationsFilterNetwork,
+} from '@/lib/v3/networkFilter';
 
 /**
  * Relations v3 (/app/network). Décisions : CLAUDE.md racine, « Front v3 — Relations ».
@@ -150,6 +162,8 @@ export function RelationsScreen({
 }) {
   const t = useTranslations('v3Relations');
   const tSections = useTranslations('v3Relations.sections');
+  const tNetworks = useTranslations('v3NetworkFilter');
+  const format = useFormatter();
   const locale = useLocale();
   const router = useRouter();
   const panelId = useId();
@@ -177,9 +191,17 @@ export function RelationsScreen({
 
   /* ── Onglets ─────────────────────────────────────────────────────────── */
 
+  // Filtrer par plateforme (Fanny, 18/12) : X, Bluesky, Mastodon, retenus sur l'appareil, les mêmes dans les
+  // quatre onglets ; « À suivre » n'en garde que Bluesky et Mastodon (on n'y suit pas sur X).
+  const [networks, setNetworks] = useNetworkSelection(RELATIONS_NETWORKS_STORAGE_KEY, RELATIONS_FILTER_NETWORKS);
+  const toFollowNetworks = restrictNetworks(networks, TO_FOLLOW_FILTER_NETWORKS);
+  const [networksOpen, setNetworksOpen] = useState(false);
+
   // Lu dans les deux modes (17/12) : en reconnexion automatique aussi, « À suivre » paraît s'il n'est pas vide.
-  const toFollow = useMyNetworkList('to_follow');
-  const toFollowEmpty = toFollow.status === 'ready' && toFollow.firstPage ? isToFollowEmpty(toFollow.firstPage) : null;
+  const toFollow = useMyNetworkList('to_follow', null, null, networks);
+  // Filtré, « À suivre » ne disparaît pas quand il est vide : c'est de là qu'on enlève le filtre.
+  const toFollowEmpty =
+    toFollow.status === 'ready' && toFollow.firstPage ? toFollowNetworks === null && isToFollowEmpty(toFollow.firstPage) : null;
   const tabs = relationTabs(followsAutomatically, toFollowEmpty);
   const [chosenTab, setChosenTab] = useState<MyNetworkTab | null>(initialTab);
   // `?tab=` a servi : retiré de l'adresse (un rechargement repartirait sur l'onglet d'arrivée).
@@ -195,7 +217,12 @@ export function RelationsScreen({
   // « Voir les N dans le panneau → » de la modale de la carte.
   const [subFilter, setSubFilter] = useState<string | null>(null);
   const activeTab = chosenTab && tabs.includes(chosenTab) ? chosenTab : arrivalTab(followsAutomatically, toFollowEmpty);
-  const other = useMyNetworkList(activeTab === 'to_follow' ? null : activeTab, activeTab === 'followers' ? communityFilter : null, activeTab === 'followers' ? subFilter : null);
+  const other = useMyNetworkList(
+    activeTab === 'to_follow' ? null : activeTab,
+    activeTab === 'followers' ? communityFilter : null,
+    activeTab === 'followers' ? subFilter : null,
+    networks,
+  );
   // 052 : « Nouveaux depuis votre dernière visite » (À suivre) et « Suivis ces 7 derniers jours » (Suivi).
   const toFollowNewCount = toFollow.firstPage?.newCount ?? 0;
   const recentFollows = useRecentFollows(activeTab === 'following' ? (other.firstPage?.recent ?? null) : null);
@@ -255,6 +282,30 @@ export function RelationsScreen({
     setCommunityFilter(null);
     setSubFilter(null);
   };
+  // Le rond « Plateformes » et sa sheet (18/12). Dans « À suivre », les cases sont Bluesky et Mastodon ; X garde
+  // son état pour les autres onglets.
+  const shownNetworks = activeTab === 'to_follow' ? toFollowNetworks : networks;
+  const openNetworks = () => {
+    trackUmami('relations_filter_networks_open');
+    setNetworksOpen(true);
+  };
+  const toggleRelationsNetwork = (network: RelationsFilterNetwork) => {
+    const next =
+      activeTab === 'to_follow'
+        ? toggleNetworkInSubset(networks, network as (typeof TO_FOLLOW_FILTER_NETWORKS)[number], TO_FOLLOW_FILTER_NETWORKS, RELATIONS_FILTER_NETWORKS)
+        : toggleNetwork(networks, network, RELATIONS_FILTER_NETWORKS);
+    if (next === networks) return;
+    const wasShown = shownNetworks === null || shownNetworks.includes(network as never);
+    trackUmami(`relations_filter_network_${network === 'twitter' ? 'x' : network}_${wasShown ? 'off' : 'on'}`);
+    setNetworks(next);
+  };
+  // « Voir tout le monde » de la liste filtrée vide.
+  const clearNetworks = () => {
+    trackUmami('relations_filter_networks_reset');
+    setNetworks(null);
+  };
+  const shownNetworkNames =
+    shownNetworks !== null ? format.list(shownNetworks.map((network) => tNetworks(`networks.${network}`)), { type: 'disjunction' }) : null;
   const filterName = communityFilter !== null ? ((subFilter ? catalog.subName(subFilter) : null) ?? catalog.name(communityFilter)) : null;
   // L'onglet ouvert : la carte du layout allume ses personnes (06/11 ; desktop seulement).
   const { setTab: setMapTab } = relationsMap;
@@ -515,14 +566,22 @@ export function RelationsScreen({
 
   // L'onglet regardé, joint à tout événement émis sur l'écran (cartes, sheets…).
   useEffect(() => {
-    setUmamiScreenData({ viewing: activeTab });
-  }, [activeTab]);
+    setUmamiScreenData({ viewing: activeTab, viewing_networks: networksParam(shownNetworks) ?? undefined });
+  }, [activeTab, shownNetworks]);
+  // Une liste filtrée par plateforme qui reste vide (18/12).
+  const networksEmpty = shownNetworks !== null && list.status === 'ready' && !list.loadingMore && list.items.length === 0;
+  useEffect(() => {
+    if (networksEmpty) trackUmami('relations_filter_networks_empty', { tab: activeTab });
+  }, [networksEmpty, activeTab]);
   // Le temps par onglet, et jusqu'où on défile dans sa liste (la suite chargée en fait partie).
   const listRef = useRef<HTMLUListElement>(null);
   useTabTime({ tabKey: activeTab, event: `relations_${activeTab}_time` });
   useListDepth({
     listRef,
-    listKey: list.status === 'ready' && list.items.length > 0 ? `${activeTab}:${communityFilter ?? 'all'}:${subFilter ?? ''}` : null,
+    listKey:
+      list.status === 'ready' && list.items.length > 0
+        ? `${activeTab}:${communityFilter ?? 'all'}:${subFilter ?? ''}:${networksParam(shownNetworks) ?? ''}`
+        : null,
     items: list.items.length,
     event: `relations_${activeTab}_depth`,
     data: activeTab === 'followers' && communityFilter !== null ? { community: communityFilter } : undefined,
@@ -568,7 +627,12 @@ export function RelationsScreen({
         className="mt-6"
       />
       <StickyScreenHeader retracted={chrome.retracted} onFocus={chrome.reveal}>
-        <RelationsTitle counts={relationsCounts} jobRunning={followJob.active} onOpenJob={() => openJobSheet('title')} />
+        <RelationsTitle
+          counts={relationsCounts}
+          jobRunning={followJob.active}
+          onOpenJob={() => openJobSheet('title')}
+          action={<NetworkFilterButton selection={shownNetworks} onOpen={openNetworks} />}
+        />
         <RelationTabs
           // Le tutoriel (10/12) : l'astuce « Vos contacts, retrouvés » montre « À suivre », pas quand la liste est vide.
           // En reconnexion automatique, son texte dit que GPS.social les suit (17/12).
@@ -677,7 +741,9 @@ export function RelationsScreen({
             </PrimaryButton>
           </div>
         ) : list.items.length === 0 ? (
-          emptyTab ? (
+          shownNetworkNames !== null ? (
+            <RelationsEmptyState tab={activeTab} networks={{ names: shownNetworkNames, onClear: clearNetworks }} />
+          ) : emptyTab ? (
             <RelationsEmptyState
               tab={emptyTab}
               community={emptyTab === 'followers' && filterName ? { name: filterName, onClear: clearCommunityFilter } : undefined}
@@ -815,6 +881,26 @@ export function RelationsScreen({
         mastodonInstance={mastodonInstance}
       />
       <UnreachableSheet target={unreachable} onOpenChange={(open) => !open && setUnreachable(null)} />
+      {activeTab === 'to_follow' ? (
+        <NetworkFilterSheet
+          open={networksOpen}
+          onOpenChange={setNetworksOpen}
+          networks={TO_FOLLOW_FILTER_NETWORKS}
+          selection={toFollowNetworks}
+          onToggle={toggleRelationsNetwork}
+          intro={t('networksIntro')}
+          note={t('networksToFollowNote')}
+        />
+      ) : (
+        <NetworkFilterSheet
+          open={networksOpen}
+          onOpenChange={setNetworksOpen}
+          networks={RELATIONS_FILTER_NETWORKS}
+          selection={networks}
+          onToggle={toggleRelationsNetwork}
+          intro={t('networksIntro')}
+        />
+      )}
       <ProfileSheet
         item={profile}
         source="relations"

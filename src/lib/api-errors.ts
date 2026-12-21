@@ -84,7 +84,7 @@ export const API_ERROR_CODES = [
   'ERR_FEED_NETWORK_UNAVAILABLE', // 502 — le réseau n'a pas répondu (panne, délai) : à réessayer
   'ERR_FEED_NETWORK_RATE_LIMITED', // 429 — quota du réseau atteint, `retryAfter` en secondes ; jamais une reconnexion
   'ERR_FEED_SERVICE_UNAVAILABLE', // 503 — le service qui classe les feeds ne répond pas (délai, panne, secours vide) : à réessayer (F6)
-  'ERR_FEED_FILTER_UNAVAILABLE', // 503 — le feed « vérifiés » demandé, le service ne sait pas encore le filtrer (08/12) : à réessayer plus tard, ou voir tous les posts
+  'ERR_FEED_FILTER_UNAVAILABLE', // 503 — le feed « vérifiés » (08/12) ou filtré par plateforme (17/12) demandé, le service ne sait pas encore le filtrer : à réessayer plus tard, ou voir tous les posts
   // FEED — publier un post depuis l'onglet Feeds (bouton +, 04/11). `network` : 'bluesky' | 'mastodon'
   'ERR_FEED_POST_TOO_LONG', // 400 — le texte dépasse la limite du réseau (300 graphèmes Bluesky, celle de l'instance Mastodon) ; `limit`
   'ERR_FEED_MEDIA_REJECTED', // 422 — le réseau a refusé une image (poids, format)

@@ -1,5 +1,5 @@
 import { MAP_RELATION_MODAL_ROWS } from '@/lib/types/graphMap'
-import { toMapSpace } from './map/view'
+import { toMapSpace, type MapStretch } from './map/frame'
 
 /**
  * Desktop, DK5 (Relations dans le panneau, esquisse D8 `146:8573` ; `docs/etat/ETAT_desktop.md`) :
@@ -62,7 +62,7 @@ export function relationsModalSeesAll(tab: RelationsMapTab): boolean {
  * `toMapSpace`), prêts pour deck.gl sans un objet par point (jusqu'à des dizaines de milliers).
  * Un triplet incomplet ou non numérique est sauté.
  */
-export function splitRelationPoints(flat: readonly number[], stretch = 1): { found: Float32Array; missing: Float32Array } {
+export function splitRelationPoints(flat: readonly number[], stretch: MapStretch = 1): { found: Float32Array; missing: Float32Array } {
   let foundCount = 0
   let missingCount = 0
   const n = Math.floor(flat.length / 3)

@@ -5,6 +5,7 @@ import type { ErrorCode } from '@/lib/client-errors';
 import type { MyNetworkItem, MyNetworkResponse, MyNetworkTab, MyNetworkUnlinkedBlock } from '@/lib/types/myNetwork';
 import { apiRequest } from '@/lib/v3/apiRequest';
 import { FOLLOW_BATCH_SIZE, hasDisplayName } from '@/lib/v3/relations';
+import { networksParam, type NetworkSelection, type RelationsFilterNetwork } from '@/lib/v3/networkFilter';
 
 /**
  * Une liste de Relations — GET /api/my_network?tab=…&cursor=…, keyset. Première page au montage (et
@@ -18,7 +19,14 @@ import { FOLLOW_BATCH_SIZE, hasDisplayName } from '@/lib/v3/relations';
  * `community` (090, Vous suit seulement) : la liste réduite à une communauté du bloc « Communautés
  * de vos followers ». Un changement de filtre repart de la première page et annule la requête en
  * vol (clics rapides) ; le curseur rendu par la route porte le filtre.
+ *
+ * `networks` (filtrer par plateforme, 18/12, tous les onglets) : de même, un changement repart de la
+ * première page. Une page filtrée peut revenir courte ou vide avec une suite : la suite est demandée d'elle-même
+ * tant que la liste a moins de `FILTERED_MIN_ITEMS` lignes, `FILTERED_AUTO_PAGES` fois au plus.
  */
+const FILTERED_MIN_ITEMS = 20;
+const FILTERED_AUTO_PAGES = 5;
+
 export type MyNetworkListState = {
   status: 'idle' | 'loading' | 'ready' | 'error';
   items: MyNetworkItem[];
@@ -47,18 +55,25 @@ const EMPTY: MyNetworkListState = {
   firstPage: null,
 };
 
-function pageUrl(tab: MyNetworkTab, cursor: string | null, community: number | null, sub: string | null = null): string {
+function pageUrl(tab: MyNetworkTab, cursor: string | null, community: number | null, sub: string | null = null, networks: string | null = null): string {
   const params = new URLSearchParams({ tab });
+  // Filtrer par plateforme (18/12) : `networks=twitter,mastodon` (les virgules restent lisibles).
+  if (networks) params.set('networks', networks);
   if (community !== null) params.set('community', String(community));
   // DK5 (06/11) : une sous-communauté de la communauté (122), desktop seulement.
   if (community !== null && sub) params.set('sub', sub);
   if (cursor) params.set('cursor', cursor);
   // À suivre : une page = un lot de suivi (« Tout sélectionner », 100). Autres onglets : 50 par défaut.
   if (tab === 'to_follow') params.set('limit', String(FOLLOW_BATCH_SIZE));
-  return `/api/my_network?${params}`;
+  return `/api/my_network?${params}`.replace(/%2C/g, ',');
 }
 
-export function useMyNetworkList(tab: MyNetworkTab | null, community: number | null = null, sub: string | null = null) {
+export function useMyNetworkList(
+  tab: MyNetworkTab | null,
+  community: number | null = null,
+  sub: string | null = null,
+  networks: NetworkSelection<RelationsFilterNetwork> = null,
+) {
   const [state, setState] = useState<MyNetworkListState>(EMPTY);
   const requestRef = useRef(0);
   // Requêtes en vol : annulées par la suivante (changement de filtre, d'onglet) et au démontage.
@@ -66,6 +81,9 @@ export function useMyNetworkList(tab: MyNetworkTab | null, community: number | n
   const moreController = useRef<AbortController | null>(null);
   const filter = tab === 'followers' ? community : null;
   const subFilter = filter !== null ? sub : null;
+  const networksFilter = networksParam(networks);
+  /** Pages demandées d'elles-mêmes depuis la première (liste filtrée trop courte). */
+  const autoPages = useRef(0);
 
   const abortInFlight = useCallback(() => {
     firstController.current?.abort();
@@ -85,7 +103,8 @@ export function useMyNetworkList(tab: MyNetworkTab | null, community: number | n
     setState((previous) => ({ ...previous, status: previous.status === 'ready' ? 'ready' : 'loading', code: null }));
     const controller = new AbortController();
     firstController.current = controller;
-    const result = await apiRequest<MyNetworkResponse>(pageUrl(tab, null, filter, subFilter), { cache: 'no-store', signal: controller.signal });
+    autoPages.current = 0;
+    const result = await apiRequest<MyNetworkResponse>(pageUrl(tab, null, filter, subFilter, networksFilter), { cache: 'no-store', signal: controller.signal });
     if (request !== requestRef.current) return;
     if (!result.ok) {
       setState({ ...EMPTY, status: 'error', code: result.code });
@@ -104,7 +123,7 @@ export function useMyNetworkList(tab: MyNetworkTab | null, community: number | n
       moreCode: null,
       firstPage: page,
     });
-  }, [tab, filter, subFilter, abortInFlight]);
+  }, [tab, filter, subFilter, networksFilter, abortInFlight]);
 
   const loadMore = useCallback(async () => {
     if (!tab) return;
@@ -114,7 +133,7 @@ export function useMyNetworkList(tab: MyNetworkTab | null, community: number | n
     setState((previous) => ({ ...previous, loadingMore: true, moreCode: null }));
     const controller = new AbortController();
     moreController.current = controller;
-    const result = await apiRequest<MyNetworkResponse>(pageUrl(tab, current.nextCursor, filter, subFilter), {
+    const result = await apiRequest<MyNetworkResponse>(pageUrl(tab, current.nextCursor, filter, subFilter, networksFilter), {
       cache: 'no-store',
       signal: controller.signal,
     });
@@ -133,7 +152,15 @@ export function useMyNetworkList(tab: MyNetworkTab | null, community: number | n
         loadingMore: false,
       };
     });
-  }, [tab, filter, subFilter, state]);
+  }, [tab, filter, subFilter, networksFilter, state]);
+
+  // Une liste filtrée par plateforme trop courte (18/12) : la suite, d'elle-même, quelques fois.
+  useEffect(() => {
+    if (!networksFilter || state.status !== 'ready' || state.loadingMore || state.moreCode || !state.nextCursor) return;
+    if (state.items.length >= FILTERED_MIN_ITEMS || autoPages.current >= FILTERED_AUTO_PAGES) return;
+    autoPages.current += 1;
+    void loadMore();
+  }, [networksFilter, state.status, state.loadingMore, state.moreCode, state.nextCursor, state.items.length, loadMore]);
 
   useEffect(() => {
     setState(EMPTY);

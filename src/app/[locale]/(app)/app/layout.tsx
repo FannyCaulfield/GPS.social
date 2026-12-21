@@ -24,6 +24,8 @@ import { accountCardTargets } from '@/lib/onboarding/accountCardTargets';
 import { appStatusService, type AppStatusSnapshot } from '@/lib/services/appStatusService';
 import { communityCatalogService } from '@/lib/services/communityCatalogService';
 import { graphMapService } from '@/lib/services/graphMapService';
+import { mapSettingsService } from '@/lib/services/mapSettingsService';
+import { MapSettingsProvider } from '@/components/v3/map/MapSettingsProvider';
 import { identityNoticeFor } from '@/lib/services/memberIdentityService';
 import { ZoneIntl } from '@/i18n/ZoneIntl';
 import { v3EntryTarget } from '@/lib/v3/entry';
@@ -92,7 +94,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   // L'état de la personne pour tout le shell (lot 3 de la charge) : une lecture ici au lieu de six
   // appels des écrans à chaque arrivée. La sheet « Un seul nom » y prend l'état de celle des posts.
   const statusRead = userId ? appStatusService.snapshot(userId, true) : Promise.resolve({} as AppStatusSnapshot);
-  const [catalog, notice, viewer, version, status] = await Promise.all([
+  // Les réglages de la carte de `/admin` (17/12, Redis, la carte d'avant sans eux) : lus ici avec le reste.
+  const [catalog, notice, viewer, version, status, mapSettings] = await Promise.all([
     communityCatalogService.current(),
     userId
       ? identityNoticeFor(
@@ -104,6 +107,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     accountCardTargets(session?.user?.social_accounts ?? []),
     graphMapService.currentVersion().catch(() => null),
     statusRead,
+    mapSettingsService.read(),
   ]);
   const hasPostingAccount = viewer.linked.bluesky || viewer.linked.mastodon;
   // La sheet du partage des posts (131) n'est montée que si elle est due (ou l'état illisible) : plus
@@ -113,6 +117,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <ZoneIntl zone="app">
     <CommunitiesProvider catalog={catalog}>
+    <MapSettingsProvider settings={mapSettings}>
     <ViewerAccountsProvider linked={viewer.linked} reconnect={viewer.reconnect}>
     <FeedCacheProvider viewerId={session?.user?.id ?? null}>
     <AppStatusProvider snapshot={status}>
@@ -151,6 +156,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     </AppStatusProvider>
     </FeedCacheProvider>
     </ViewerAccountsProvider>
+    </MapSettingsProvider>
     </CommunitiesProvider>
     </ZoneIntl>
   );

@@ -100,6 +100,12 @@ async function createTestDMTask(
     return
   }
 
-  await pgPythonTasksRepository.createPendingTask(userId, platform, 'test-dm', { handle })
+  // La vérification ci-dessus ne suffit pas quand deux écouteurs traitent la même notification en
+  // même temps : l'index unique de 202 tranche, l'insertion perdante ne crée rien.
+  const taskId = await pgPythonTasksRepository.createPendingTask(userId, platform, 'test-dm', { handle })
+  if (!taskId) {
+    logger.logInfo('ConsentProcessing', 'test-dm task already queued (unique index)', platform, userId)
+    return
+  }
   logger.logInfo('ConsentProcessing', 'Created pending test-dm task', platform, userId)
 }

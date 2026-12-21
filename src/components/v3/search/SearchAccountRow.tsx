@@ -3,7 +3,6 @@
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { MemberBadge } from '@/components/v3/MemberBadge';
-import { OrganisationTag } from '@/components/v3/OrganisationTag';
 import { CommunityTag } from '@/components/v3/relations/CommunityTag';
 import { ContactAvatar } from '@/components/v3/relations/ContactAvatar';
 import { NAME_SIZE } from '@/components/v3/relations/ContactRow';
@@ -25,9 +24,8 @@ import { searchAccountLabel } from '@/lib/v3/searchScreen';
  * - sans communauté (consentement feed seul, relation non visible sur le graphe) : anneau neutre,
  *   les icônes des réseaux seules ;
  * - sans relation : pas d'étiquette ;
- * - une personne morale (niveau `legal`, 08/12) : l'étiquette « Organisation », compacte, sur la deuxième
- *   ligne après les icônes des réseaux — sur la première, elle coupait le pseudo (vitrine, 08/12) ; non
- *   dessinée : `OrganisationTag`.
+ * - une personne morale (niveau `legal`) : aucune étiquette, ses icônes Certifié / Vérifié seules
+ *   (l'étiquette « Organisation » du 08/12 retirée, Fanny, 17/12).
  */
 export function SearchAccountRow({
   account,
@@ -84,7 +82,6 @@ export function SearchAccountRow({
           <span className="flex min-w-0 items-center gap-2 overflow-hidden">
             <CommunityTag community={account.community} variant="text" />
             <NetworkBadges networks={account.networks} />
-            {account.level === 'legal' ? <OrganisationTag compact /> : null}
           </span>
         </span>
       </span>

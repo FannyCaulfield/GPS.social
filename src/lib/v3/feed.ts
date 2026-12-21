@@ -18,6 +18,7 @@ import type {
 import { SEARCH_PERSON_KEY_PATTERN } from '@/lib/types/search'
 import { mediaPlayUrl } from '@/lib/v3/feedVideo'
 import type { PublicAccountBadges } from '@/lib/v3/memberBadge'
+import { FEED_FILTER_NETWORKS, networksParam, normalizeNetworks, type FeedFilterNetwork, type NetworkSelection } from '@/lib/v3/networkFilter'
 
 /** Fin de liste : pas de pagination, le service plafonne à 200. */
 export const FEED_LIMIT = 200
@@ -32,6 +33,19 @@ export interface FeedApiHeaders {
   source: string | null
   /** `X-Feed-Verified` : `1` quand le service a appliqué le filtre « vérifiés ». */
   verified?: string | null
+  /** `X-Feed-Networks` (17/12) : les plateformes que le service a gardées (`bluesky,mastodon`). */
+  networks?: string | null
+}
+
+/**
+ * Le service a-t-il appliqué le filtre de plateformes demandé ? Il doit le redire dans `X-Feed-Networks`,
+ * mêmes plateformes ; un service qui ne connaît pas `networks=` l'ignore (ce serait le feed entier sous le
+ * filtre).
+ */
+export function networksApplied(asked: NetworkSelection<FeedFilterNetwork>, header: string | null | undefined): boolean {
+  if (asked === null) return true
+  if (!header) return false
+  return networksParam(normalizeNetworks(header.split(','), FEED_FILTER_NETWORKS)) === networksParam(asked)
 }
 
 const NO_ACTION: FeedActionState = { liked: false, reposted: false }
@@ -291,6 +305,16 @@ export function videoAuthorUsernames(posts: readonly FeedPost[]): string[] {
  * (par son id, `idsByUri`) et sur ses vidéos (par son pseudo X). Le badge d'un auteur membre se pose
  * ensuite (`withPostIdentities`), réuni à celui-ci.
  */
+/**
+ * Le feed « Vérifiés » vu par une lectrice qui a changé le défaut des certificateurs (21/12) : sans les
+ * posts dont l'auteur n'a plus de badge chez elle (le service classe pour tout le monde ; l'app lit 200
+ * posts d'un coup, la liste peut sortir plus courte). Avec le défaut, rien n'est retiré : le classement
+ * des « reconnus » est déjà le sien.
+ */
+export function withoutUnbadgedAuthors<T extends FeedPost>(posts: readonly T[], filtered: boolean): T[] {
+  return filtered ? posts.filter(post => Boolean(post.badge)) : [...posts]
+}
+
 export function withPublicAccountBadges<T extends FeedPost>(
   posts: readonly T[],
   idsByUri: ReadonlyMap<string, string>,
@@ -436,7 +460,9 @@ export function buildFeedMeta(request: FeedRequestKind, headers: FeedApiHeaders,
     windowPosts: intOrNull(headers.windowPosts),
     snapshot: headers.source === 'snapshot',
     // Le feed « vérifiés » (08/12) : seulement quand le service dit l'avoir filtré.
-    ...(headers.verified === '1' ? { verified: true } : {}),
+    ...(headers.verified === '1' || headers.verified === 'all' ? { verified: true } : {}),
+    // Filtrer par plateforme (17/12) : les plateformes que le service dit avoir gardées.
+    ...networksMeta(headers.networks),
   }
 
   if (request.mode === 'personal') {
@@ -461,6 +487,11 @@ export function buildFeedMeta(request: FeedRequestKind, headers: FeedApiHeaders,
   return { served: 'community', fallbackReason: null, community: { id: request.community, state }, ...common }
 }
 
+function networksMeta(header: string | null | undefined): { networks?: FeedFilterNetwork[] } {
+  const networks = header ? normalizeNetworks(header.split(','), FEED_FILTER_NETWORKS) : null
+  return networks ? { networks: [...networks] } : {}
+}
+
 /**
  * Ce que la route envoie au service pour un mode donné. `viewer` ne vient QUE de la session.
  *
@@ -472,9 +503,19 @@ export function feedApiParams(
   request: FeedRequestKind,
   userId: string,
   verified = false,
-): { limit: number; viewer?: string; community?: number; fallback?: boolean; verified?: boolean } {
-  const filter = verified ? { verified: true } : {}
-  if (request.mode === 'personal') return { limit: FEED_LIMIT, viewer: userId, ...(verified ? filter : { fallback: true }) }
+  networks: NetworkSelection<FeedFilterNetwork> = null,
+  verifiedTier: 'trusted' | 'all' = 'trusted',
+): { limit: number; viewer?: string; community?: number; fallback?: boolean; verified?: boolean; verifiedTier?: 'all'; networks?: FeedFilterNetwork[] } {
+  // Les plateformes (17/12) : filtrées par le service, comme « Vérifiés » ; « Mes abonnements » filtré ne
+  // retombe pas non plus sur le Global (des posts d'autres plateformes ne le remplaceraient pas).
+  const filtered = verified || networks !== null
+  // Les certificateurs (21/12) : « tous » pour une lectrice qui a coché un émetteur non reconnu.
+  const filter = {
+    ...(verified ? { verified: true } : {}),
+    ...(verified && verifiedTier === 'all' ? { verifiedTier: 'all' as const } : {}),
+    ...(networks ? { networks: [...networks] } : {}),
+  }
+  if (request.mode === 'personal') return { limit: FEED_LIMIT, viewer: userId, ...(filtered ? filter : { fallback: true }) }
   if (request.mode === 'community' && request.community !== null) {
     return { limit: FEED_LIMIT, community: request.community, ...filter }
   }

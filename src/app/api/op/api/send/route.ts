@@ -99,6 +99,18 @@ const EventData = z
   .refine((data) => Object.keys(data).length <= 20);
 
 /**
+ * La saisie d'une recherche qui ne trouve rien du tout (Fanny, 18/12) : seulement sur `search_no_result`,
+ * 64 caractères au plus (la saisie de la recherche en a 64 au plus), sans caractère de contrôle ; accents et
+ * apostrophes passent (c'est souvent un nom).
+ */
+const SEARCH_QUERY_KEY = 'query';
+const SEARCH_QUERY_EVENT = 'search_no_result';
+const SEARCH_QUERY_CONTROL = /[\u0000-\u001f\u007f-\u009f]/u;
+function isSearchQueryValue(value: unknown): boolean {
+  return typeof value === 'string' && value.length > 0 && [...value].length <= 64 && !SEARCH_QUERY_CONTROL.test(value);
+}
+
+/**
  * Chaque valeur suit le schéma strict, sauf les textes libres de l'avis, chacun sur l'événement de sa
  * partie ; l'e-mail de l'entretien, une adresse valide sur son seul événement ; un curseur de l'avis, un
  * entier dans ses bornes sur l'événement de sa partie.
@@ -106,6 +118,7 @@ const EventData = z
 function dataFitsEvent(name: string | undefined, data: Record<string, unknown> | undefined): boolean {
   if (!data) return true;
   return Object.entries(data).every(([key, value]) => {
+    if (key === SEARCH_QUERY_KEY) return name === SEARCH_QUERY_EVENT && isSearchQueryValue(value);
     if (key === SURVEY_EMAIL_KEY) return name === SURVEY_EMAIL_EVENT && typeof value === 'string' && isSurveyEmail(value);
     if (SURVEY_SCALES.has(key) && name?.startsWith('beta_survey_')) return isSurveyScaleOnEvent(name, key, value);
     return DataValue.safeParse(value).success || isSurveyFreeTextKey(name, key);

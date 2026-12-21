@@ -143,13 +143,61 @@ describe('fond et tuiles : publics, quatre nombres par nœud', () => {
   })
 
   it('400 : niveau ou tuile hors bornes, paramètre manquant ou inconnu', async () => {
-    for (const query of ['v=3&z=2&tx=0&ty=0', 'v=3&z=9&tx=0&ty=0', 'v=3&z=3&tx=8&ty=0', 'v=3&z=3&tx=0',
+    for (const query of ['v=3&z=1&tx=0&ty=0', 'v=3&z=9&tx=0&ty=0', 'v=3&z=2&tx=4&ty=0', 'v=3&z=3&tx=8&ty=0', 'v=3&z=3&tx=0',
       'v=3&z=3&tx=0&ty=0&limit=20000', 'v=3&z=3&tx=-1&ty=0', 'z=3&tx=0&ty=0']) {
       const reply = await callPublic(tiles, query)
       expect(reply.status).toBe(400)
       expect(reply.data.code).toBe('ERR_SRV_VALIDATION')
     }
     expect((await callPublic(base, 'v=3&limit=1')).status).toBe(400)
+  })
+
+  it('relief (18/12) : tuiles dès le niveau 2 (quatre tuiles), toujours sans id', async () => {
+    const reply = await callPublic(tiles, 'v=3&z=2&tx=3&ty=1')
+    expect(reply.status).toBeUndefined()
+    expect(mockClientQuery.mock.calls.at(-1)?.[1]).toEqual([3 / 4, 4 / 4, 1 / 4, 2 / 4])
+    expect(reply.data).toMatchObject({ z: 2, tx: 3, ty: 1 })
+    expect(lastSql()).not.toMatch(/\bg\.id\b|node_degrees_bm/)
+  })
+
+  it('relief (18/12) : `deg=bm` lit le degré Bluesky + Mastodon (199) à côté, la coupe reste sur le degré Twitter', async () => {
+    const PUBLIC = 'public, max-age=3600, s-maxage=604800'
+    for (const reply of [await callPublic(base, 'v=3&deg=bm'), await callPublic(tiles, 'v=3&z=2&tx=0&ty=0&deg=bm')]) {
+      const sql = lastSql()
+      expect(sql).toContain('LEFT JOIN graph.node_degrees_bm d ON d.nodes_table = v.nodes_table AND d.id = n.id')
+      expect(sql).toContain('COALESCE(d.degree, 0) AS degree')
+      expect(sql).toMatch(/ORDER BY g\.degree DESC NULLS LAST/)
+      expect(reply.data.degree).toBe('bm')
+      expect(reply.headers?.['Cache-Control']).toBe(PUBLIC)
+      // l'id sert à la jointure, il ne sort pas
+      expect(reply.data.nodes.every((n: unknown) => typeof n === 'number')).toBe(true)
+      expect(JSON.stringify(reply.data)).not.toMatch(/label|name|twitter|"id":(?!3)/)
+    }
+    // Redis : une clé à part, le fond Twitter n'est pas servi à la place
+    expect([...redisStore.keys()].filter((k) => k.startsWith('graph:map:base:'))).toEqual(['graph:map:base:3:r1:bm'])
+    expect((await callPublic(base, 'v=3')).data.degree).toBeUndefined()
+    expect(lastSql()).not.toContain('node_degrees_bm')
+  })
+
+  it('relief (18/12) : 199 pas appliquée → le degré Twitter, en no-store, rien en Redis sous la clé bm', async () => {
+    mockClientQuery.mockImplementation(async (text: string) => {
+      if (text.startsWith('SET LOCAL')) return { rows: [] }
+      if (text.includes('node_degrees_bm')) throw Object.assign(new Error('relation does not exist'), { code: '42P01' })
+      return { rows }
+    })
+    for (const reply of [await callPublic(base, 'v=3&deg=bm'), await callPublic(tiles, 'v=3&z=3&tx=0&ty=0&deg=bm')]) {
+      expect(reply.status).toBeUndefined()
+      expect(reply.data.degree).toBeUndefined()
+      expect(reply.data.nodes).toEqual([0.123457, 0.5, 2, 4.57, 0.2, 0.3, 11, 0])
+      expect(reply.headers?.['Cache-Control']).toBe('no-store')
+    }
+    expect([...redisStore.keys()].some((k) => k.endsWith(':bm'))).toBe(false)
+  })
+
+  it('relief (18/12) : `deg` ne connaît que `bm`', async () => {
+    for (const query of ['v=3&deg=twitter', 'v=3&deg=', 'v=3&deg=BM']) {
+      expect((await callPublic(base, query)).status).toBe(400)
+    }
   })
 
   it('`v` d’une autre version : la version en cours, en no-store ; `v` en cours : cache public long', async () => {

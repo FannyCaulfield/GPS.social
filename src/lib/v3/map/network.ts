@@ -12,6 +12,7 @@
  * sa fenêtre repasse dans le graphe par la rotation inverse.
  */
 import type { MapBubble } from './bubbles'
+import { mapFrame, type MapStretch } from './frame'
 import { COMMUNITY_FADE_END, MAP_TO_NETWORK_END, smoothstep } from './lod'
 
 /**
@@ -63,15 +64,18 @@ export type GraphWindow = { minX: number; maxX: number; minY: number; maxY: numb
 
 /**
  * La fenêtre du GRAPHE que montre la vue (centre `target` et zoom en coordonnées de la carte,
- * canevas de `width` × `height` px). Inverse de `toMapSpace` ([x, y] → [−y × étirement, x]) :
- * x du graphe = y de la carte, y du graphe = −x de la carte ÷ étirement (desktop, `stretch`).
+ * canevas de `width` × `height` px). Inverse de `toMapSpace` (frame.ts) — tournée ([x, y] → [−y × étirement, x]) :
+ * x du graphe = y de la carte, y du graphe = −x de la carte ÷ étirement ; droite ([x, y] → [x, y × étirement]) :
+ * x du graphe = x de la carte, y du graphe = y de la carte ÷ étirement.
  */
-export function graphWindow(target: readonly [number, number], zoom: number, width: number, height: number, stretch = 1): GraphWindow {
+export function graphWindow(target: readonly [number, number], zoom: number, width: number, height: number, stretch: MapStretch = 1): GraphWindow {
   const scale = 2 ** zoom
   const halfW = width / 2 / scale
   const halfH = height / 2 / scale
   const [mx, my] = target
-  return { minX: my - halfH, maxX: my + halfH, minY: -(mx + halfW) / stretch, maxY: -(mx - halfW) / stretch }
+  const { stretch: k, turned } = mapFrame(stretch)
+  if (!turned) return { minX: mx - halfW, maxX: mx + halfW, minY: (my - halfH) / k, maxY: (my + halfH) / k }
+  return { minX: my - halfH, maxX: my + halfH, minY: -(mx + halfW) / k, maxY: -(mx - halfW) / k }
 }
 
 export const TILE_MIN_Z = 3
@@ -84,10 +88,17 @@ export const TILE_MAX_Z = 8
  * jusqu'à 12 tuiles à Δfit 2, 4 dès Δfit 3) : `wantedTiles` n'en garde que les plus proches du
  * centre. Au zoom maximal (×128), niveau 6 (1 à 2 tuiles).
  */
-export function tileZoom(window: GraphWindow): number {
+export function tileZoom(window: GraphWindow, minZ: number = TILE_MIN_Z): number {
   const span = Math.max(window.maxX - window.minX, window.maxY - window.minY, 1e-9)
-  return Math.max(TILE_MIN_Z, Math.min(TILE_MAX_Z, Math.floor(Math.log2(1 / span))))
+  return Math.max(minZ, Math.min(TILE_MAX_Z, Math.floor(Math.log2(1 / span))))
 }
+
+/**
+ * Le niveau 2 (17/12) : 16 tuiles pour tout le graphe, quand les comptes se voient de loin (dès les
+ * sous-communautés, le mode expert). Au niveau 3, l'écran de l'entrée des sous-communautés touche une
+ * trentaine de tuiles dont 6 seulement sont lues : des comptes au centre, le fond seul aux bords.
+ */
+export const TILE_FAR_MIN_Z = 2
 
 export type TileId = { z: number; tx: number; ty: number }
 
@@ -120,8 +131,55 @@ export const TILE_NODE_LIMIT = 8_000
 export const MAX_TILE_NODES = MAX_WANTED_TILES * TILE_NODE_LIMIT
 
 /** Les tuiles à lire pour une fenêtre : son niveau, les plus proches du centre. */
-export function wantedTiles(window: GraphWindow): TileId[] {
-  return tilesFor(window, tileZoom(window)).slice(0, MAX_WANTED_TILES)
+export function wantedTiles(window: GraphWindow, minZ: number = TILE_MIN_Z): TileId[] {
+  const z = tileZoom(window, minZ)
+  return tilesFor(window, z).slice(0, maxWantedTiles(z))
+}
+
+/**
+ * Au niveau 2 (les comptes vus de loin), 12 tuiles au plus (17/12, simulé avec les communautés de nexus,
+ * `map-relief.test.ts`) : en mode expert, à la vue d'ensemble, un téléphone en touche 12 et un écran de
+ * 1 440 px 16 — avec 6, les comptes ne couvraient que 38 à 50 % de l'écran. Au plus 12 × 8 000 comptes,
+ * plus le fond.
+ */
+export const MAX_WANTED_TILES_FAR = 12
+
+export function maxWantedTiles(z: number): number {
+  return z <= TILE_FAR_MIN_Z ? MAX_WANTED_TILES_FAR : MAX_WANTED_TILES
+}
+
+/**
+ * Le mode expert (Fanny, 18/12 : « précharger tous les nodes au chargement de la page, sinon ça fait bizarre ») :
+ * les 16 tuiles du niveau 2 — tout le carré du graphe, la vue d'ensemble entière, pas les ≈ 3 M de comptes —
+ * lues dès l'ouverture, les plus proches du centre d'abord, et gardées pendant la visite (16 × 8 000 comptes au
+ * plus, plus le fond). Sur un écran de 1 440 px, la vue d'ensemble en touche 16 : avec le plafond de 12, des
+ * morceaux de carte restaient vides. De près, les tuiles de détail s'y ajoutent comme avant.
+ */
+export const PRELOAD_TILE_Z = TILE_FAR_MIN_Z
+
+export function preloadTiles(): TileId[] {
+  const n = 2 ** PRELOAD_TILE_Z
+  const tiles: TileId[] = []
+  for (let tx = 0; tx < n; tx += 1) for (let ty = 0; ty < n; ty += 1) tiles.push({ z: PRELOAD_TILE_Z, tx, ty })
+  const away = (t: TileId) => Math.hypot((t.tx + 0.5) / n - 0.5, (t.ty + 0.5) / n - 0.5)
+  return tiles.sort((a, b) => away(a) - away(b))
+}
+
+/**
+ * `tilesToKeep` avec des tuiles préchargées : elles restent toutes (une fois là) ; le plafond et le
+ * recouvrement pendant un changement de niveau ne valent que pour les tuiles de détail.
+ */
+export function tilesToKeepWithPreload(
+  preloaded: readonly TileId[],
+  wanted: readonly TileId[],
+  loaded: ReadonlyMap<string, { tile: TileId; count: number }>,
+  window: GraphWindow,
+): Set<string> {
+  const pinned = new Set(preloaded.map(tileKey))
+  const detail = new Map([...loaded].filter(([key]) => !pinned.has(key)))
+  const keep = tilesToKeep(wanted.filter((tile) => !pinned.has(tileKey(tile))), detail, window)
+  for (const key of pinned) if (loaded.has(key)) keep.add(key)
+  return keep
 }
 
 /**
@@ -135,6 +193,8 @@ export function tilesToKeep(
   window: GraphWindow,
 ): Set<string> {
   const keep = new Set<string>()
+  // Le plafond suit le niveau voulu : 6 tuiles (`MAX_TILE_NODES`), 12 au niveau 2 (`MAX_WANTED_TILES_FAR`).
+  const maxNodes = (wanted.length > 0 ? maxWantedTiles(wanted[0].z) : MAX_WANTED_TILES) * TILE_NODE_LIMIT
   let total = 0
   let missing = false
   for (const tile of wanted) {
@@ -143,14 +203,14 @@ export function tilesToKeep(
       missing = true
       continue
     }
-    if (total + entry.count > MAX_TILE_NODES) break
+    if (total + entry.count > maxNodes) break
     keep.add(tileKey(tile))
     total += entry.count
   }
   if (!missing) return keep
   for (const [key, entry] of loaded) {
     if (keep.has(key) || !tileTouches(entry.tile, window)) continue
-    if (total + entry.count > MAX_TILE_NODES) continue
+    if (total + entry.count > maxNodes) continue
     keep.add(key)
     total += entry.count
   }
@@ -218,9 +278,13 @@ export function nodeRadiusPx(degree: number): number {
  */
 export const NODE_MAX_ZOOM_RADIUS_PX = 4
 
-/** Avancement du grossissement (0 : entrée de l'échelle Réseau, 1 : zoom maximal), linéaire en Δfit. */
-export function nodeGrowth(zoomAboveFit: number): number {
-  return Math.max(0, Math.min(1, (zoomAboveFit - MAP_TO_NETWORK_END) / (NETWORK_MAX_ZOOM_ABOVE_FIT - MAP_TO_NETWORK_END)))
+/**
+ * Avancement du grossissement (0 : l'arrivée des comptes, 1 : zoom maximal), linéaire en Δfit. L'arrivée :
+ * la fin du fondu vers Réseau, ou plus tôt quand les comptes apparaissent plus tôt (`accountsArrivalAboveFit`,
+ * lod.ts : l'échelle des sous-communautés, le mode expert).
+ */
+export function nodeGrowth(zoomAboveFit: number, from: number = MAP_TO_NETWORK_END): number {
+  return Math.max(0, Math.min(1, (zoomAboveFit - from) / (NETWORK_MAX_ZOOM_ABOVE_FIT - from)))
 }
 
 /** Rayon d'un compte selon son degré et le grossissement, en pixels. */
@@ -242,6 +306,70 @@ export function relationGrowthPx(growth: number): number {
 export function nodeAlpha(degree: number): number {
   const t = Math.max(0, Math.min(1, degree / 5))
   return NETWORK_STYLE.nodeMinAlpha + (NETWORK_STYLE.nodeMaxAlpha - NETWORK_STYLE.nodeMinAlpha) * t
+}
+
+/**
+ * La taille selon le degré (réunion du 17/12 ; `/admin` › Réglages › La carte, `sizeDegree`) :
+ * - `flat` : la carte d'avant — 4 px pour tous à l'arrivée, 8 px au zoom maximal, l'opacité selon le degré ;
+ * - `degree` : **4 px pour les petits comptes, 8 px pour les gros à l'arrivée, puis le zoom double tout**
+ *   (jusqu'à 16 px pour les gros) ; la même opacité pour tous (Fanny, 18/12 : la taille seule dit le
+ *   degré ; 45 %, entre les 30 et 55 % d'avant : choix de la session).
+ */
+export type NodeSizing = 'flat' | 'degree'
+
+export const DEGREE_SIZING = { minRadiusPx: 2, maxRadiusPx: 4, zoomFactor: 2, alpha: 0.45 } as const
+
+/** Les rayons des plus petits et des plus gros comptes à l'arrivée (`/admin` › La carte, 18/12 ; défaut 2 et 4 px). */
+export type NodeSizes = { minRadiusPx: number; maxRadiusPx: number }
+
+/** Rayon d'un compte (degré 0 à 5) au grossissement `growth` (0 à 1), en pixels. */
+export function sizedNodeRadius(degree: number, growth: number, sizing: NodeSizing, sizes: NodeSizes = DEGREE_SIZING): number {
+  if (sizing === 'flat') return nodeRadiusAt(degree, growth)
+  const t = Math.max(0, Math.min(1, degree / 5))
+  const g = Math.max(0, Math.min(1, growth))
+  const base = sizes.minRadiusPx + (sizes.maxRadiusPx - sizes.minRadiusPx) * t
+  return base * (1 + (DEGREE_SIZING.zoomFactor - 1) * g)
+}
+
+/**
+ * Mode expert (Fanny, 18/12 : « voir la différence des tailles de points dès le début ») : à la vue d'ensemble,
+ * seuls les plus gros degrés de chaque tuile sont là, tous près du haut de l'échelle (5 · ln(1 + d) / ln(1 + d_max)
+ * sur ≈ 3 M de comptes) — 4 et 8 px s'y distinguaient à peine. La taille suit alors le rang du degré parmi les
+ * comptes préchargés, au carré (beaucoup de petits, peu de gros), rendu sur l'échelle 0–5 de `sizedNodeRadius` ;
+ * un compte sous tous les autres (tuiles de détail, de près) prend la plus petite taille.
+ */
+export function degreeRankScale(degrees: readonly number[]): (degree: number) => number {
+  const sorted = Float64Array.from(degrees).sort()
+  const n = sorted.length
+  if (n < 2) return (degree) => degree
+  return (degree) => {
+    let lo = 0
+    let hi = n
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (sorted[mid] < degree) lo = mid + 1
+      else hi = mid
+    }
+    const rank = Math.min(1, lo / (n - 1))
+    return 5 * rank * rank
+  }
+}
+
+/** Opacité d'un compte : selon le degré (`flat`, la carte d'avant), la même pour tous (`degree`). */
+export function sizedNodeAlpha(degree: number, sizing: NodeSizing): number {
+  return sizing === 'flat' ? nodeAlpha(degree) : DEGREE_SIZING.alpha
+}
+
+/**
+ * Les pixels à ajouter au rayon de mes relations (disque 4,5 px, anneau gris 4 px) : elles restent plus
+ * larges que les comptes. `flat` : d'autant que les comptes grossissent ; `degree` : 1 px de plus que le
+ * plus gros compte à l'arrivée, puis d'autant que lui (8 px de rayon au zoom maximal → anneau 9, disque 9,5).
+ */
+export function sizedRelationGrowthPx(growth: number, sizing: NodeSizing, sizes: NodeSizes = DEGREE_SIZING): number {
+  if (sizing === 'flat') return relationGrowthPx(growth)
+  // L'anneau gris 1 px plus large que le plus gros compte (quelles que soient les tailles réglées), jamais plus
+  // petit qu'avant : avec 2 et 4 px de rayon, le même calcul qu'au 17/12.
+  return Math.max(0, sizedNodeRadius(5, growth, 'degree', sizes) + 1 - NETWORK_STYLE.missingRadiusPx)
 }
 
 /** Ma position et mes relations, depuis la réponse à plat de GET /api/graph/v3/map/me. */
@@ -382,17 +510,39 @@ export const LABEL_PLACEMENT = {
   max: 60,
 } as const
 
+/**
+ * Des noms placés ailleurs, dont la place est prise (Fanny, 18/12 : les noms des sous-communautés, qu'un nom de
+ * compte ne cache jamais quand les comptes paraissent dès les sous-communautés).
+ */
+export type LabelReserve = { candidates: readonly LabelCandidate[]; fontPx: number; offsetPx?: number; anchor?: 'start' | 'middle' }
+
+function reservedBoxes(
+  reserve: LabelReserve,
+  view: { target: readonly [number, number]; width: number; height: number },
+  scale: number,
+): [number, number, number, number][] {
+  const half = (reserve.fontPx * LABEL_PLACEMENT.lineHeight) / 2
+  return reserve.candidates.map((c) => {
+    const sx = (c.x - view.target[0]) * scale + view.width / 2
+    const sy = (c.y - view.target[1]) * scale + view.height / 2
+    const width = [...c.text].length * reserve.fontPx * LABEL_PLACEMENT.charWidth
+    const left = reserve.anchor === 'middle' ? sx - width / 2 : sx + (reserve.offsetPx ?? 0)
+    return [left, sy - half, left + width, sy + half]
+  })
+}
+
 export function placeLabels(
   candidates: readonly LabelCandidate[],
   view: { target: readonly [number, number]; zoom: number; width: number; height: number },
-  options: { fontPx: number; offsetPx: number; max?: number; anchor?: 'start' | 'middle' },
+  options: { fontPx: number; offsetPx: number; max?: number; anchor?: 'start' | 'middle'; reserve?: LabelReserve },
 ): number[] {
   const scale = 2 ** view.zoom
   const max = options.max ?? LABEL_PLACEMENT.max
   const half = (options.fontPx * LABEL_PLACEMENT.lineHeight) / 2
   const pad = LABEL_PLACEMENT.paddingPx
   const kept: number[] = []
-  const boxes: [number, number, number, number][] = []
+  // Les noms déjà posés par un autre placement (`reserve`) : leur place est prise, ils ne sont pas rendus.
+  const boxes: [number, number, number, number][] = options.reserve ? reservedBoxes(options.reserve, view, scale) : []
   for (let i = 0; i < candidates.length && kept.length < max; i++) {
     const c = candidates[i]
     const sx = (c.x - view.target[0]) * scale + view.width / 2

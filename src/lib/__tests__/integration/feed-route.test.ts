@@ -27,6 +27,8 @@ const mockVideoAuthors = vi.fn()
 const mockPublicAuthors = vi.fn()
 const mockFeedAuthors = vi.fn()
 const log = { logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn(), logDebug: vi.fn() }
+/** Le choix des certificateurs de la lectrice (200, 21/12) : le défaut, sauf mention. */
+const mockCertifierFilter = vi.fn()
 
 const mockListBookmarks = vi.fn()
 vi.mock('@/lib/validation/middleware', () => ({
@@ -62,6 +64,11 @@ vi.mock('@/lib/services/communityCatalogService', () => ({ communityCatalogServi
 vi.mock('@/lib/services/graphMapService', () => ({ graphMapService: { currentVersion: mockCurrentVersion, feedAuthors: mockFeedAuthors } }))
 vi.mock('@/lib/redis', () => ({ redis: { get: mockRedisGet, set: mockRedisSet } }))
 vi.mock('@/lib/log_utils', () => ({ default: log }))
+vi.mock('@/lib/services/certifierService', () => ({
+  certifierFilterOf: (...args: unknown[]) => mockCertifierFilter(...args),
+  collectedMemberProofs: async () => [],
+  collectedPublicAccountProofs: async () => [],
+}))
 
 const SESSION = { user: { id: 'user-1' } }
 // La preuve de chaque auteur servi est signée avec le secret de NextAuth.
@@ -122,9 +129,10 @@ beforeEach(() => {
   vi.stubEnv('FEED_API_URL', 'https://feed.example.org')
   vi.stubEnv('FEED_READ_SECRET', SECRET)
   vi.stubGlobal('fetch', mockFetch)
-  for (const mock of [mockResolveCommunity, mockCatalog, mockCurrentVersion, mockStatesFor, mockListReported, mockRedisGet, mockRedisSet, mockFetch, mockVideoAuthors, mockPublicAuthors, mockFeedAuthors, ...Object.values(log)]) {
+  for (const mock of [mockResolveCommunity, mockCatalog, mockCurrentVersion, mockStatesFor, mockListReported, mockRedisGet, mockRedisSet, mockFetch, mockVideoAuthors, mockPublicAuthors, mockFeedAuthors, mockCertifierFilter, ...Object.values(log)]) {
     mock.mockReset()
   }
+  mockCertifierFilter.mockResolvedValue({ hidden: new Set(), shown: new Set() })
   mockVideoAuthors.mockResolvedValue([])
   mockRedisGet.mockResolvedValue(null)
   mockRedisSet.mockResolvedValue(true)
@@ -562,6 +570,35 @@ describe('GET /api/contents/feed', () => {
       expect(response.data).not.toHaveProperty('posts')
     })
 
+    it('les certificateurs (21/12) : qui a coché un autre émetteur lit « tous » ; les auteurs sans badge chez elle partent', async () => {
+      mockCertifierFilter.mockResolvedValue({ hidden: new Set(), shown: new Set(['did:plc:durcipmx2rwgzzagbiumobs5']) })
+      service(200, [BLUESKY_POST, MASTODON_POST], { 'X-Feed-Verified': 'all' })
+      const body = (await getFeed({ mode: 'global', verified: '1' })).data
+      expect(sent()).toEqual({ limit: '200', verified: '1', verified_tier: 'all' })
+      // Aucun des deux auteurs n'a de badge chez elle (pas de preuve lue ici) : la liste sort vide.
+      expect(body.posts).toEqual([])
+      expect(body.meta).toMatchObject({ verified: true })
+    })
+
+    it('les certificateurs : un service d’avant 042 sert les « reconnus » (X-Feed-Verified: 1), accepté et noté', async () => {
+      mockCertifierFilter.mockResolvedValue({ hidden: new Set(), shown: new Set(['did:plc:durcipmx2rwgzzagbiumobs5']) })
+      service(200, [], { 'X-Feed-Verified': '1' })
+      const response = await getFeed({ mode: 'global', verified: '1' })
+      expect(response.status).toBeUndefined()
+      expect(log.logWarning).toHaveBeenCalledWith('FeedApi', 'fetchFeed', 'Feed service served the trusted verified ranking (verified_tier ignored)', 'system', expect.anything())
+    })
+
+    it('les certificateurs : avec le défaut, ni « tous » ni retrait ; sans verified, le choix n’est pas lu', async () => {
+      service(200, [BLUESKY_POST], { 'X-Feed-Verified': '1' })
+      const body = (await getFeed({ mode: 'global', verified: '1' })).data
+      expect(sent()).toEqual({ limit: '200', verified: '1' })
+      expect(body.posts).toHaveLength(1)
+      mockCertifierFilter.mockClear()
+      service(200, [BLUESKY_POST], {})
+      await getFeed({ mode: 'global' })
+      expect(mockCertifierFilter).not.toHaveBeenCalled()
+    })
+
     it('sans le paramètre : rien de changé, pas de meta.verified', async () => {
       service(200, [BLUESKY_POST], {})
       const body = (await getFeed({ mode: 'global' })).data
@@ -571,6 +608,59 @@ describe('GET /api/contents/feed', () => {
 
     it('une autre valeur que 1 : 400, aucun appel au service', async () => {
       const response = await getFeed({ mode: 'global', verified: 'true' })
+      expect(response.status).toBe(400)
+      expect(mockFetch).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('networks= : le feed filtré par plateforme (18/12), filtré par le service', () => {
+    it('Global filtré : networks relayé, meta.networks, le compteur des plateformes gardées', async () => {
+      service(200, [MASTODON_POST], { 'X-Feed-Networks': 'mastodon,youtube', 'X-Feed-Window-Posts': '310' })
+      const body = (await getFeed({ mode: 'global', networks: 'youtube,mastodon' })).data
+      expect(sent()).toEqual({ limit: '200', networks: 'mastodon,youtube' })
+      expect(body.meta).toMatchObject({ served: 'global', networks: ['mastodon', 'youtube'], windowPosts: 310 })
+      expect(body.posts).toHaveLength(1)
+    })
+
+    it('« Mes abonnements » filtré : jamais de repli sur le Global', async () => {
+      service(200, [], { 'X-Feed-Networks': 'bluesky', 'X-Feed-Viewer': 'follows' })
+      const body = (await getFeed({ networks: 'bluesky' })).data
+      expect(sent()).toEqual({ limit: '200', networks: 'bluesky' })
+      expect(body.posts).toEqual([])
+      expect(body.meta).toMatchObject({ served: 'personal', fallbackReason: null, networks: ['bluesky'] })
+    })
+
+    it('cumulé avec verified=1 : les deux relayés, les deux preuves exigées', async () => {
+      service(200, [BLUESKY_POST], { 'X-Feed-Verified': '1', 'X-Feed-Networks': 'bluesky' })
+      const body = (await getFeed({ mode: 'global', verified: '1', networks: 'bluesky' })).data
+      expect(sent()).toEqual({ limit: '200', verified: '1', networks: 'bluesky' })
+      expect(body.meta).toMatchObject({ verified: true, networks: ['bluesky'] })
+    })
+
+    it('un service qui ne sait pas filtrer (pas de X-Feed-Networks) : 503 ERR_FEED_FILTER_UNAVAILABLE, jamais le feed entier', async () => {
+      service(200, [BLUESKY_POST, MASTODON_POST], { 'X-Feed-Window-Posts': '1803' })
+      const response = await getFeed({ mode: 'global', networks: 'mastodon' })
+      expect(response.status).toBe(503)
+      expect(response.data.code).toBe('ERR_FEED_FILTER_UNAVAILABLE')
+      expect(response.data).not.toHaveProperty('posts')
+    })
+
+    it('un en-tête qui ne dit pas les mêmes plateformes : 503 aussi', async () => {
+      service(200, [BLUESKY_POST], { 'X-Feed-Networks': 'bluesky' })
+      const response = await getFeed({ mode: 'global', networks: 'mastodon' })
+      expect(response.status).toBe(503)
+      expect(response.data.code).toBe('ERR_FEED_FILTER_UNAVAILABLE')
+    })
+
+    it('les trois plateformes : pas de filtre, rien de relayé, pas de meta.networks', async () => {
+      service(200, [BLUESKY_POST], {})
+      const body = (await getFeed({ mode: 'global', networks: 'bluesky,mastodon,youtube' })).data
+      expect(sent()).toEqual({ limit: '200' })
+      expect(body.meta).not.toHaveProperty('networks')
+    })
+
+    it.each(['twitter', 'bluesky,bluesky', 'bluesky;mastodon', '', 'Bluesky'])('valeur refusée « %s » : 400, aucun appel au service', async (networks) => {
+      const response = await getFeed({ mode: 'global', networks })
       expect(response.status).toBe(400)
       expect(mockFetch).not.toHaveBeenCalled()
     })

@@ -37,8 +37,8 @@ import { offersSupport } from '@/lib/v3/supportMessage';
  * - lecture, personne à suivre, aucun réseau lié, erreur : la sheet ordinaire (fond des sheets,
  *   marges de 32 px), comme les sheets d'état de FollowJobSheet ; l'erreur avec son code
  *   (BottomCardError), quota du jour compris.
- * Les personnes morales sans identité (181, Fanny, 08/12) : dans la liste, avec l'étiquette « Organisation »
- * de la ligne, SANS case (elles ne se suivent pas depuis l'app, règle du 12/10) ; jamais dans « Suivre »
+ * Les personnes morales sans identité (181, Fanny, 08/12) : dans la liste (sans étiquette « Organisation »
+ * depuis le 17/12), SANS case (elles ne se suivent pas depuis l'app, règle du 12/10) ; jamais dans « Suivre »
  * ni dans « Tout sélectionner » ; l'en-tête les compte à part (« N comptes, dont M organisations »).
  * Pas de voile : la carte reste visible au-dessus, avec les comptes de la liste entourés ; un tap
  * dessus ferme la sheet, comme ✕ et Échap. ⌄ à côté de ✕ (05/11 : baisser la sheet en
@@ -111,7 +111,7 @@ export function mapScreenSearchAccount(account: GraphMapScreenAccount): SearchAc
     avatarUrl: account.avatarUrl,
     community: account.community,
     relation: null,
-    // `legal` : l'étiquette « Organisation » de la ligne, et la carte d'une personne morale (08/12).
+    // `legal` : la carte d'une personne morale (08/12).
     level: account.level,
     networks: [account.handleNetwork],
   };
@@ -130,8 +130,7 @@ export function MapSelectionRow({
 }) {
   const t = useTranslations('v3Map.screen');
   const Box = selected ? CheckSquare : Square;
-  // Une personne morale sans identité (181) : pas de case ; la ligne prend sa place (l'étiquette « Organisation »
-  // de la deuxième ligne n'y tenait pas à côté d'un long nom de communauté, vitrine du 08/12).
+  // Une personne morale sans identité (181) : pas de case ; la ligne prend sa place.
   if (!account.identityId) {
     return (
       <li className="flex items-stretch">

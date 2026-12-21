@@ -8,19 +8,16 @@
  */
 import type { GraphMapCommunity } from '@/lib/types/graphMap'
 import { BUBBLE_RINGS, layoutBubbles, type MapBubble } from './bubbles'
+import { toMapSpace, type MapStretch } from './frame'
 
 export type MapBounds = { minX: number; maxX: number; minY: number; maxY: number }
 
 /**
- * La carte est tournée d'un quart de tour (choix de la session, 14/10) : le graphe est en paysage
- * (≈ 1 de large sur 0,65 de haut, relevé du 14/10) et la colonne de l'app est toujours en portrait,
- * même sur ordinateur ; sans rotation, la vue d'ensemble d'un téléphone ne montrait que la moitié
- * de la largeur. Une rotation (pas un miroir) : la disposition du graphe garde son sens. Toute
- * position du graphe affichée sur la carte passe par ici (les nœuds de C2 aussi).
+ * La carte est tournée d'un quart de tour (choix de la session, 14/10 : le graphe est en paysage, la
+ * colonne de l'app en portrait) et peut être étirée : `toMapSpace` et le cadre (`MapFrame`) sont dans
+ * frame.ts. Toute position du graphe affichée sur la carte passe par là (les nœuds de C2 aussi).
  */
-export function toMapSpace(x: number, y: number, stretch = 1): [number, number] {
-  return [-y * stretch, x]
-}
+export { toMapSpace, mapFrame, type MapFrame, type MapStretch } from './frame'
 
 /**
  * Desktop (12/11, retour du design : occuper plus de largeur au chargement, avec la même
@@ -67,7 +64,7 @@ export function autoMapStretch(communities: readonly GraphMapCommunity[], width:
 }
 
 /** Les communautés de la route, centroïdes passés dans l'espace de la carte. */
-export function communitiesInMapSpace(communities: readonly GraphMapCommunity[], stretch = 1): GraphMapCommunity[] {
+export function communitiesInMapSpace(communities: readonly GraphMapCommunity[], stretch: MapStretch = 1): GraphMapCommunity[] {
   return communities.map((c) => {
     const [cx, cy] = toMapSpace(c.cx, c.cy, stretch)
     return { ...c, cx, cy }

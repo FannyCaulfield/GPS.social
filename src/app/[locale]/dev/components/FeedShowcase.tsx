@@ -1093,8 +1093,8 @@ export function FeedParts() {
         <VideoPlayerDemo />
       </Demo>
       <Demo
-        label="Le post et la vidéo d’une organisation (08/12 ; non dessiné)"
-        note="Une personne morale (le service rend son post avec son public_account_id ; une vidéo sans compte auteur membre) : l’étiquette « Organisation », compacte, entre l’icône du réseau et le pseudo. La même dans les posts de la recherche et du 💬."
+        label="Le post et la vidéo d’une organisation (08/12, sans étiquette depuis le 17/12)"
+        note="Une personne morale (le service rend son post avec son public_account_id ; une vidéo sans compte auteur membre) : plus d’étiquette « Organisation » (retirée partout, Fanny, 17/12) ; ses icônes Certifié / Vérifié restent quand elle en a. La même chose dans les posts de la recherche et du 💬."
       >
         <Screen className="flex w-[412px] flex-col gap-3 p-5">
           <FeedPostCard

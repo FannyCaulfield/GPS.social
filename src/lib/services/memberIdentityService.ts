@@ -2,6 +2,7 @@ import logger from '../log_utils'
 import { redis } from '../redis'
 import { pgConsentRepository } from '../repositories/consent/pg-consent-repository'
 import { pgMemberIdentityRepository } from '../repositories/network/pg-member-identity-repository'
+import { certifierFilterOf, collectedMemberProofs } from './certifierService'
 import { recordMemberHistory } from './memberHistoryService'
 import type { FeedPost } from '../types/feed'
 import { postAuthorKey } from '../v3/feedIdentity'
@@ -34,7 +35,8 @@ export type MemberIdentityOptions = { badges?: boolean }
 
 /**
  * Le badge de chaque membre posé sur son identité (07/12). Jamais bloquant : sur une erreur, les
- * identités sans badge.
+ * identités sans badge. Vu par la lectrice (200, 21/12) : ses certificateurs (`certifierFilterOf`),
+ * les certifications collectées des émetteurs que Bluesky ne reconnaît pas en plus des preuves gardées.
  */
 async function withBadges(
   viewerId: string,
@@ -43,7 +45,13 @@ async function withBadges(
 ): Promise<Map<string, MemberIdentity>> {
   if (identities.size === 0) return identities
   try {
-    const badges = memberBadgesByUser(await pgMemberIdentityRepository.findProofs([...identities.keys()]))
+    const userIds = [...identities.keys()]
+    const [proofs, collected, filter] = await Promise.all([
+      pgMemberIdentityRepository.findProofs(userIds),
+      collectedMemberProofs(viewerId, userIds, caller),
+      certifierFilterOf(viewerId, caller),
+    ])
+    const badges = memberBadgesByUser([...proofs, ...collected], filter)
     if (badges.size === 0) return identities
     for (const [userId, identity] of identities) {
       const badge = badges.get(userId)

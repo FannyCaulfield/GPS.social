@@ -54,6 +54,7 @@ import { ONBOARDING_NETWORKS } from '@/lib/onboarding/networks';
 import { APP_TABS, DESKTOP_TABS } from '@/lib/v3/appTabs';
 import type { ApiResult } from '@/lib/v3/apiRequest';
 import { FeedParts } from './FeedShowcase';
+import { NetworkFilterParts } from './NetworkFilterShowcase';
 import { RelationsParts } from './RelationsShowcase';
 import { CommonRelationsParts } from './CommonRelationsShowcase';
 import { MapParts } from './MapShowcase';
@@ -1837,6 +1838,14 @@ function ThemeGallery({ theme, group }: { theme: Theme; group: GroupId }) {
               caption="Variantes inventées (non dessinées) et textes à choisir."
             >
               <FeedParts />
+            </PrimitiveSection>
+
+            <PrimitiveSection
+              title="Filtrer par plateforme"
+              source="Non dessiné — esquisse « À voir avec David », page Feeds, cas 18 (18/12) ; icône FunnelSimple"
+              caption="Le rond « Plateformes » dans le feed et dans Relations, sa sheet à cases, le compteur filtré, les listes filtrées vides."
+            >
+              <NetworkFilterParts />
             </PrimitiveSection>
           </>
         )}

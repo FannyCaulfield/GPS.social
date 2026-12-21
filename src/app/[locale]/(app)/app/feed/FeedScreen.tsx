@@ -3,7 +3,10 @@
 import clsx from 'clsx';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { EndFeedError, EndFeedNoPost, EndFeedNoVerified, EndFeedUpToDate } from '@/components/v3/feed/EndFeed';
+import { EndFeedError, EndFeedNoNetworks, EndFeedNoPost, EndFeedNoVerified, EndFeedUpToDate } from '@/components/v3/feed/EndFeed';
+import { NetworkFilterSheet } from '@/components/v3/NetworkFilter';
+import { useNetworkSelection } from '@/hooks/useNetworkSelection';
+import { FEED_FILTER_NETWORKS, FEED_NETWORKS_STORAGE_KEY, networkShown, networksParam, readStoredNetworks, toggleNetwork, type FeedFilterNetwork } from '@/lib/v3/networkFilter';
 import { FeedActionSheet } from '@/components/v3/feed/FeedActionSheet';
 import { FeedBookmarkSheet } from '@/components/v3/feed/FeedBookmarkSheet';
 import { FeedComposeButton } from '@/components/v3/feed/FeedComposeButton';
@@ -234,7 +237,8 @@ export function FeedScreen({
   // La mémoire de Feeds (layout de `/app`) : lue une fois, à l'arrivée sur l'écran.
   const cache = useFeedCache();
   const [arrival] = useState(() => {
-    const found = feedArrival(cache, Date.now(), controlled ? selectedCommunity : initialCommunity);
+    // Les plateformes cochées (17/12, retenues sur l'appareil) : la liste gardée est celle de ce filtre.
+    const found = feedArrival(cache, Date.now(), controlled ? selectedCommunity : initialCommunity, readStoredNetworks(FEED_NETWORKS_STORAGE_KEY, FEED_FILTER_NETWORKS));
     // Desktop : une communauté laissée la dernière fois, sans communauté choisie aujourd'hui — le feed
     // repart de « Mes abonnements » (la carte et le feed disent la même chose).
     return controlled && selectedCommunity === null && found?.pill.kind === 'community' ? null : found;
@@ -267,8 +271,12 @@ export function FeedScreen({
   // Vérifiés, filtrée par le service. Gardé avec la pastille par la mémoire des 15 min (F12) ; un
   // rechargement l'éteint.
   const [verified, setVerified] = useState(() => arrival?.verified ?? false);
+  // Filtrer par plateforme (Fanny, 17 et 18/12) : les plateformes cochées, filtrées par le service,
+  // retenues sur l'appareil (pas 15 min comme « Vérifiés ») ; les deux filtres se cumulent.
+  const [networks, setNetworks] = useNetworkSelection(FEED_NETWORKS_STORAGE_KEY, FEED_FILTER_NETWORKS);
+  const [networksOpen, setNetworksOpen] = useState(false);
   // Desktop (DK4) : le feed du panneau reçoit aussi la place de ses auteurs sur la carte.
-  const feed = useFeed(pill, arrival?.response ?? null, { positions: inPanel, verified });
+  const feed = useFeed(pill, arrival?.response ?? null, { positions: inPanel, verified, networks });
   const chrome = useScrollChrome(true);
 
   // La position quittée : remise dès le montage (la liste gardée est déjà rendue), puis de nouveau
@@ -306,10 +314,12 @@ export function FeedScreen({
   const pillData = (next: FeedPill) => (next.kind === 'community' ? { feed: next.kind, community: next.id } : { feed: next.kind });
   // Le numéro d'une communauté visée (le nom de l'événement dit déjà le feed).
   const targetData = (next: FeedPill) => (next.kind === 'community' ? { community: next.id } : undefined);
-  // Umami : le feed regardé (`viewing`), et `verified: true` pendant que l'interrupteur est allumé (08/12).
+  // Umami : le feed regardé (`viewing`), et `verified: true` pendant que l'interrupteur est allumé (08/12) ;
+  // `viewing_networks` (les plateformes cochées, 18/12) pendant qu'une plateforme est décochée.
   const viewingData = (current: FeedPill) => ({
     ...(current.kind === 'community' ? { viewing: current.kind, viewing_community: current.id } : { viewing: current.kind }),
     ...(verified ? { verified: true } : {}),
+    ...(networks ? { viewing_networks: networksParam(networks) ?? undefined } : {}),
   });
   /** Allumer ou éteindre « Vérifiés » (aussi « Voir tous les posts ») : la même pastille, relue, en haut. */
   const toggleVerified = (next: boolean) => {
@@ -317,6 +327,30 @@ export function FeedScreen({
     trackUmami(next ? 'feed_filter_verified_on' : 'feed_filter_verified_off');
     feedEnd.exit('tab');
     setVerified(next);
+    scrollToTop();
+  };
+  /** Les plateformes (17/12) : le rond ouvre la sheet ; chaque case s'applique tout de suite, en haut de la liste. */
+  const openNetworks = () => {
+    trackUmami('feed_filter_networks_open');
+    setNetworksOpen(true);
+  };
+  const toggleFeedNetwork = (network: FeedFilterNetwork) => {
+    const next = toggleNetwork(networks, network, FEED_FILTER_NETWORKS);
+    if (networksParam(next) === networksParam(networks)) return;
+    trackUmami(`feed_filter_network_${network}_${networkShown(next, network) ? 'on' : 'off'}`);
+    feedEnd.exit('tab');
+    setNetworks(next);
+    scrollToTop();
+  };
+  /** « Voir tous les posts » (liste filtrée vide, erreur) : toutes les plateformes, et « Vérifiés » éteint. */
+  const showAllPosts = () => {
+    if (networks) {
+      trackUmami('feed_filter_networks_reset');
+      setNetworks(null);
+    }
+    if (verified) trackUmami('feed_filter_verified_off');
+    feedEnd.exit('tab');
+    setVerified(false);
     scrollToTop();
   };
   const clickTab = (next: FeedPill) => {
@@ -379,7 +413,7 @@ export function FeedScreen({
   // vide), `perf_feed_ready_*` avec le feed regardé. Un feed repris de la mémoire (F12) s'affiche sans
   // attente : rien ne part.
   useReadyTime('feed', {
-    ready: body.kind === 'list' || body.kind === 'noPost' || body.kind === 'noVerified',
+    ready: body.kind === 'list' || body.kind === 'noPost' || body.kind === 'noVerified' || body.kind === 'noNetworks',
     enabled: arrival === null,
     data: viewingData(pill),
   });
@@ -387,7 +421,7 @@ export function FeedScreen({
   const staleness = body.kind === 'list' ? feedStaleness(feed.response, now, feed.refreshFailed) : { stale: false, since: null };
 
   // La liste filtrée d'une pastille est une autre liste (Umami : son bout, sa profondeur).
-  const listSignature = `${verified ? 'verified:' : ''}${body.kind}:${posts.length}:${posts[0]?.uri ?? ''}`;
+  const listSignature = `${verified ? 'verified:' : ''}${networks ? `net=${networksParam(networks)}:` : ''}${body.kind}:${posts.length}:${posts[0]?.uri ?? ''}`;
   const topIndex = useTopVisibleIndex(listRef, listSignature);
   // Desktop (DK4) : l'auteur du post lu et ceux des autres posts à l'écran, allumés sur la carte.
   useFeedMapLink({ enabled: inPanel && body.kind === 'list', listRef, posts, positions: feed.response?.positions });
@@ -417,8 +451,8 @@ export function FeedScreen({
     else setUmamiScreenData(data);
     // Desktop (DK3) : le feed lu, pour le retour d'une carte de profil ouverte dans le panneau.
     if (inPanel) setHomeFeedView(pill.kind);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `viewingData` ne lit que `pill` et `verified`.
-  }, [pill, verified, inPanel, setHomeFeedView]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `viewingData` ne lit que `pill`, `verified` et `networks`.
+  }, [pill, verified, networks, inPanel, setHomeFeedView]);
   useEffect(() => (inPanel ? () => setUmamiPanelData(null) : undefined), [inPanel]);
 
   // Le bout de la liste (bloc de fin) et la façon d'en sortir.
@@ -472,16 +506,19 @@ export function FeedScreen({
   // Le compteur des 48 h vaut pour tous les feeds : on garde le dernier connu pendant un changement
   // de pastille, sinon la bande disparaît puis revient et tout l'écran saute.
   // L'interrupteur « Vérifiés » (08/12) : le compteur des seuls auteurs vérifiés, gardé à part.
-  const [windowCounts, setWindowCounts] = useState<{ all: number | null; verified: number | null }>(() => {
+  // Les plateformes (17/12) : un compteur par filtre (`verified`, plateformes), gardé à part de même.
+  const windowFilterKey = (isVerified: boolean, kept: readonly string[] | null | undefined) =>
+    `${isVerified ? 'verified' : 'all'}:${kept && kept.length > 0 ? kept.join(',') : '*'}`;
+  const [windowCounts, setWindowCounts] = useState<Record<string, number>>(() => {
     const kept = arrival?.response?.meta.windowPosts ?? null;
-    return arrival?.verified ? { all: null, verified: kept } : { all: kept, verified: null };
+    return kept === null ? {} : { [windowFilterKey(arrival?.verified === true, arrival?.response?.meta.networks)]: kept };
   });
   const servedWindowPosts = feed.response?.meta.windowPosts ?? null;
-  const servedVerified = feed.response?.meta.verified === true;
+  const servedWindowKey = windowFilterKey(feed.response?.meta.verified === true, feed.response?.meta.networks);
   useEffect(() => {
-    if (servedWindowPosts !== null) setWindowCounts((previous) => ({ ...previous, [servedVerified ? 'verified' : 'all']: servedWindowPosts }));
-  }, [servedWindowPosts, servedVerified]);
-  const windowPosts = verified ? windowCounts.verified : windowCounts.all;
+    if (servedWindowPosts !== null) setWindowCounts((previous) => ({ ...previous, [servedWindowKey]: servedWindowPosts }));
+  }, [servedWindowPosts, servedWindowKey]);
+  const windowPosts = windowCounts[windowFilterKey(verified, networks)] ?? null;
 
   const showNewPosts = () => {
     trackUmami('feed_new_posts_click', { count: feed.newCount });
@@ -501,6 +538,11 @@ export function FeedScreen({
   useEffect(() => {
     if (emptyVerified) trackUmami('feed_filter_verified_empty');
   }, [emptyVerified]);
+  // Les plateformes cochées sans post sur la pastille (17/12) : de même.
+  const emptyNetworks = body.kind === 'noNetworks' ? `${pillKey(pill)}:${networksParam(networks)}:${verified}` : null;
+  useEffect(() => {
+    if (emptyNetworks) trackUmami('feed_filter_networks_empty');
+  }, [emptyNetworks]);
 
   /* ── ♡ et ↻ ──────────────────────────────────────────────────────────── */
 
@@ -724,7 +766,7 @@ export function FeedScreen({
       <Heading ref={topRef} tabIndex={-1} className="sr-only">
         {t('title')}
       </Heading>
-      {chosenCommunity === null ? <FeedSubHeader windowPosts={windowPosts} verified={verified} className="mt-6" /> : null}
+      {chosenCommunity === null ? <FeedSubHeader windowPosts={windowPosts} verified={verified} networks={networks} className="mt-6" /> : null}
 
       {/* Desktop (D3 v2) : la barre réduite de la fiche, collée en haut du panneau dans un bloc de
           hauteur nulle (elle n'agrandit pas l'en-tête : rien ne saute dessous) ; les pastilles se
@@ -765,6 +807,7 @@ export function FeedScreen({
             panelId={panelId}
             onRemoveCommunity={communityPill ? onCloseCommunity : undefined}
             verified={{ on: verified, onToggle: () => toggleVerified(!verified) }}
+            networks={{ selection: networks, onOpen: openNetworks }}
           />
         ) : null}
       </StickyScreenHeader>
@@ -795,9 +838,11 @@ export function FeedScreen({
               trackUmami('feed_load_retry');
               void feed.reload();
             }}
-            onShowAll={verified ? () => toggleVerified(false) : undefined}
+            onShowAll={verified || networks ? showAllPosts : undefined}
             className="mt-4"
           />
+        ) : body.kind === 'noNetworks' ? (
+          <EndFeedNoNetworks verified={body.verified} onShowAll={showAllPosts} />
         ) : body.kind === 'noVerified' ? (
           <EndFeedNoVerified onShowAll={() => toggleVerified(false)} />
         ) : body.kind === 'noPost' ? (
@@ -925,6 +970,14 @@ export function FeedScreen({
 
       <AccountCardSheets sheets={videoAuthor.sheets} />
 
+      <NetworkFilterSheet
+        open={networksOpen}
+        onOpenChange={setNetworksOpen}
+        networks={FEED_FILTER_NETWORKS}
+        selection={networks}
+        onToggle={toggleFeedNetwork}
+        intro={t('networksIntro')}
+      />
       <FeedReportSheet
         post={reportTarget}
         onOpenChange={(open) => {

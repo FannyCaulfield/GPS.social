@@ -521,6 +521,12 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
     maxRequests: 10,
     identifier: 'userId'
   },
+  // Onglet « La carte » de /admin (17/12) : l'admin seul, deux réglages.
+  '/api/admin/map-settings': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 30,
+    identifier: 'userId'
+  },
   // Onglet « Noms » de /admin : l'admin seul, un nom à la fois (enregistrer, revenir).
   '/api/admin/community-names': {
     windowMs: 5 * 60 * 1000,
@@ -621,6 +627,15 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
     maxRequests: 60,
     identifier: 'userId',
     message: 'Too many identity changes. Please wait before trying again.'
+  },
+
+  '/api/users/certifiers': {
+    windowMs: 5 * 60 * 1000,
+    // Choisir ses certificateurs (200, 21/12) : la liste à l'ouverture, puis un PUT par case cochée ou
+    // décochée ; le défaut (10 / 5 min) se toucherait en décochant quelques émetteurs.
+    maxRequests: 120,
+    identifier: 'userId',
+    message: 'Too many certifier changes. Please wait before trying again.'
   },
 
   '/api/users/history': {

@@ -116,6 +116,10 @@ describe('pastilles', () => {
     expect(feedListKey(GLOBAL_PILL, false)).toBe('global')
     expect(feedListKey(GLOBAL_PILL, true)).toBe('global:verified')
     expect(feedListKey({ kind: 'community', id: 6 }, true)).toBe('community:6:verified')
+    // Filtrer par plateforme (18/12) : la liste filtrée a sa clé et son paramètre.
+    expect(feedListKey(GLOBAL_PILL, false, ['mastodon', 'youtube'])).toBe('global:net=mastodon,youtube')
+    expect(feedListKey(GLOBAL_PILL, true, ['bluesky'])).toBe('global:net=bluesky:verified')
+    expect(feedRequestUrl(GLOBAL_PILL, { networks: ['mastodon', 'youtube'] })).toBe('/api/contents/feed?mode=global&networks=mastodon,youtube')
   })
 
   it('pied « Vous êtes à jour » : un seul lien — le Global, ou « Mes abonnements » depuis le Global', () => {
@@ -159,6 +163,13 @@ describe('feedBody — l\'état à afficher', () => {
     expect(feedBody({ loading: false, response: response({ meta: meta({ verified: true }) }), code: null })).toEqual({ kind: 'list' })
     expect(feedBody({ loading: false, response: null, code: 'ERR_FEED_FILTER_UNAVAILABLE' })).toEqual({ kind: 'error', code: 'ERR_FEED_FILTER_UNAVAILABLE' })
     expect(feedErrorCanRetry('ERR_FEED_FILTER_UNAVAILABLE')).toBe(true)
+  })
+
+  it('des plateformes décochées et liste vide (18/12) : son état à lui, qui dit si « Vérifiés » est allumé aussi', () => {
+    const filtered = (verified: boolean) => response({ posts: [], meta: meta({ networks: ['mastodon'], ...(verified ? { verified: true } : {}) }) })
+    expect(feedBody({ loading: false, response: filtered(false), code: null })).toEqual({ kind: 'noNetworks', verified: false })
+    expect(feedBody({ loading: false, response: filtered(true), code: null })).toEqual({ kind: 'noNetworks', verified: true })
+    expect(feedBody({ loading: false, response: response({ meta: meta({ networks: ['mastodon'] }) }), code: null })).toEqual({ kind: 'list' })
   })
 
   it('liste vide hors communauté : même état, sans parler de communauté', () => {

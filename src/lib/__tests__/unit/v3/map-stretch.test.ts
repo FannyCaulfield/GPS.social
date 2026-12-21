@@ -5,6 +5,8 @@ import { DEV_CLUSTERS } from '@/app/[locale]/dev/devClusters'
 import { layoutBubbles } from '@/lib/v3/map/bubbles'
 import { autoMapStretch, communitiesInMapSpace, fitZoom, mapBounds, mapStretchFrom, toMapSpace } from '@/lib/v3/map/view'
 import { splitRelationPoints } from '@/lib/v3/relationsMap'
+import { mapFrameOf } from '@/lib/v3/map/mapSettings'
+import { graphWindowToMap } from '@/lib/v3/map/frame'
 
 describe('desktop : la carte étirée en largeur (12/11)', () => {
   it('même rotation, positions écartées en largeur seulement', () => {
@@ -78,3 +80,76 @@ describe('desktop : la carte étirée en largeur (12/11)', () => {
   })
 })
 
+
+describe('la disposition réglée dans /admin : tournée ou droite, étirement fixe (21/12)', () => {
+  const straight = (stretch: number) => ({ stretch, turned: false })
+  const turned = (stretch: number) => ({ stretch, turned: true })
+
+  it('un facteur seul = la carte tournée d’avant ; un cadre tourné, pareil ; droite : x en largeur, y étiré en hauteur', () => {
+    expect(toMapSpace(0.3, 0.7, turned(1.5))).toEqual(toMapSpace(0.3, 0.7, 1.5))
+    expect(toMapSpace(0.3, 0.7, straight(1))).toEqual([0.3, 0.7])
+    const [x, y] = toMapSpace(0.3, 0.7, straight(2))
+    expect(x).toBe(0.3)
+    expect(y).toBeCloseTo(1.4)
+  })
+
+  it('droite : la fenêtre de l’écran repasse dans le graphe, l’étirement retiré du y', () => {
+    for (const stretch of [1, 2, 2.5]) {
+      const frame = straight(stretch)
+      const graphPoint: [number, number] = [0.42, 0.61]
+      const target = toMapSpace(graphPoint[0], graphPoint[1], frame)
+      const w = graphWindow(target, 10, 1000, 800, frame)
+      expect((w.minX + w.maxX) / 2).toBeCloseTo(graphPoint[0], 9)
+      expect((w.minY + w.maxY) / 2).toBeCloseTo(graphPoint[1], 9)
+      expect(w.maxX - w.minX).toBeCloseTo(1000 / 2 ** 10, 9)
+      expect(w.maxY - w.minY).toBeCloseTo(800 / 2 ** 10 / stretch, 9)
+    }
+  })
+
+  it('droite : toutes les conversions suivent le même cadre, les rayons ne changent pas', () => {
+    const frame = straight(2)
+    const [c] = communitiesInMapSpace([{ id: 1, size: 10, cx: 0.2, cy: 0.5, spread: 0.05 }], frame)
+    expect([c.cx, c.cy]).toEqual(toMapSpace(0.2, 0.5, frame))
+    const [k] = clustersInMapSpace([{ key: '1.0', community: 1, size: 10, cx: 0.2, cy: 0.5, r: 0.01, noise: 0 }], undefined, frame)
+    expect([k.x, k.y]).toEqual(toMapSpace(0.2, 0.5, frame))
+    expect(k.r).toBe(0.01)
+    const { found } = splitRelationPoints([0.2, 0.5, 1], frame)
+    expect(found[0]).toBeCloseTo(0.2, 6)
+    expect(found[1]).toBeCloseTo(1, 6)
+  })
+
+  it('le rayon des bulles se mesure sans l’étirement, quelle que soit la rotation', () => {
+    const raw = DEV_CLUSTERS.slice(0, 8).map((c, i) => ({ id: i, size: c.size, cx: c.cx, cy: c.cy, spread: 0.05 }))
+    const rTurned = layoutBubbles(communitiesInMapSpace(raw, turned(2)), turned(2)).map((b) => b.r)
+    const rStraight = layoutBubbles(communitiesInMapSpace(raw, straight(2)), straight(2)).map((b) => b.r)
+    rTurned.forEach((r, i) => expect(rStraight[i]).toBeCloseTo(r, 9))
+  })
+
+  it('mapFrameOf : aujourd’hui, A, B, C ; le mode expert sans étirement, dans la rotation de la disposition', () => {
+    const at = (layout: 'auto' | 'turned' | 'mixed' | 'real', desktop: boolean, expert = false) =>
+      mapFrameOf({ layout, stretch: 2.2 }, { desktop, expert })
+    expect(at('auto', true)).toEqual({ stretch: 'auto', turned: true })
+    expect(at('auto', false)).toEqual({ stretch: 1, turned: true })
+    expect(at('turned', true)).toEqual({ stretch: 2.2, turned: true })
+    expect(at('turned', false)).toEqual({ stretch: 2.2, turned: true })
+    expect(at('mixed', true)).toEqual({ stretch: 2.2, turned: true })
+    expect(at('mixed', false)).toEqual({ stretch: 2.2, turned: false })
+    expect(at('real', true)).toEqual({ stretch: 1, turned: false })
+    expect(at('real', false)).toEqual({ stretch: 1, turned: true })
+    expect(at('auto', true, true)).toEqual({ stretch: 1, turned: true })
+    expect(at('mixed', false, true)).toEqual({ stretch: 1, turned: false })
+    expect(at('real', true, true)).toEqual({ stretch: 1, turned: false })
+  })
+
+  it('graphWindowToMap défait graphWindow, tournée ou droite (le cadrage d’une zone, `?zone=`)', () => {
+    for (const frame of [turned(1), turned(2.4), straight(1), straight(2.5)]) {
+      const target: [number, number] = frame.turned ? [-0.8, 0.4] : [0.4, 0.9]
+      const w = graphWindow(target, 9, 900, 600, frame)
+      const back = graphWindowToMap(w, frame)
+      expect(back.focus[0]).toBeCloseTo(target[0], 9)
+      expect(back.focus[1]).toBeCloseTo(target[1], 9)
+      expect(back.width).toBeCloseTo(900 / 2 ** 9, 9)
+      expect(back.height).toBeCloseTo(600 / 2 ** 9, 9)
+    }
+  })
+})

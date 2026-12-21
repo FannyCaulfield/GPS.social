@@ -13,6 +13,7 @@
  * 14/10). Calcul pur et déterministe : même entrée, même dessin.
  */
 import type { GraphMapCommunity } from '@/lib/types/graphMap'
+import { mapFrame, type MapStretch } from './frame'
 
 export const BUBBLE_FILL_ALPHA = 0.22
 export const BUBBLE_STROKE_ALPHA = 0.6
@@ -54,11 +55,15 @@ export type MapBubble = {
  * écarts entre bulles, pas les bulles (12/11 : à ×5, des bulles énormes qui, écartées loin de
  * leur centre pour ne pas se recouvrir, y retournaient en zoomant en se chevauchant).
  */
-function centroidSpan(communities: readonly GraphMapCommunity[], stretch = 1): number {
+function centroidSpan(communities: readonly GraphMapCommunity[], stretch: MapStretch = 1): number {
   if (communities.length < 2) return 1
+  const { stretch: k, turned } = mapFrame(stretch)
   const xs = communities.map((c) => c.cx)
   const ys = communities.map((c) => c.cy)
-  return Math.max((Math.max(...xs) - Math.min(...xs)) / stretch, Math.max(...ys) - Math.min(...ys), 1e-6)
+  // L'axe étiré : x de la carte tournée, y de la carte droite (frame.ts).
+  const spanX = (Math.max(...xs) - Math.min(...xs)) / (turned ? k : 1)
+  const spanY = (Math.max(...ys) - Math.min(...ys)) / (turned ? 1 : k)
+  return Math.max(spanX, spanY, 1e-6)
 }
 
 /**
@@ -70,10 +75,10 @@ function centroidSpan(communities: readonly GraphMapCommunity[], stretch = 1): n
 export const STRETCHED_BUBBLE_GROWTH = 1.15
 
 /** Les bulles : rayon par taille, puis écartées jusqu'à ne plus se recouvrir. Triées par numéro. */
-export function layoutBubbles(communities: readonly GraphMapCommunity[], stretch = 1): MapBubble[] {
+export function layoutBubbles(communities: readonly GraphMapCommunity[], stretch: MapStretch = 1): MapBubble[] {
   if (communities.length === 0) return []
   const maxSize = Math.max(...communities.map((c) => c.size), 1)
-  const rMax = centroidSpan(communities, stretch) * BUBBLE_MAX_RADIUS_SHARE * (stretch > 1 ? STRETCHED_BUBBLE_GROWTH : 1)
+  const rMax = centroidSpan(communities, stretch) * BUBBLE_MAX_RADIUS_SHARE * (mapFrame(stretch).stretch > 1 ? STRETCHED_BUBBLE_GROWTH : 1)
   const bubbles: MapBubble[] = [...communities]
     .sort((a, b) => a.id - b.id)
     .map((c) => ({

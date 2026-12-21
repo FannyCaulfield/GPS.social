@@ -13,7 +13,8 @@ import type { MyNetworkNetwork } from '@/lib/types/myNetwork';
  */
 const ORDER: MyNetworkNetwork[] = ['mastodon', 'bluesky', 'twitter', 'youtube', 'linkedin'];
 
-const GLYPHS: Record<MyNetworkNetwork, { Glyph: Icon; bg: string }> = {
+/** Le logo et la couleur de chaque réseau (aussi les cases du filtre par plateforme, `NetworkFilterSheet`). */
+export const NETWORK_GLYPHS: Record<MyNetworkNetwork, { Glyph: Icon; bg: string }> = {
   mastodon: { Glyph: MastodonLogo, bg: 'bg-platform-mastodon' },
   bluesky: { Glyph: Butterfly, bg: 'bg-platform-bluesky' },
   twitter: { Glyph: XLogo, bg: 'bg-platform-x' },
@@ -34,7 +35,7 @@ export function NetworkBadges({ networks, className }: { networks: readonly MyNe
   return (
     <span role="img" aria-label={t('row.networks', { networks: names })} className={clsx('flex shrink-0 items-center', className)}>
       {ordered.map((network, index) => {
-        const { Glyph, bg } = GLYPHS[network];
+        const { Glyph, bg } = NETWORK_GLYPHS[network];
         return (
           <span
             key={network}

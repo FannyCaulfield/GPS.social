@@ -4,7 +4,7 @@ import logger from '@/lib/log_utils'
 import { withPublicValidation } from '@/lib/validation/middleware'
 import { apiError, internalErrorResponse } from '@/lib/api-errors'
 import { graphMapService } from '@/lib/services/graphMapService'
-import { versionedCacheControl } from '@/lib/services/graphVersionCache'
+import { degreeCacheControl, versionedCacheControl } from '@/lib/services/graphVersionCache'
 import { MAP_TILE_MAX_Z, MAP_TILE_MIN_Z } from '@/lib/repositories/graph/pg-graph-map-repository'
 import { MAP_NODES_REVISION, type GraphMapTileResponse } from '@/lib/types/graphMap'
 
@@ -14,7 +14,9 @@ import { MAP_NODES_REVISION, type GraphMapTileResponse } from '@/lib/types/graph
  * (coordonnées du graphe), ses 8 000 plus gros degrés, à plat (x, y, community, degree). Publique :
  * ni id ni label de nœud. Index (x, y) : migration 073 (sans lui, la table entière est lue).
  *
- * z de 3 à 8 ; tx, ty de 0 à 2^z − 1. Version dans l'URL, gardée longtemps (navigateur 1 h, nginx
+ * `deg=bm` (facultatif) : le degré Bluesky + Mastodon (199), comme GET /api/graph/v3/map/base.
+ *
+ * z de 2 à 8 (2 : les comptes vus de loin, dès l'échelle des sous-communautés ou en mode expert) ; tx, ty de 0 à 2^z − 1. Version dans l'URL, gardée longtemps (navigateur 1 h, nginx
  * 7 jours), pas dans Redis ; demandée avec un autre `v` : la version en cours, en `no-store`. `r` =
  * MAP_NODES_REVISION (facultatif ; une autre révision : 400), comme GET /api/graph/v3/map/base.
  *
@@ -30,6 +32,7 @@ const QuerySchema = z.object({
   tx: z.string().regex(int),
   ty: z.string().regex(int),
   r: z.literal(String(MAP_NODES_REVISION)).optional(),
+  deg: z.literal('bm').optional(),
 }).strict()
 
 const CACHE_CONTROL = 'public, max-age=3600, s-maxage=604800'
@@ -47,10 +50,11 @@ async function tiles(request: NextRequest) {
     if (zoom < MAP_TILE_MIN_Z || zoom > MAP_TILE_MAX_Z || tx >= side || ty >= side) {
       return apiError(400, 'ERR_SRV_VALIDATION', 'Tile out of range')
     }
-    const response = await graphMapService.tile(zoom, tx, ty)
+    const degree = params.data.deg ?? 'twitter'
+    const response = await graphMapService.tile(zoom, tx, ty, degree)
     if (!response) return apiError(503, 'ERR_SRV_UNAVAILABLE', 'No current graph version')
     return NextResponse.json(response satisfies GraphMapTileResponse, {
-      headers: { 'Cache-Control': versionedCacheControl(params.data.v, response.version.id, CACHE_CONTROL) },
+      headers: { 'Cache-Control': degreeCacheControl(degree, response.degree, versionedCacheControl(params.data.v, response.version.id, CACHE_CONTROL)) },
     })
   } catch (error) {
     const err = error instanceof Error ? error : new Error(String(error))
