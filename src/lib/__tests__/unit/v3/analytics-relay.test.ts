@@ -334,19 +334,21 @@ describe('le relais d’Umami : les textes libres, l’e-mail et les curseurs de
   })
 })
 
-describe('relais Umami : la saisie d’une recherche sans résultat (Fanny, 18/12)', () => {
+describe('relais Umami : la saisie d’une recherche sans résultat (Fanny, 18/12 et 22/12)', () => {
   let ip = 0
   const fresh = () => ({ 'X-Real-IP': `198.51.100.${++ip}` })
 
-  it('accepte la saisie, accentuée et ponctuée, sur search_no_result seulement', async () => {
-    const { response, sent } = relay(event('search_no_result', { list: 'all', length: 14, query: 'Hélène d’Arc 🌍' }), fresh())
-    expect((await response).status).toBe(200)
-    const [, init] = sent.mock.calls[0] as unknown as [string, RequestInit]
-    expect(JSON.parse(init.body as string).payload.data.query).toBe('Hélène d’Arc 🌍')
+  it('accepte la saisie, accentuée et ponctuée, quand la recherche de l’app ou celle de /discover ne trouve rien', async () => {
+    for (const name of ['search_no_result', 'discover_search_no_result']) {
+      const { response, sent } = relay(event(name, { length: 14, query: 'Hélène d’Arc 🌍' }), fresh())
+      expect((await response).status).toBe(200)
+      const [, init] = sent.mock.calls[0] as unknown as [string, RequestInit]
+      expect(JSON.parse(init.body as string).payload.data.query).toBe('Hélène d’Arc 🌍')
+    }
   })
 
   it('refuse la saisie sur tout autre événement, même en texte simple', async () => {
-    for (const other of ['search_query', 'search_posts_empty', 'discover_search_no_result']) {
+    for (const other of ['search_query', 'search_posts_empty', 'discover_search_query']) {
       const { response, sent } = relay(event(other, { query: 'martin' }), fresh())
       expect((await response).status).toBe(400)
       expect(sent).not.toHaveBeenCalled()

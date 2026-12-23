@@ -1,5 +1,7 @@
 import { signIn } from 'next-auth/react';
+import type { BlueskyLoginServer } from '@/lib/auth/bluesky-login-servers';
 import { onboardingCallbackUrl } from './callback';
+import { cleanBlueskyHandle, parseInstanceInput } from './connectInput';
 import type { OnboardingNetworkId } from './networks';
 import { markPendingConnection } from './pendingConnection';
 
@@ -10,6 +12,11 @@ export type StartConnectionOptions = {
   callbackUrl?: string;
   /** Saisie du BottomCard : instance (flow `instance`) ou identifiant (flow `handle`). Absent en flow `direct`. */
   input?: string;
+  /**
+   * Bluesky et Eurosky : partir chez le serveur du réseau sans pseudo, la personne l'écrit là-bas.
+   * `input` est alors ignoré.
+   */
+  atServer?: boolean;
 };
 
 /**
@@ -17,12 +24,20 @@ export type StartConnectionOptions = {
  * sur /auth/error ou /auth/signin, qui les renvoient vers la page de retour (pendingConnection.ts).
  */
 export type StartConnectionError =
+  /** Rien d'écrit. */
+  | 'empty'
+  /** Un pseudo sans son serveur (« marie »). */
+  | 'instance_missing'
+  /** Un compte Bluesky ou Eurosky dans une carte Mastodon ou Fediverse. */
+  | 'bluesky_account'
   | 'instance_format'
   | 'instance_invalid'
   | 'instance_unreachable'
   /** Instance déjà connue de l'app qui ne répond pas : l'adresse est bonne, c'est une panne. */
   | 'instance_down'
   | 'handle_invalid'
+  /** Un e-mail ou un pseudo Mastodon à la place du pseudo Bluesky. */
+  | 'handle_not_bluesky'
   | 'handle_incomplete'
   | 'rate_limited'
   | 'unknown';
@@ -41,7 +56,8 @@ export type StartConnectionResult =
  * - mastodon : vérification de l'instance, puis signIn NextAuth avec l'instance en paramètre
  *   (src/app/auth.ts reconfigure le provider pour cette instance) ;
  * - bluesky, eurosky : route OAuth atproto maison, le handle désigne le serveur — Eurosky est le
- *   même flux avec un handle hébergé chez Eurosky ;
+ *   même flux avec un handle hébergé chez Eurosky ; avec `atServer`, on part chez le serveur du
+ *   réseau sans handle ;
  * - youtube, linkedin : signIn NextAuth (OAuth), liaison à une session ouverte SEULEMENT. L'écran
  *   ne montre ces cartes que session ouverte (`linkOnly`) ; src/app/auth.config.ts refuse de toute
  *   façon une connexion sans session (`LinkRequiresAccount`) ;
@@ -57,7 +73,7 @@ export type StartConnectionResult =
  */
 export async function startConnection(
   networkId: OnboardingNetworkId,
-  { locale, callbackUrl = onboardingCallbackUrl(locale, networkId), input = '' }: StartConnectionOptions,
+  { locale, callbackUrl = onboardingCallbackUrl(locale, networkId), input = '', atServer = false }: StartConnectionOptions,
 ): Promise<StartConnectionResult> {
   markPendingConnection(networkId);
   switch (networkId) {
@@ -67,7 +83,7 @@ export async function startConnection(
       return startMastodon(input, { locale, callbackUrl });
     case 'bluesky':
     case 'eurosky':
-      return startBluesky(networkId, input, callbackUrl);
+      return atServer ? startBlueskyAtServer(networkId, callbackUrl) : startBluesky(networkId, input, callbackUrl);
     case 'youtube':
     case 'linkedin':
       return startOAuth(networkId, { locale, callbackUrl });
@@ -102,17 +118,21 @@ async function startOAuth(
 
 /* ── Mastodon ────────────────────────────────────────────────────────────── */
 
-// Un nom d'hôte, au moins un point, rien d'autre : ni protocole, ni chemin, ni « pseudo@ ».
-const INSTANCE_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
-
-/** « https://Mastodon.Social/about » → « mastodon.social ». Null si ce n'est pas un nom d'hôte. */
-export function normalizeInstance(raw: string): string | null {
-  const host = raw
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, '')
-    .replace(/\/.*$/, '');
-  return INSTANCE_PATTERN.test(host) ? host : null;
+/** Le serveur lu dans la saisie (Mastodon, Fediverse), ou pourquoi on ne le trouve pas. */
+function readInstance(input: string): { host: string } | { error: StartConnectionError } {
+  const parsed = parseInstanceInput(input);
+  switch (parsed.kind) {
+    case 'host':
+      return { host: parsed.host };
+    case 'empty':
+      return { error: 'empty' };
+    case 'missing_server':
+      return { error: 'instance_missing' };
+    case 'bluesky':
+      return { error: 'bluesky_account' };
+    case 'invalid':
+      return { error: 'instance_format' };
+  }
 }
 
 // Codes de /api/auth/mastodon/verify.
@@ -127,8 +147,9 @@ async function startMastodon(
   input: string,
   options: { locale: string; callbackUrl: string },
 ): Promise<StartConnectionResult> {
-  const instance = normalizeInstance(input);
-  if (!instance) return { status: 'error', error: 'instance_format' };
+  const read = readInstance(input);
+  if ('error' in read) return { status: 'error', error: read.error };
+  const instance = read.host;
 
   // Vérifier l'instance AVANT l'OAuth : sinon une faute de frappe part vers un flux cassé.
   try {
@@ -158,7 +179,9 @@ async function startMastodon(
 const HANDLE_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/i;
 
 function startBluesky(networkId: 'bluesky' | 'eurosky', input: string, callbackUrl: string): StartConnectionResult {
-  let handle = input.trim().replace(/^@/, '');
+  let handle = cleanBlueskyHandle(input);
+  if (handle === null) return { status: 'error', error: 'empty' };
+  if (handle.includes('@')) return { status: 'error', error: 'handle_not_bluesky' };
   if (!handle.includes('.')) {
     // La route complète un pseudo nu en « .bsky.social » : juste pour Bluesky, faux pour Eurosky.
     if (networkId === 'eurosky') return { status: 'error', error: 'handle_incomplete' };
@@ -166,10 +189,19 @@ function startBluesky(networkId: 'bluesky' | 'eurosky', input: string, callbackU
   }
   if (handle.length > 253 || !HANDLE_PATTERN.test(handle)) return { status: 'error', error: 'handle_invalid' };
 
+  return leaveForBluesky({ handle }, callbackUrl);
+}
+
+/** Sans pseudo : le serveur du réseau le demande lui-même (ou l'e-mail). La route tient la liste des serveurs. */
+function startBlueskyAtServer(networkId: BlueskyLoginServer, callbackUrl: string): StartConnectionResult {
+  return leaveForBluesky({ server: networkId }, callbackUrl);
+}
+
+function leaveForBluesky(target: { handle: string } | { server: BlueskyLoginServer }, callbackUrl: string): StartConnectionResult {
   // Le state ne porte QUE la page de retour. Surtout pas d'identifiant utilisateur : la route
   // callback lie le compte à la session ouverte d'après le cookie.
   const state = btoa(JSON.stringify({ redirect: callbackUrl }));
-  window.location.assign(`/api/auth/bluesky/oauth?${new URLSearchParams({ handle, state })}`);
+  window.location.assign(`/api/auth/bluesky/oauth?${new URLSearchParams({ ...target, state })}`);
   return { status: 'redirecting' };
 }
 
@@ -189,8 +221,9 @@ const FEDIVERSE_INIT_ERRORS: Record<string, StartConnectionError> = {
  * networks.ts) ; la liaison se fait côté serveur, à la session ouverte.
  */
 async function startFediverse(input: string, callbackUrl: string): Promise<StartConnectionResult> {
-  const instance = normalizeInstance(input);
-  if (!instance) return { status: 'error', error: 'instance_format' };
+  const read = readInstance(input);
+  if ('error' in read) return { status: 'error', error: read.error };
+  const instance = read.host;
 
   try {
     const response = await fetch('/api/auth/fediverse/init', {

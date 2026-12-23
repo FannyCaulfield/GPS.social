@@ -31,6 +31,7 @@ const PAGE_FILES = [
   'src/components/v3/discover/DiscoverSearch.tsx',
   'src/components/v3/discover/DiscoverFiche.tsx',
   'src/components/v3/discover/DiscoverProfile.tsx',
+  'src/components/v3/discover/DiscoverFeed.tsx',
   'src/lib/v3/discover.ts',
 ]
 
@@ -46,6 +47,7 @@ const CONNECTED_ROUTES = [
   '/api/search',
   '/api/follow-jobs',
   '/api/my_network',
+  '/api/contents',
 ]
 
 const CATALOG: CommunityCatalog = {
@@ -160,6 +162,8 @@ describe('/discover : les règles pures', () => {
     expect(DISCOVER_API.card(1, null)).toBe('/api/discover/card?community=1')
     expect(DISCOVER_API.card(1, '1.0')).toBe('/api/discover/card?community=1&sub=1.0')
     expect(DISCOVER_API.cards).toBe('/api/discover/cards')
+    expect(DISCOVER_API.feed()).toBe('/api/discover/feed')
+    expect(DISCOVER_API.feed('mastodon')).toBe('/api/discover/feed?networks=mastodon')
     expect(DISCOVER_API.search('le monde')).toBe('/api/discover/search?q=le%20monde')
     expect(DISCOVER_API.account(9, 'x:1')).toBe('/api/discover/account?v=9&key=x%3A1')
   })
@@ -225,6 +229,42 @@ describe('/discover : aucune route connectée sans session', () => {
     const screen = read('src/components/v3/discover/DiscoverScreen.tsx')
     expect(screen).toContain('mode="public"')
     expect(screen).not.toMatch(/MapOptions|onLocalize|onLasso|disabled=\{true\}/)
+  })
+
+  it('mobile : le sélecteur d’échelle est dans le flux, au-dessus de « Calculer ma position → » — jamais à une hauteur fixe (22/12)', () => {
+    const screen = read('src/components/v3/discover/DiscoverScreen.tsx')
+    expect(screen).toContain('scaleSlot={isDesktop ? undefined : scaleSlot}')
+    expect(screen.indexOf('ref={setScaleSlot}')).toBeLessThan(screen.indexOf("computePosition('bottom')"))
+    expect(read('src/components/v3/map/CommunityMap.tsx')).not.toContain('bottom-28')
+  })
+})
+
+describe('/discover : le feed des organisations (22/12)', () => {
+  const feed = read('src/components/v3/discover/DiscoverFeed.tsx')
+  const screen = read('src/components/v3/discover/DiscoverScreen.tsx')
+
+  it('la carte de post en lecture seule : ni fiche du post dans l’app, ni auteur, ni signalement, ni lecteur vidéo', () => {
+    expect(feed).toContain('DISCOVER_API.feed')
+    expect(feed).not.toMatch(/openInApp|onOpenAuthor=|onReport=|playVideos|onTeaser=|quote=/)
+  })
+
+  it('tout geste ouvre « Rejoignez GPS.social », qui mène au choix du réseau', () => {
+    for (const event of ['discover_feed_like_click', 'discover_feed_repost_click', 'discover_feed_reply_click', 'discover_feed_bookmark_click']) {
+      expect(feed).toMatch(new RegExp(`askToJoin\\([^)]*'${event}'`))
+    }
+    expect(screen.match(/<DiscoverFeed [^>]*onJoin=\{join\}/g)).toHaveLength(2)
+    expect(screen).toContain('router.push(V3_NETWORK_PATH)')
+  })
+
+  it('le feed n’est lu que s’il se montre : au premier « Feed » sur mobile, avec le panneau sur desktop', () => {
+    expect(screen).toContain('useDiscoverFeed(isDesktop || feedOpened, networks)')
+  })
+
+  it('les quatorze noms Umami validés sont dans la liste fermée', () => {
+    for (const name of ['open', 'map_click', 'post_open', 'end_reached', 'like_click', 'repost_click', 'reply_click', 'bookmark_click', 'join_click', 'join_close', 'end_join_click', 'empty', 'load_error', 'load_retry']) {
+      expect(isUmamiEventName(`discover_feed_${name}`), name).toBe(true)
+      expect(`${feed}${screen}`, name).toContain(`'discover_feed_${name}'`)
+    }
   })
 })
 

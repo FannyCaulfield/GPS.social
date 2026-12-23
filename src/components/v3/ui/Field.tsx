@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { CircleAlert } from 'lucide-react';
+import { Check, CircleAlert } from 'lucide-react';
 import { useId, type ComponentPropsWithRef } from 'react';
 
 /**
@@ -41,6 +41,8 @@ export type FieldProps = ComponentPropsWithRef<'input'> & {
   error?: string;
   /** Texte d'aide. Reste affiché en cas d'erreur : c'est là qu'il sert le plus. */
   hint?: string;
+  /** Ce que la saisie a permis de trouver (« Votre serveur : … »). Prend la place de l'aide, jamais avec une erreur. */
+  success?: string;
   /**
    * Fond sur lequel le champ est posé. `surface` (défaut) : sheet, modale, carte.
    * `page` : directement sur le fond de page — libellé et aide passent en
@@ -69,6 +71,7 @@ export function Field({
   hideLabel = false,
   error,
   hint,
+  success,
   backdrop = 'surface',
   placeholder,
   className,
@@ -81,7 +84,8 @@ export function Field({
   // Un id n'existe que si l'élément qu'il désigne est rendu : aria-describedby
   // ne pointe jamais dans le vide, et vaut undefined sans hint ni erreur.
   const errorId = hasError ? `${id}-error` : undefined;
-  const hintId = hint ? `${id}-hint` : undefined;
+  const found = hasError ? undefined : success;
+  const hintId = hint || found ? `${id}-hint` : undefined;
   const describedBy = [errorId, hintId, ariaDescribedByProp].filter(Boolean).join(' ') || undefined;
 
   return (
@@ -146,7 +150,13 @@ export function Field({
         </p>
       ) : null}
 
-      {hint ? (
+      {found ? (
+        // role="status" : annoncé sans couper la saisie. Jamais la couleur seule : icône + texte.
+        <p id={hintId} role="status" className="flex items-start gap-1.5 font-body text-caption leading-copy text-success">
+          <Check aria-hidden="true" focusable="false" className="mt-0.5 size-3.5 shrink-0" />
+          <span className="min-w-0 break-words">{found}</span>
+        </p>
+      ) : hint ? (
         <p id={hintId} className={clsx('font-body text-caption leading-copy', HINT_COLOR_CLASSES[backdrop])}>
           {hint}
         </p>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { OAuthResponseError, type NodeOAuthClient } from "@atproto/oauth-client-node";
 import { createBlueskyOAuthClient } from "@/lib/services/blueskyOAuthClient";
+import { BLUESKY_LOGIN_SERVERS, BLUESKY_LOGIN_SERVER_IDS, type BlueskyLoginServer } from "@/lib/auth/bluesky-login-servers";
 import { BLUESKY_LEGACY_SCOPE, BLUESKY_REQUESTED_SCOPE } from "@/lib/auth/bluesky-scopes";
 import { withPublicValidation } from "@/lib/validation/middleware";
 import { classifyBlueskyAuthorizeError, redirectPathFromState } from "@/lib/auth/bluesky-oauth-errors";
@@ -25,27 +26,41 @@ const QuerySchema = z.object({
     })
     .refine((s) => handleRegex.test(s), {
       message: 'Invalid Bluesky handle',
-    }),
+    })
+    .optional(),
+  // Partir chez un serveur connu sans pseudo : son nom dans la liste, jamais une adresse.
+  server: z.enum(BLUESKY_LOGIN_SERVER_IDS).optional(),
   state: z.string().max(512).optional(),
-}).passthrough();
+}).passthrough()
+  .refine((query) => (query.handle === undefined) !== (query.server === undefined), {
+    message: 'Either handle or server is required',
+    path: ['handle'],
+  });
 
 /**
  * Demande les droits précis (`BLUESKY_REQUESTED_SCOPE`). Un PDS qui ne les connaît pas encore
  * (hébergement perso resté sur une ancienne version) répond `invalid_scope` : on redemande alors
  * l'ancien droit large, plutôt que de bloquer la connexion. Le refus arrive à la demande poussée
  * (PAR), avant que la personne ne voie quoi que ce soit.
+ * `target` : un handle, ou l'adresse d'un serveur de `BLUESKY_LOGIN_SERVERS`.
  */
-async function authorizeBluesky(client: NodeOAuthClient, handle: string, state: string | undefined) {
+async function authorizeBluesky(client: NodeOAuthClient, target: string, state: string | undefined) {
   try {
-    return await client.authorize(handle, { state, scope: BLUESKY_REQUESTED_SCOPE });
+    return await client.authorize(target, { state, scope: BLUESKY_REQUESTED_SCOPE });
   } catch (err) {
     if (!(err instanceof OAuthResponseError) || err.error !== 'invalid_scope') throw err;
     logger.logWarning('API', 'GET /api/auth/bluesky/oauth', 'Granular scopes refused, falling back to transition:generic', 'system', {
-      handle,
+      target,
       description: err.errorDescription ?? null,
     });
-    return await client.authorize(handle, { state, scope: BLUESKY_LEGACY_SCOPE });
+    return await client.authorize(target, { state, scope: BLUESKY_LEGACY_SCOPE });
   }
+}
+
+/** Sans le @ de tête, et complété en .bsky.social s'il n'a pas de domaine. */
+function normalizeHandle(raw: string): string {
+  const handle = raw.startsWith('@') ? raw.slice(1) : raw;
+  return handle.includes('.') ? handle : `${handle}.bsky.social`;
 }
 
 export const GET = withPublicValidation(
@@ -57,24 +72,19 @@ export const GET = withPublicValidation(
       return apiError(403, 'ERR_SRV_SECURITY_REJECTED', 'OAuth start not initiated from the app');
     }
 
-    let handle = request.nextUrl.searchParams.get("handle")!;
     const state = request.nextUrl.searchParams.get("state") || undefined;
-
-    // Normalize handle: remove @ prefix and auto-append .bsky.social if no domain
-    if (handle.startsWith('@')) {
-      handle = handle.slice(1);
-    }
-    if (!handle.includes('.')) {
-      handle = `${handle}.bsky.social`;
-    }
+    // Validé par QuerySchema : l'un ou l'autre, et `server` dans la liste.
+    const server = request.nextUrl.searchParams.get("server") as BlueskyLoginServer | null;
+    const handle = server ? null : normalizeHandle(request.nextUrl.searchParams.get("handle")!);
+    const target = handle ?? BLUESKY_LOGIN_SERVERS[server!];
 
     try {
       const client = await createBlueskyOAuthClient();
-      const url = await authorizeBluesky(client, handle, state);
+      const url = await authorizeBluesky(client, target, state);
       return NextResponse.redirect(url);
     } catch (err: unknown) {
       // Le message de la bibliothèque va dans les journaux, jamais dans la réponse.
-      logger.logError('API', 'GET /api/auth/bluesky/oauth', `Failed to authorize handle: ${handle}`, 'system', {
+      logger.logError('API', 'GET /api/auth/bluesky/oauth', `Failed to authorize: ${target}`, 'system', {
         error: err instanceof Error ? err.message : String(err),
         cause: (err as { cause?: { message?: string } })?.cause?.message,
       });

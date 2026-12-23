@@ -99,12 +99,13 @@ const EventData = z
   .refine((data) => Object.keys(data).length <= 20);
 
 /**
- * La saisie d'une recherche qui ne trouve rien du tout (Fanny, 18/12) : seulement sur `search_no_result`,
- * 64 caractères au plus (la saisie de la recherche en a 64 au plus), sans caractère de contrôle ; accents et
- * apostrophes passent (c'est souvent un nom).
+ * La saisie d'une recherche qui ne trouve rien du tout : seulement sur `search_no_result` (la recherche de l'app ;
+ * Fanny, 18/12) et `discover_search_no_result` (la recherche sans compte de `/discover` ; Fanny, 22/12),
+ * 64 caractères au plus (la saisie en a 64 au plus dans les deux recherches), sans caractère de contrôle ;
+ * accents et apostrophes passent (c'est souvent un nom).
  */
 const SEARCH_QUERY_KEY = 'query';
-const SEARCH_QUERY_EVENT = 'search_no_result';
+const SEARCH_QUERY_EVENTS: ReadonlySet<string> = new Set(['search_no_result', 'discover_search_no_result']);
 const SEARCH_QUERY_CONTROL = /[\u0000-\u001f\u007f-\u009f]/u;
 function isSearchQueryValue(value: unknown): boolean {
   return typeof value === 'string' && value.length > 0 && [...value].length <= 64 && !SEARCH_QUERY_CONTROL.test(value);
@@ -118,7 +119,7 @@ function isSearchQueryValue(value: unknown): boolean {
 function dataFitsEvent(name: string | undefined, data: Record<string, unknown> | undefined): boolean {
   if (!data) return true;
   return Object.entries(data).every(([key, value]) => {
-    if (key === SEARCH_QUERY_KEY) return name === SEARCH_QUERY_EVENT && isSearchQueryValue(value);
+    if (key === SEARCH_QUERY_KEY) return name !== undefined && SEARCH_QUERY_EVENTS.has(name) && isSearchQueryValue(value);
     if (key === SURVEY_EMAIL_KEY) return name === SURVEY_EMAIL_EVENT && typeof value === 'string' && isSurveyEmail(value);
     if (SURVEY_SCALES.has(key) && name?.startsWith('beta_survey_')) return isSurveyScaleOnEvent(name, key, value);
     return DataValue.safeParse(value).success || isSurveyFreeTextKey(name, key);

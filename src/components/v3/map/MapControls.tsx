@@ -179,16 +179,7 @@ export function MapOptions({
   const t = useTranslations('v3Map.controls');
   return (
     <div className={clsx('flex w-11 flex-col gap-4', className)}>
-      {follow ? (
-        <ControlTooltip
-          content={{
-            title: t('tooltips.followTitle'),
-            lines: follow.checked ? [t('tooltips.followOn'), t('tooltips.followOnAction')] : [t('tooltips.followOff'), t('tooltips.followOffAction')],
-          }}
-        >
-          <FeedFollowButton {...follow} className="peer" />
-        </ControlTooltip>
-      ) : null}
+      {follow ? <FeedFollowControl {...follow} /> : null}
       {lasso ? (
         <ControlTooltip content={{ title: t('tooltips.lassoTitle'), lines: [t('tooltips.lasso'), t('tooltips.lassoAction')] }}>
           <button type="button" aria-label={t('lasso')} onClick={onLasso} {...tipAnchor('map_lasso')} className={clsx('peer block size-11 rounded-pill transition-opacity duration-150 hover:opacity-85 motion-reduce:transition-none', FOCUS)}>
@@ -308,6 +299,16 @@ export function MapNotice({ children, className }: { children: ReactNode; classN
     >
       {children}
     </p>
+  );
+}
+
+/** « Suivre la lecture » et sa bulle : dans les boutons de la carte, et seul sur `/discover` (22/12). */
+export function FeedFollowControl({ checked, onCheckedChange }: { checked: boolean; onCheckedChange: (checked: boolean) => void }) {
+  const t = useTranslations('v3Map.controls.tooltips');
+  return (
+    <ControlTooltip content={{ title: t('followTitle'), lines: checked ? [t('followOn'), t('followOnAction')] : [t('followOff'), t('followOffAction')] }}>
+      <FeedFollowButton checked={checked} onCheckedChange={onCheckedChange} className="peer" />
+    </ControlTooltip>
   );
 }
 

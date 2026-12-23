@@ -60,11 +60,13 @@
     "v3Feed",
     "v3Invite",
     "v3Map",
+    "v3NetworkFilter",
     "v3Relations",
     "v3Search",
     "v3Settings.error",
     "v3Settings.theme",
-    "v3Support"
+    "v3Support",
+    "v3Tips"
   ],
   "auth": [],
   "privacy": [],

@@ -27,11 +27,14 @@ export function useFeedMapLink({
   listRef,
   posts,
   positions,
+  fromScroll = false,
 }: {
   enabled: boolean;
   listRef: RefObject<HTMLElement | null>;
   posts: readonly FeedPost[];
   positions: FeedAuthorPositions | null | undefined;
+  /** `/discover` (22/12) : rien n'est lu avant le premier défilement — la carte ne part pas toute seule à l'arrivée. */
+  fromScroll?: boolean;
 }): void {
   const publish = usePublishHomeFeedLink();
   const postsRef = useRef(posts);
@@ -39,12 +42,14 @@ export function useFeedMapLink({
   const positionsRef = useRef(positions);
   positionsRef.current = positions;
   const readingRef = useRef<number | null>(null);
+  const waitingRef = useRef(fromScroll);
   const markedRef = useRef<Element | null>(null);
 
   const update = useCallback(() => {
-    const link = feedMapLink(postsRef.current, positionsRef.current, readingRef.current);
+    const index = waitingRef.current ? null : readingRef.current;
+    const link = feedMapLink(postsRef.current, positionsRef.current, index);
     const list = listRef.current;
-    const reading = link?.reading && readingRef.current !== null ? list?.querySelector(`[data-index="${readingRef.current}"]`) ?? null : null;
+    const reading = link?.reading && index !== null ? list?.querySelector(`[data-index="${index}"]`) ?? null : null;
     if (markedRef.current !== reading) {
       markedRef.current?.removeAttribute(FEED_MAP_READING_ATTRIBUTE);
       reading?.setAttribute(FEED_MAP_READING_ATTRIBUTE, '');
@@ -60,7 +65,13 @@ export function useFeedMapLink({
     const list = listRef.current;
     if (!enabled || !list || typeof IntersectionObserver === 'undefined') return;
     readingRef.current = null;
+    waitingRef.current = fromScroll;
     const root = scrollRootOf(list);
+    const onFirstScroll = () => {
+      waitingRef.current = false;
+      update();
+    };
+    if (fromScroll) root?.addEventListener('scroll', onFirstScroll, { once: true, passive: true });
     const indexOf = (target: Element) => Number((target as HTMLElement).dataset.index);
     const reading = new IntersectionObserver(
       (entries) => {
@@ -80,12 +91,13 @@ export function useFeedMapLink({
     });
     return () => {
       reading.disconnect();
+      root?.removeEventListener('scroll', onFirstScroll);
       markedRef.current?.removeAttribute(FEED_MAP_READING_ATTRIBUTE);
       markedRef.current = null;
       readingRef.current = null;
       publish(null);
     };
-  }, [enabled, listRef, signature, update, publish]);
+  }, [enabled, fromScroll, listRef, signature, update, publish]);
 
   // Les places arrivent (ou changent à la relecture) : le même post lu, ses points.
   useEffect(() => {

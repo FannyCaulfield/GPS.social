@@ -301,6 +301,8 @@ export type MapCanvasProps = {
    * `map_you` (un point invisible qui suit la caméra), tant que l'astuce n'a pas été vue.
    */
   meTip?: boolean;
+  /** `/discover` (22/12) : le repère de l'astuce `discover_map` sur une communauté de la carte, tant qu'elle n'a pas été vue. */
+  communityTip?: boolean;
   /** Nom affiché d'une communauté (catalogue de la version, C6). */
   labelFor: (community: number) => string;
   /** Teinte d'une communauté (catalogue, C6) ; null : couleur neutre. */
@@ -517,6 +519,7 @@ export function MapCanvas({
   me,
   meLabel,
   meTip = false,
+  communityTip = false,
   labelFor,
   hueFor,
   bubbleLabelFor,
@@ -2280,6 +2283,8 @@ export function MapCanvas({
   feedReadingPointRef.current = feedReadingPoint;
   const glideToRef = useRef(glideTo);
   glideToRef.current = glideTo;
+  const initialViewRef = useRef(initialView);
+  initialViewRef.current = initialView;
   useEffect(() => {
     // Un autre post lu : la carte le suit de nouveau (la reprise à la main valait pour le précédent).
     followTakenOverRef.current = false;
@@ -2291,6 +2296,10 @@ export function MapCanvas({
         return;
       }
       const point = feedReadingPointRef.current;
+      // Une carte que personne n'a encore touchée (22/12, `/discover`) : deck.gl n'a rien rapporté, elle est à sa vue
+      // de départ — sans elle, la carte ne suivait pas avant le premier geste ; notée ici, elle glisse au lieu de sauter.
+      const start = initialViewRef.current;
+      if (!viewRef.current && start) viewRef.current = { target: [start.target[0], start.target[1], 0], zoom: start.zoom };
       const view = viewRef.current;
       if (!point || !view || !size || isInFollowZone(point, view, size, rightInset)) return;
       glideToRef.current(point);
@@ -2422,6 +2431,7 @@ export function MapCanvas({
         onError={() => onError()}
       />
       {meTip ? <MeTipAnchor point={mePoint} viewRef={viewRef} initialView={initialView} size={size} rightInset={rightInset} /> : null}
+      {communityTip ? <CommunityTipAnchor bubbles={glided} shown={mapFade > 0.5} viewRef={viewRef} initialView={initialView} size={size} rightInset={rightInset} /> : null}
       {perf ? (
         <div
           ref={perfRef}
@@ -2522,4 +2532,77 @@ function MeTipAnchor({
       className="pointer-events-none absolute top-0 left-0 -mt-3.5 -ml-3.5 size-7 rounded-pill"
     />
   );
+}
+
+/** Le haut (en-tête, chiffres) et le bas (« Calculer ma position → ») de `/discover` sur mobile, hors du choix de la communauté. */
+const COMMUNITY_TIP_TOP_PX = 96;
+const COMMUNITY_TIP_BOTTOM_PX = 130;
+
+/**
+ * Le repère de l'astuce « Qui suit qui, sur une carte » (`/discover`, 22/12) : comme `MeTipAnchor`, un rond invisible qui
+ * suit la caméra, ici à la taille d'une bulle de communauté. La plus grande qui tient dans la partie visible, gardée tant
+ * qu'elle y est (la carte se recadre à l'arrivée, sur desktop) ; aucune n'y tient entière : la part visible de celle dont
+ * le centre y est. Caché quand il n'y en a pas, ou aux échelles où les bulles ont disparu.
+ */
+function CommunityTipAnchor({
+  bubbles,
+  shown,
+  viewRef,
+  initialView,
+  size,
+  rightInset,
+}: {
+  bubbles: readonly { id: number; x: number; y: number; r: number }[];
+  shown: boolean;
+  viewRef: MutableRefObject<{ target: [number, number, number]; zoom: number } | null>;
+  initialView: { target: [number, number, number]; zoom: number } | null;
+  size: { width: number; height: number } | null;
+  rightInset: number;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const chosenRef = useRef<number | null>(null);
+  const [wanted, setWanted] = useState(false);
+  useEffect(() => {
+    const read = () => {
+      const state = readTipsState();
+      setWanted(!state.off && !state.seen.includes('discover_map'));
+    };
+    read();
+    window.addEventListener(TIPS_CHANGE_EVENT, read);
+    return () => window.removeEventListener(TIPS_CHANGE_EVENT, read);
+  }, []);
+  useEffect(() => {
+    if (!wanted || !size) return;
+    let frame = 0;
+    const tick = () => {
+      frame = window.requestAnimationFrame(tick);
+      const element = ref.current;
+      const view = viewRef.current ?? initialView;
+      if (!element) return;
+      if (!view || !shown || document.hidden) {
+        element.style.display = 'none';
+        return;
+      }
+      const onScreen = (b: { id: number; x: number; y: number; r: number }) => {
+        const [x, y] = projectToScreen([b.x, b.y], view, size);
+        const r = b.r * 2 ** view.zoom;
+        // La place entre le centre et le bord le plus proche de la partie visible.
+        const room = Math.min(x, size.width - rightInset - x, y - COMMUNITY_TIP_TOP_PX, size.height - COMMUNITY_TIP_BOTTOM_PX - y);
+        return { id: b.id, x, y, r: Math.min(r, room), whole: r <= room };
+      };
+      const placed = bubbles.map(onScreen).filter((b) => b.r >= ME_TIP_INSIDE_PX);
+      const kept = placed.find((b) => b.id === chosenRef.current && b.whole);
+      const at = kept ?? placed.sort((a, b) => Number(b.whole) - Number(a.whole) || b.r - a.r)[0];
+      chosenRef.current = at?.id ?? null;
+      element.style.display = at ? 'block' : 'none';
+      if (!at) return;
+      element.style.width = `${at.r * 2}px`;
+      element.style.height = `${at.r * 2}px`;
+      element.style.transform = `translate(${at.x - at.r}px, ${at.y - at.r}px)`;
+    };
+    tick();
+    return () => window.cancelAnimationFrame(frame);
+  }, [wanted, shown, bubbles, viewRef, initialView, size, rightInset]);
+  if (!wanted) return null;
+  return <div ref={ref} aria-hidden="true" {...tipAnchor('discover_map')} style={{ display: 'none' }} className="pointer-events-none absolute top-0 left-0 rounded-pill" />;
 }

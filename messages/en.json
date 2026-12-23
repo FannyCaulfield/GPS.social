@@ -338,37 +338,56 @@
     "cards": {
       "submit": "Sign in",
       "back": "Back to network selection",
+      "placeholder": "e.g. {example}",
+      "serverFound": "Your server: {server}",
+      "switchNetwork": "Sign in with {network}",
       "mastodon": {
         "title": "Sign in to Mastodon",
-        "fieldLabel": "Your instance address",
-        "placeholder": "mastodon.social",
-        "hint": "Enter the address of your Mastodon server. You will be redirected to your instance to authenticate."
+        "serversLabel": "Where is your account?",
+        "otherServer": "My server is not in the list",
+        "backToStart": "Back to the list",
+        "fieldLabel": "Your handle or your server",
+        "example": "@marie@mastodon.social",
+        "hint": "Your server is the end of your handle, after the last @.",
+        "notice": "Mastodon will ask for your permission.\nNothing is posted without you."
       },
       "fediverse": {
         "title": "Sign in to the Fediverse",
-        "fieldLabel": "Your instance address",
-        "placeholder": "instance.example.com",
-        "hint": "Enter the address of your ActivityPub server (Pleroma, Misskey, Pixelfed, etc.). You will be redirected to authenticate."
+        "fieldLabel": "Your handle or your server",
+        "example": "@marie@pixelfed.social",
+        "hint": "For Pixelfed, Misskey and others. Is your account on Mastodon? Go back and choose Mastodon.",
+        "notice": "Your server will ask for your permission.\nNothing is posted without you."
       },
       "bluesky": {
         "title": "Sign in to Bluesky",
-        "fieldLabel": "Handle",
-        "placeholder": "your-handle.bsky.social"
+        "direct": "Continue on Bluesky",
+        "directNotice": "You will enter your handle or email there.\nNothing is posted without you.",
+        "otherServer": "My account is on another server",
+        "backToStart": "Go back",
+        "fieldLabel": "Your Bluesky handle",
+        "example": "marie.example.com",
+        "hint": "Your full handle, with the dot. Not your email.",
+        "notice": "Your server will ask for your permission.\nNothing is posted without you."
       },
       "eurosky": {
         "title": "Sign in to Eurosky",
-        "fieldLabel": "Handle",
-        "placeholder": "your-handle.eurosky.social"
+        "direct": "Continue on Eurosky",
+        "directNotice": "You will enter your handle or email there.\nNothing is posted without you."
       },
       "loading": "Signing in",
-      "suggestions": "{count, plural, =0 {No instance found} one {# instance found} other {# instances found}}"
+      "suggestions": "{count, plural, =0 {No server found} one {# server found} other {# servers found}}"
     },
     "errors": {
-      "instanceFormat": "Enter the instance address only, for example mastodon.social.",
-      "instanceInvalid": "This instance does not exist or is not a Mastodon server.",
-      "instanceUnreachable": "This instance is not responding. Check the address and try again.",
-      "instanceDown": "This instance is not responding right now. Try again in a moment.",
-      "handleInvalid": "This handle is not valid.",
+      "emptyInstance": "Enter your handle or your server first.",
+      "emptyHandle": "Enter your handle first.",
+      "instanceMissing": "Your server is missing. A full handle looks like {example}.",
+      "instanceFormat": "This address is not valid. A full handle looks like {example}.",
+      "instanceInvalid": "This server does not exist, or it is not a Mastodon server.",
+      "instanceUnreachable": "This server is not responding. Check the address and try again.",
+      "instanceDown": "This server is not responding right now. Try again in a moment.",
+      "blueskyAccount": "This looks like a {network} account.",
+      "handleInvalid": "This handle is not valid. A full handle looks like {example}.",
+      "handleNotBluesky": "This is not a Bluesky handle. It has no @ in the middle, and it is not your email.",
       "handleIncomplete": "Enter your full handle, for example name.eurosky.social.",
       "rateLimited": "Too many attempts. Try again in a few minutes.",
       "notWired": "Signing in with this network is not available yet.",
@@ -881,6 +900,11 @@
       "intro": "What changed on GPS.social, version by version, since 3.0. The technical details are in <link>the GitLab repository</link>.",
       "version": "Version {version}",
       "versions": {
+        "v3_1_12": {
+          "connect": "Signing in is simpler: tap your Mastodon server in a list, or go straight to Bluesky or Eurosky, without typing anything. A full handle or a pasted profile link is understood too.",
+          "discoverFeed": "“Explore incognito”: a feed of posts from organisations, readable without an account and filterable by platform (Bluesky or Mastodon). On desktop, the map follows your reading.",
+          "discoverTips": "“Explore incognito”: three tips on your first visit to discover the map, the feed and your position."
+        },
         "v3_1_11": {
           "platformFilter": "Filter by platform: in the feed (Bluesky, Mastodon, YouTube) and in Relations (X, Bluesky, Mastodon), a “Platforms” button keeps only the ones you tick, one or several at a time.",
           "organisationTag": "The word “Organisation” no longer appears next to the name of an organisation; the Certified and Verified badges stay.",
@@ -2291,7 +2315,7 @@
     "title": "The community map, without an account",
     "stats": {
       "label": "The map in figures",
-      "communities": "{count, plural, one {active community} other {active communities}}",
+      "communities": "{count, plural, one {community} other {communities}}",
       "relations": "{count, plural, one {connection} other {connections}}",
       "accounts": "{count, plural, one {account} other {accounts}}",
       "hint": "type a community or an organisation"
@@ -2318,7 +2342,6 @@
     },
     "panel": {
       "label": "Explore incognito",
-      "intro": "The GPS.social community map, open to everyone. To see where you stand and find your connections on Bluesky and Mastodon, find your position.",
       "home": "GPS.social, home"
     },
     "profile": {
@@ -2328,6 +2351,25 @@
       "teaser": "Their accounts, your connections in common and their posts are there once you join GPS.social.",
       "join": "Join to discover",
       "openCommunity": "Open the {name} card"
+    },
+    "feed": {
+      "switchLabel": "Show the map or the feed",
+      "showMap": "Map",
+      "showFeed": "Feed",
+      "title": "The organisations feed",
+      "subtitle": "Posts from organisations, on Bluesky and Mastodon",
+      "loading": "Loading posts…",
+      "ready": "{count, plural, =0 {No posts} one {# post} other {# posts}}",
+      "emptyTitle": "No posts from organisations right now",
+      "emptyBody": "Come back a little later, or explore the map.",
+      "emptyFilteredTitle": "No recent posts from organisations on this platform",
+      "showAll": "See all posts",
+      "filterIntro": "Show posts from:",
+      "joinTitle": "Join GPS.social",
+      "joinBody": "To like, share or reply, connect your Bluesky or Mastodon account. You will also see your place on the map.",
+      "endBody": "You have seen the posts from organisations. With your Bluesky or Mastodon account, you will also see those of members, and your place on the map.",
+      "joinCta": "Choose my network",
+      "joinClose": "Close"
     }
   },
   "accountTransfer": {
@@ -2437,6 +2479,7 @@
     "label": "Tip",
     "done": "Got it",
     "next": "Next",
+    "exploreFirst": "Explore first",
     "skip": "Skip tips",
     "close": "Close the tip",
     "counter": "{index} / {total}",
@@ -2482,6 +2525,31 @@
       "search_field": {
         "title": "A person or a community",
         "text": "Search by name or handle. Below, without typing anything: your community and people to discover."
+      },
+      "discover_map": {
+        "title": "Who follows whom, on a map",
+        "text": "Each colour is a community. Tap one to open it.",
+        "textDesktop": "Each colour is a community. Click one to open it.",
+        "accountIntro": "With an account, you can:",
+        "account1": "find your community",
+        "account2": "read the feeds of the others",
+        "account3": "follow their influential accounts"
+      },
+      "discover_feed": {
+        "title": "The organisations feed",
+        "text": "Posts from media outlets, research labs and non-profits.",
+        "accountIntro": "With an account, you also read:",
+        "account1": "the global feed and each community’s feed",
+        "account2": "your own feed, from the people you follow",
+        "account3": "open networks brought together, whichever one is yours"
+      },
+      "discover_join": {
+        "title": "And you, where are you?",
+        "text": "Connect Bluesky or Mastodon to see your place.",
+        "accountIntro": "With an account, you can also:",
+        "account1": "find your contacts from X and elsewhere",
+        "account2": "be found and grow your audience",
+        "account3": "move to open networks"
       }
     }
   },

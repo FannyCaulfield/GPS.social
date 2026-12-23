@@ -6,6 +6,7 @@ import { ArrowRight, BookOpen } from 'lucide-react';
 import { createContext, useContext, useEffect, useId, useState, type ComponentType, type ReactNode } from 'react';
 import { BottomCard, type BottomCardPlatform, type BottomCardSuggestion } from '@/components/v3/BottomCard';
 import { BottomCardError } from '@/components/v3/BottomCardError';
+import { ServerListCard } from '@/components/v3/ServerListCard';
 import { TransferChoicesCard, TransferOfferCard } from '@/components/v3/AccountTransferFlow';
 import { BottomSheet, BottomSheetPanel } from '@/components/v3/BottomSheet';
 import { NavTab } from '@/components/v3/NavTab';
@@ -50,6 +51,7 @@ import { Spinner } from '@/components/v3/ui/Spinner';
 import { TextLink } from '@/components/v3/ui/TextLink';
 import { Toast } from '@/components/v3/ui/Toast';
 import { Link } from '@/i18n/navigation';
+import { MASTODON_TOP_SERVERS } from '@/lib/onboarding/connectInput';
 import { ONBOARDING_NETWORKS } from '@/lib/onboarding/networks';
 import { APP_TABS, DESKTOP_TABS } from '@/lib/v3/appTabs';
 import type { ApiResult } from '@/lib/v3/apiRequest';
@@ -576,36 +578,34 @@ function instancesLabel(count: number) {
   return count > 1 ? `${count} instances trouvées` : `${count} instance trouvée`;
 }
 
+const PERMISSION = 'Votre serveur vous demandera votre accord. Rien n’est publié sans vous.';
+
 const FIELD_CARDS = [
   {
     platform: 'mastodon',
     title: 'Connexion à Mastodon',
-    fieldLabel: 'Adresse de votre instance',
-    placeholder: 'mastodon.social',
-    hint: "Entrez l'adresse de votre serveur Mastodon. Vous serez redirigé vers votre instance pour vous authentifier.",
-    legal: 'En continuant, vous acceptez les conditions de GPS Social.',
+    fieldLabel: 'Votre pseudo ou votre serveur',
+    placeholder: 'ex. : @marie@mastodon.social',
+    hint: 'Votre serveur, c’est la fin de votre pseudo, après le dernier @.',
+    legal: 'Mastodon vous demandera votre accord. Rien n’est publié sans vous.',
     withSuggestions: true,
   },
   {
     platform: 'fediverse',
     title: 'Connexion au Fediverse',
-    fieldLabel: 'Adresse de votre instance',
-    placeholder: 'instance.example.com',
-    hint: "Entrez l'adresse de votre serveur ActivityPub (Pleroma, Misskey, Pixelfed, etc.). Vous serez redirigé pour vous authentifier.",
+    fieldLabel: 'Votre pseudo ou votre serveur',
+    placeholder: 'ex. : @marie@pixelfed.social',
+    hint: 'Pour Pixelfed, Misskey et les autres. Votre compte est sur Mastodon ? Revenez en arrière et choisissez Mastodon.',
+    legal: PERMISSION,
     withSuggestions: false,
   },
   {
     platform: 'bluesky',
     title: 'Connexion à Bluesky',
-    fieldLabel: 'Identifiant',
-    placeholder: 'votre-pseudo.bsky.social',
-    withSuggestions: false,
-  },
-  {
-    platform: 'eurosky',
-    title: 'Connexion à Eurosky',
-    fieldLabel: 'Identifiant',
-    placeholder: 'votre-pseudo.eurosky.social',
+    fieldLabel: 'Votre pseudo Bluesky',
+    placeholder: 'ex. : marie.exemple.fr',
+    hint: 'Votre pseudo entier, avec le point. Pas votre email.',
+    legal: PERMISSION,
     withSuggestions: false,
   },
   {
@@ -644,7 +644,6 @@ function FieldCardDemo({ card, onSubmit }: { card: (typeof FIELD_CARDS)[number];
       suggestions={suggestions}
       suggestionsLabel={suggestions ? instancesLabel(suggestions.length) : undefined}
       submitLabel="Se connecter"
-      submitDisabled={value.trim() === ''}
       loading={loading}
       loadingLabel="Connexion en cours"
       onSubmit={onSubmit ?? startLoading}
@@ -663,7 +662,7 @@ function PlatformCards() {
           label={`platform=${card.platform}`}
           note={
             card.withSuggestions
-              ? 'Taper « masto » ou « design » : la liste est le second état dessiné (1:6726). Flèches, Entrée, Échap. Le bouton reste désactivé tant que le champ est vide (règle du parent).'
+              ? 'Taper « masto » ou « design » : la liste est le second état dessiné (1:6726). Flèches, Entrée, Échap.'
               : undefined
           }
         >
@@ -672,6 +671,74 @@ function PlatformCards() {
           </SheetFrame>
         </Demo>
       ))}
+      <Demo
+        label="ServerListCard"
+        note="Mastodon, l'arrivée (« À voir avec David » 501:107) : toucher un serveur part tout de suite chez lui. Repos, départ en cours, serveur qui ne répond pas."
+      >
+        {[
+          {},
+          { pendingServer: 'piaille.fr' },
+          { error: 'Ce serveur ne répond pas pour le moment. Réessayez dans quelques instants.' },
+        ].map((state, index) => (
+          <SheetFrame key={index}>
+            <ServerListCard
+              platform="mastodon"
+              title="Connexion à Mastodon"
+              listLabel="Où est votre compte ?"
+              servers={MASTODON_TOP_SERVERS}
+              onSelect={() => {}}
+              loadingLabel="Connexion en cours"
+              footer={<TextLink onClick={() => {}}>Mon serveur n’est pas dans la liste</TextLink>}
+              legal="Mastodon vous demandera votre accord. Rien n’est publié sans vous."
+              backLabel="Retour au choix du réseau"
+              onBack={() => {}}
+              {...state}
+            />
+          </SheetFrame>
+        ))}
+      </Demo>
+      <Demo label="sans champ : Bluesky, Eurosky" note="504:63 et 504:119. On part chez le réseau sans pseudo : la personne l'écrit là-bas.">
+        {(['bluesky', 'eurosky'] as const).map((platform) => (
+          <SheetFrame key={platform}>
+            <BottomCard
+              platform={platform}
+              title={platform === 'bluesky' ? 'Connexion à Bluesky' : 'Connexion à Eurosky'}
+              submitLabel={platform === 'bluesky' ? 'Continuer sur Bluesky' : 'Continuer sur Eurosky'}
+              onSubmit={() => {}}
+              legal="Vous y écrirez votre pseudo ou votre email. Rien n’est publié sans vous."
+              footer={platform === 'bluesky' ? <TextLink onClick={() => {}}>Mon compte est sur un autre serveur</TextLink> : undefined}
+              backLabel="Retour au choix du réseau"
+              onBack={() => {}}
+            />
+          </SheetFrame>
+        ))}
+      </Demo>
+      <Demo label="ce que la carte répond" note="501:141 et 501:209 : le serveur retrouvé dans le pseudo ; un compte Bluesky écrit dans la carte Mastodon.">
+        {[
+          { value: '@marie@mastodon.social', success: 'Votre serveur : mastodon.social' },
+          {
+            value: 'marie.bsky.social',
+            error: 'On dirait un compte Bluesky.',
+            fieldAction: <SecondaryButton fullWidth>Se connecter avec Bluesky</SecondaryButton>,
+          },
+        ].map((state) => (
+          <SheetFrame key={state.value}>
+            <BottomCard
+              platform="mastodon"
+              title="Connexion à Mastodon"
+              fieldLabel="Votre pseudo ou votre serveur"
+              hint="Votre serveur, c’est la fin de votre pseudo, après le dernier @."
+              onValueChange={() => {}}
+              submitLabel="Se connecter"
+              onSubmit={() => {}}
+              footer={<TextLink onClick={() => {}}>Revenir à la liste</TextLink>}
+              backLabel="Retour au choix du réseau"
+              onBack={() => {}}
+              {...state}
+            />
+          </SheetFrame>
+        ))}
+      </Demo>
       <Demo
         label="platform=linkedin"
         note="Pas de champ : l'OAuth se fait chez LinkedIn, onSubmit ouvre le lien. La maquette (champ e-mail) est écartée."

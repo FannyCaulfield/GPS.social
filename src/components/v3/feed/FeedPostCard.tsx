@@ -15,7 +15,7 @@ import { mediaPlayUrl } from '@/lib/v3/feedVideo';
 import { FeedVideoPlayer, useFeedVideo } from '@/components/v3/feed/FeedVideoPlayer';
 import { Link } from '@/i18n/navigation';
 import { feedPostPagePath } from '@/lib/v3/postView';
-import { trackUmami } from '@/lib/v3/umami';
+import { trackUmami, type BadgeSource } from '@/lib/v3/umami';
 import { tipAnchor } from '@/lib/v3/tips';
 
 /**
@@ -104,6 +104,8 @@ export type FeedPostCardProps = {
   openInApp?: boolean;
   /** Le tutoriel (10/12) : la rangée d'actions est l'élément montré par l'astuce « Vos gestes partent sur vos réseaux » (le premier post du feed). */
   tipActions?: boolean;
+  /** Où le badge est touché (Umami `badge_*_open` `{source}`) : `discover` sur la page sans compte. */
+  badgeSource?: BadgeSource;
   className?: string;
 };
 
@@ -356,7 +358,7 @@ export function ReportButton({ onClick, label }: { onClick: () => void; label: s
   );
 }
 
-export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onReport, onReplies, repliesOpen = false, replies, onTeaser, onBookmark, bookmarkPending = false, quote, playVideos = false, onOpenPost, tipActions = false, openInApp = false, className }: FeedPostCardProps) {
+export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onReport, onReplies, repliesOpen = false, replies, onTeaser, onBookmark, bookmarkPending = false, quote, playVideos = false, onOpenPost, tipActions = false, openInApp = false, badgeSource = 'feed', className }: FeedPostCardProps) {
   const t = useTranslations('v3Feed');
   const format = useFormatter();
   const name = authorName(post);
@@ -377,7 +379,7 @@ export function FeedPostCard({ post, now, onAction, onOpenAuthor, pending, onRep
         <div className="flex items-center justify-between gap-3">
           <span className="flex min-w-0 items-center gap-1">
             <span className="min-w-0 truncate font-display text-body leading-[normal] text-title">{name}</span>
-            {post.badge ? <MemberBadge badge={post.badge} name={name} source="feed" className="pointer-events-auto" /> : null}
+            {post.badge ? <MemberBadge badge={post.badge} name={name} source={badgeSource} className="pointer-events-auto" /> : null}
           </span>
           <PostAge createdAt={post.createdAt} now={now} />
         </div>

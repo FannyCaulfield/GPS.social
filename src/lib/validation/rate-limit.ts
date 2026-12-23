@@ -361,6 +361,14 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
     skipAuth: true,
     message: 'Too many map requests. Please wait before trying again.'
   },
+  // Le feed des organisations (22/12) : une lecture par visite, plus « Réessayer ».
+  '/api/discover/feed': {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 60,
+    identifier: 'ip',
+    skipAuth: true,
+    message: 'Too many feed requests. Please wait before trying again.'
+  },
   '/api/graph/v3/map/tiles': {
     windowMs: 5 * 60 * 1000,
     maxRequests: 1200,

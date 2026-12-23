@@ -6,7 +6,7 @@ import { HowtoScreen } from '@/components/v3/howto/HowtoScreen';
 import { TutorialSettingsRow } from '@/components/v3/settings/TutorialSettingsRow';
 import { TipBubbleCard } from '@/components/v3/TipBubble';
 import type { ApiResult } from '@/lib/v3/apiRequest';
-import { TIPS, type TipId } from '@/lib/v3/tips';
+import { TIP_ACCOUNT_KEYS, TIPS, type TipId } from '@/lib/v3/tips';
 
 /*
  * Le tutoriel (10/12 ) : la bulle d'une astuce et ses états, les neuf astuces, l'interrupteur des Réglages, la page
@@ -36,6 +36,7 @@ function Bubble({ id, desktop = false, counter, hasNext, pointer = { side: 'top'
 }) {
   const t = useTranslations('v3Tips');
   const tip = TIPS.find((candidate) => candidate.id === id);
+  const last = id === 'discover_join';
   return (
     <TipBubbleCard
       title={t(`tips.${id}.title`)}
@@ -45,6 +46,9 @@ function Bubble({ id, desktop = false, counter, hasNext, pointer = { side: 'top'
       onDone={noop}
       onNext={noop}
       onSkip={noop}
+      account={tip?.account ? { intro: t(`tips.${id}.accountIntro`), lines: TIP_ACCOUNT_KEYS.map((key) => t(`tips.${id}.${key}`)) } : null}
+      noSkip={last}
+      doneLabel={last ? t('exploreFirst') : undefined}
       pointer={pointer}
       className="relative w-[300px] max-w-full"
     />
@@ -118,9 +122,16 @@ export function TutorialParts() {
           </div>
         </div>
       </Demo>
+      <Demo label="Explorer incognito : les trois bulles de /discover, avec ce qu’un compte permet (22/12)" note="« Passer les astuces » et ✕ ne ferment que ces trois-là : le tutoriel de l’app reste entier pour qui crée un compte. Desktop : à côté du panneau.">
+        <div className="flex flex-wrap items-start gap-6 pt-3">
+          <Bubble id="discover_map" counter={{ index: 1, total: 3 }} hasNext pointer={{ side: 'top', x: 150 }} />
+          <Bubble id="discover_feed" counter={{ index: 2, total: 3 }} hasNext pointer={{ side: 'top', x: 110 }} />
+          <Bubble id="discover_join" counter={{ index: 3, total: 3 }} pointer={{ side: 'bottom', x: 150 }} />
+        </div>
+      </Demo>
       <Demo label="Les neuf astuces (mobile)">
         <div className="flex flex-wrap items-start gap-6 pt-3">
-          {TIPS.map((tip) => (
+          {TIPS.filter((tip) => !tip.account).map((tip) => (
             <Bubble key={tip.id} id={tip.id} />
           ))}
         </div>

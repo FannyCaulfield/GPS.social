@@ -35,8 +35,9 @@ export type DiscoverSearchPick =
  * La recherche de `/discover` : les communautés et les sous-communautés, cherchées dans le catalogue
  * déjà chargé par la page (aucun appel), et les comptes (`GET /api/discover/search`, dès 3 caractères,
  * après une pause de frappe) — les personnes morales (16/11) et, depuis le 26/11 (Fanny, migration
- * 166), **les membres visibles sur le graphe**, par leur nom et leurs pseudos. Le texte saisi ne part
- * jamais à Umami — sa longueur et le nombre de résultats seulement.
+ * 166), **les membres visibles sur le graphe**, par leur nom et leurs pseudos. À Umami partent la
+ * longueur de la saisie et le nombre de résultats ; le texte lui-même, seulement quand rien n'est trouvé
+ * (`discover_search_no_result`, Fanny, 22/12).
  *
  * Deux listes, 4 résultats au plus chacune, **le nom affiché le plus court d'abord** (Fanny, 26/11) :
  * les communautés et les sous-communautés ensemble, à longueur égale la plus grande (`sizeOf`) ; les
@@ -108,7 +109,8 @@ export function DiscoverSearch({
     };
   }, [query, reads]);
 
-  // Umami : une recherche finie (catalogue + organisations), jamais le texte.
+  // Umami : une recherche finie (catalogue + comptes). Le texte ne part que si rien n'est trouvé (Fanny, 22/12) ;
+  // `discoverQuery` le borne déjà à 64 caractères, sans caractère de contrôle, comme le relais /api/op l'exige.
   const counted = accounts.status === 'ready' ? `${accounts.query}:${matches.length}:${accounts.accounts.length}` : null;
   const countedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -117,7 +119,7 @@ export function DiscoverSearch({
     const length = [...accounts.query].length;
     const results = matches.length + accounts.accounts.length;
     trackUmami('discover_search_query', { length, results });
-    if (results === 0) trackUmami('discover_search_no_result', { length });
+    if (results === 0) trackUmami('discover_search_no_result', { length, query: accounts.query });
   }, [counted, accounts, matches.length]);
 
   const foundAccounts = accounts.status === 'ready' ? accounts.accounts : [];

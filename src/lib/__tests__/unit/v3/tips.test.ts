@@ -9,6 +9,7 @@ import {
   DEFAULT_TIPS_STATE,
   parseTipsState,
   pendingTips,
+  TIP_ACCOUNT_KEYS,
   TIP_EVENT_KINDS,
   TIP_IDS,
   tipAnchor,
@@ -19,6 +20,7 @@ import {
   tipScreenForPath,
   tipSelector,
   tipSeries,
+  withDiscoverTipsSeen,
   withTipSeen,
   withTipsOff,
   withTipsOn,
@@ -30,15 +32,15 @@ const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 const messages = (lang: string) => JSON.parse(read(`messages/${lang}.json`))
 
 describe('le tutoriel : la table des astuces (10/12)', () => {
-  it('neuf astuces, ids uniques, dans l’ordre de l’affichage', () => {
+  it('neuf astuces et les trois de /discover, ids uniques, dans l’ordre de l’affichage', () => {
     expect(TIPS.map((tip) => tip.id)).toEqual([...TIP_IDS])
     expect(new Set(TIP_IDS).size).toBe(TIP_IDS.length)
-    expect(TIP_IDS).toEqual(['map_you', 'map_lasso', 'map_list', 'relations_here', 'relations_to_follow', 'feed_here', 'feed_tabs', 'feed_actions', 'search_field'])
+    expect(TIP_IDS).toEqual(['map_you', 'map_lasso', 'map_list', 'relations_here', 'relations_to_follow', 'feed_here', 'feed_tabs', 'feed_actions', 'search_field', 'discover_map', 'discover_feed', 'discover_join'])
   })
 
   it('deux astuces au plus par écran à la première visite, plus « Ici, vos … » (11/12)', () => {
     const groups = new Map<string, number>()
-    for (const tip of TIPS) if (!tip.after && !tip.id.endsWith('_here')) groups.set(tip.group, (groups.get(tip.group) ?? 0) + 1)
+    for (const tip of TIPS) if (!tip.after && !tip.account && !tip.id.endsWith('_here')) groups.set(tip.group, (groups.get(tip.group) ?? 0) + 1)
     for (const [group, count] of groups) expect(count, group).toBeLessThanOrEqual(2)
     expect(TIPS.filter((tip) => tip.mobileOnly).map((tip) => tip.id)).toEqual(['feed_here'])
     expect(TIPS.filter((tip) => tip.after).map((tip) => tip.id)).toEqual(['map_list'])
@@ -74,6 +76,9 @@ describe('le tutoriel : la table des astuces (10/12)', () => {
       feed_tabs: 'src/components/v3/feed/FeedTabs.tsx',
       feed_actions: 'src/components/v3/feed/FeedPostCard.tsx',
       search_field: 'src/components/v3/search/SearchField.tsx',
+      discover_map: 'src/components/v3/map/MapCanvas.tsx',
+      discover_feed: 'src/components/v3/discover/DiscoverFeed.tsx',
+      discover_join: 'src/components/v3/discover/DiscoverScreen.tsx',
     }
     for (const id of TIP_IDS) expect(read(anchors[id]), id).toContain(`'${id}'`)
   })
@@ -103,7 +108,7 @@ describe('le tutoriel : une astuce absente ne retient pas les autres (vu sur la 
     expect(busy).toContain('[role="dialog"]')
     expect(busy).not.toContain('data-v3-top-banner')
     expect(bubble).toContain('banners.some((banner) => overlaps(rect, banner))')
-    expect(bubble).toContain('height, panel && panel.width > 0 ? panel : null, topLimit)')
+    expect(bubble).toContain('height, panel && panel.width > 0 ? panel : null, topLimit,')
   })
   it('les bandeaux du haut s’empilent dans une colonne du layout, sans s’attendre (11/12)', () => {
     const layout = read('src/app/[locale]/(app)/app/layout.tsx')
@@ -273,13 +278,41 @@ describe('le tutoriel : la mémoire sur l’appareil (op.v3.tips)', () => {
   })
 })
 
+describe('le petit tuto de /discover, sans compte (22/12)', () => {
+  it('trois bulles qui se suivent, sur /discover seulement', () => {
+    expect(tipScreenForPath('/fr/discover')).toBe('discover')
+    for (const desktop of [false, true]) expect(pendingTips(DEFAULT_TIPS_STATE, 'discover', desktop).map((tip) => tip.id)).toEqual(['discover_map', 'discover_feed', 'discover_join'])
+    expect(tipSeries(DEFAULT_TIPS_STATE, tipById('discover_map'))).toEqual(['discover_map', 'discover_feed', 'discover_join'])
+    for (const screen of ['map', 'feed', 'relations', 'search'] as const) expect(pendingTips(DEFAULT_TIPS_STATE, screen).some((tip) => tip.account)).toBe(false)
+    expect(tipHandoff(withTipSeen(DEFAULT_TIPS_STATE, 'discover_feed'), 'discover_join', false)).toBeNull()
+  })
+
+  it('« Passer les astuces » et ✕ : ces trois-là seulement, le tutoriel de l’app reste entier', () => {
+    const skipped = withDiscoverTipsSeen(DEFAULT_TIPS_STATE)
+    expect(skipped.off).toBe(false)
+    expect(pendingTips(skipped, 'discover')).toEqual([])
+    expect(pendingTips(skipped, 'map')).toEqual(pendingTips(DEFAULT_TIPS_STATE, 'map'))
+    expect(read('src/components/v3/TipBubble.tsx')).toContain("screen === 'discover' ? withDiscoverTipsSeen(stored) : withTipsOff(stored)")
+  })
+
+  it('chaque bulle dit ce qu’un compte permet, en fr et en', () => {
+    for (const lang of ['fr', 'en']) {
+      const { v3Tips } = messages(lang)
+      expect(v3Tips.exploreFirst, lang).toBeTruthy()
+      for (const tip of TIPS.filter((candidate) => candidate.account)) {
+        for (const key of ['accountIntro', ...TIP_ACCOUNT_KEYS]) expect(v3Tips.tips[tip.id][key], `${lang} ${tip.id} ${key}`).toBeTruthy()
+      }
+    }
+  })
+})
+
 describe('le tutoriel : Umami (liste validée le 10/12)', () => {
   const names = umamiEventNames()
 
   it('trois noms par astuce : affichée, vue, passée', () => {
     expect(TIP_EVENT_KINDS).toEqual(['shown', 'done', 'skip'])
     const tipNames = names.filter((name) => name.startsWith('tip_'))
-    expect(tipNames).toHaveLength(34)
+    expect(tipNames).toHaveLength(43)
     for (const name of ['tip_map_lasso_to_feed', 'tip_feed_tabs_to_relations', 'tip_feed_actions_to_relations', 'tip_relations_here_to_map', 'tip_relations_to_follow_to_map', 'tip_map_list_to_search', 'tip_search_field_to_map']) {
       expect(tipNames).toContain(name)
     }

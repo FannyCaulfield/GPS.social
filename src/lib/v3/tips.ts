@@ -1,4 +1,4 @@
-import { V3_APP_COMMUNITY_PATH, V3_APP_FEED_PATH, V3_APP_NETWORK_PATH, V3_APP_PATH, V3_APP_SEARCH_PATH } from './routes'
+import { V3_APP_COMMUNITY_PATH, V3_APP_FEED_PATH, V3_APP_NETWORK_PATH, V3_APP_PATH, V3_APP_SEARCH_PATH, V3_PUBLIC_MAP_PATH } from './routes'
 import type { UmamiEvent } from './umami'
 
 /**
@@ -14,11 +14,11 @@ import type { UmamiEvent } from './umami'
  * l'astuce attend une autre visite.
  */
 
-export const TIP_IDS = ['map_you', 'map_lasso', 'map_list', 'relations_here', 'relations_to_follow', 'feed_here', 'feed_tabs', 'feed_actions', 'search_field'] as const
+export const TIP_IDS = ['map_you', 'map_lasso', 'map_list', 'relations_here', 'relations_to_follow', 'feed_here', 'feed_tabs', 'feed_actions', 'search_field', 'discover_map', 'discover_feed', 'discover_join'] as const
 export type TipId = (typeof TIP_IDS)[number]
 
-/** Les écrans qui ont des astuces (sur `github-main` : Communautés, Relations, Feeds, Recherche). */
-export type TipScreen = 'map' | 'relations' | 'feed' | 'search'
+/** Les écrans qui ont des astuces : Communautés, Relations, Feeds, Recherche ; `/discover`, sans compte (22/12). */
+export type TipScreen = 'map' | 'relations' | 'feed' | 'search' | 'discover'
 
 export type Tip = {
   id: TipId
@@ -37,7 +37,12 @@ export type Tip = {
   after?: TipId
   /** La carte passe en vue Liste quand elle paraît (« La carte ou la liste » montre la liste, 11/12). */
   opensList?: boolean
+  /** `/discover` (22/12) : sous le texte, trois choses qu'un compte permet (`accountIntro`, `account1` à `account3`). */
+  account?: boolean
 }
+
+/** Les lignes « avec un compte » d'une astuce de `/discover`, dans l'ordre. */
+export const TIP_ACCOUNT_KEYS = ['account1', 'account2', 'account3'] as const
 
 /** L'ordre de la table est celui de l'affichage. */
 export const TIPS: readonly Tip[] = [
@@ -50,6 +55,10 @@ export const TIPS: readonly Tip[] = [
   { id: 'feed_tabs', group: 'feed', screens: ['feed', 'map'], pointer: false },
   { id: 'feed_actions', group: 'feed', screens: ['feed', 'map'], pointer: false },
   { id: 'search_field', group: 'search', screens: ['search'], pointer: false },
+  // Le petit tuto de `/discover` (22/12) : une communauté de la carte, le feed, « Calculer ma position → ».
+  { id: 'discover_map', group: 'discover', screens: ['discover'], pointer: true, account: true },
+  { id: 'discover_feed', group: 'discover', screens: ['discover'], pointer: false, account: true },
+  { id: 'discover_join', group: 'discover', screens: ['discover'], pointer: false, account: true },
 ]
 
 /** Le repère posé sur l'élément montré. */
@@ -93,6 +102,7 @@ export function tipScreenForPath(pathname: string | null | undefined): TipScreen
     if (path === V3_APP_NETWORK_PATH) return 'relations'
     if (path === V3_APP_FEED_PATH) return 'feed'
     if (path === V3_APP_SEARCH_PATH) return 'search'
+    if (path === V3_PUBLIC_MAP_PATH) return 'discover'
   }
   return null
 }
@@ -137,6 +147,14 @@ export function withTipSeen(state: TipsState, id: TipId): TipsState {
 /** « Passer les astuces », ou l'interrupteur éteint : plus aucune astuce sur l'appareil. */
 export function withTipsOff(state: TipsState): TipsState {
   return { ...state, off: true }
+}
+
+/**
+ * « Passer les astuces » ou ✕ sur `/discover` : ses astuces seulement. Qui crée un compte ensuite sur le même appareil
+ * garde le tutoriel de l'app.
+ */
+export function withDiscoverTipsSeen(state: TipsState): TipsState {
+  return TIPS.filter((tip) => tip.group === 'discover').reduce((next, tip) => withTipSeen(next, tip.id), state)
 }
 
 /** L'interrupteur rallumé, ou « Revoir les astuces » : tout revient, écran par écran. */

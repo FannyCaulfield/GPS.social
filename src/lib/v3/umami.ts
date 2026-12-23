@@ -327,6 +327,33 @@ function umamiEventList() {
     'discover_profile_retry',
     'discover_theme_dark_click',
     'discover_theme_light_click',
+    // Le feed des organisations sur `/discover` (22/12) : la bascule « Carte / Feed » (mobile), un post ouvert
+    // sur son réseau, la fin de la liste ; ♡, ↻, 💬 et le signet, qui ouvrent « Rejoignez GPS.social » ; la suite.
+    'discover_feed_open',
+    'discover_feed_map_click',
+    'discover_feed_post_open',
+    'discover_feed_end_reached',
+    'discover_feed_like_click',
+    'discover_feed_repost_click',
+    'discover_feed_reply_click',
+    'discover_feed_bookmark_click',
+    'discover_feed_join_click',
+    'discover_feed_join_close',
+    'discover_feed_end_join_click',
+    'discover_feed_empty',
+    'discover_feed_load_error',
+    'discover_feed_load_retry',
+    // Filtrer par plateforme (22/12), les noms du feed de l'app sous `discover_` : le rond ouvert, une case, rien à
+    // montrer, « Voir tous les posts ».
+    'discover_feed_filter_networks_open',
+    ...(['bluesky', 'mastodon'] as const).flatMap((n) => [`discover_feed_filter_network_${n}_on` as const, `discover_feed_filter_network_${n}_off` as const]),
+    'discover_feed_filter_networks_empty',
+    'discover_feed_filter_networks_reset',
+    // Desktop (22/12) : la carte suit la lecture du feed — « Suivre la lecture » rallumé / éteint, la flèche au bord
+    // vers l'organisation du post lu.
+    'discover_feed_follow_on',
+    'discover_feed_follow_off',
+    'discover_feed_author_arrow_click',
     'error_shown',
     'app_sync_progress_view',
     'app_sync_progress_close',
@@ -833,7 +860,8 @@ export type UmamiEventData = {
   length?: number;
   /**
    * Recherche : la saisie elle-même, SEULEMENT dans `search_no_result` (Fanny, 18/12 : savoir ce qui ne
-   * trouve rien du tout), 64 caractères au plus ; jamais dans un autre événement.
+   * trouve rien du tout) et `discover_search_no_result` (Fanny, 22/12), 64 caractères au
+   * plus ; jamais dans un autre événement.
    */
   query?: string;
   results?: number;

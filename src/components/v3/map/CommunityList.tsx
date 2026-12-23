@@ -105,7 +105,7 @@ function CommunityColumn({ state, unsupported = false, onSeeMap, onSeeFeed, onOp
         ) : null}
 
         {state.status === 'ready' ? (
-          <ul ref={listRef} className={clsx('flex flex-col gap-4 px-5', /* `/discover` : la place de « Calculer ma position → », en bas. */ publicList ? 'pb-28 desktop:pb-6' : 'pb-6')}>
+          <ul ref={listRef} className={clsx('flex flex-col gap-4 px-5', /* `/discover` : la place de « Calculer ma position → », en bas. */ publicList ? 'pb-48 desktop:pb-6' : 'pb-6')}>
             {state.cards.map((card, index) => (
               <li key={card.community} data-index={index} className="relative overflow-hidden rounded-card bg-surface-raised p-6">
                 {/* Le liseré haut de la maquette (trait de 1px à la couleur de la communauté), en trait droit

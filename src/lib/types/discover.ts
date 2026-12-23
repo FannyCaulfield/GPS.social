@@ -1,3 +1,4 @@
+import type { FeedAuthorPositions, FeedNetworkPost } from '@/lib/types/feed'
 import type { MemberBadge } from '@/lib/v3/memberBadge'
 /**
  * Contrats des routes publiques de « Explorer incognito » (`/discover`, la carte v3 sans compte ;
@@ -90,6 +91,14 @@ export type DiscoverProfile = {
 }
 
 export type DiscoverProfileResponse = { profile: DiscoverProfile }
+
+/**
+ * GET /api/discover/feed — le feed sans compte (22/12) : les posts des organisations du Global, dans son
+ * ordre. Jamais de citation, d'avant-goût des réponses, de jumeau, de preuve ni de clé de carte ; `actions`
+ * toujours à faux. `positions` : la place sur la carte des organisations de ces posts (celle que donne déjà
+ * `/api/discover/account`), par compte auteur (`feedPositionKey`) ; null : illisible, la carte ne suit rien.
+ */
+export type DiscoverFeedResponse = { posts: FeedNetworkPost[]; positions: FeedAuthorPositions | null }
 
 /** Saisie de la recherche publique : 3 à 64 caractères (comme la recherche des membres). */
 export const DISCOVER_SEARCH_MIN = 3

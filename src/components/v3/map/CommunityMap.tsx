@@ -54,7 +54,7 @@ import { noteCommunitySheetOrigin } from '@/components/v3/community/CommunityShe
 import { useV3Theme } from '@/components/v3/ThemeRoot';
 import type { CameraRequest, MapAccountMark, MapFeedLink, MapMe, MapRelationPoints, MapSearch } from './MapCanvas';
 import { CommunityList, type CommunityCardsState, type CommunityMosaicControls } from './CommunityList';
-import { ActionDegreeSelector, ActionSwitchView, CommunityPill, MapNotice, MapOptions, type MapScale } from './MapControls';
+import { ActionDegreeSelector, ActionSwitchView, CommunityPill, FeedFollowControl, MapNotice, MapOptions, type MapScale } from './MapControls';
 import { MapErrorPanel } from './MapErrorPanel';
 import { RelationsMapModal, type RelationsModalCounts } from './RelationsMapModal';
 import { MapSelectionBar, MapSelectionPanel, MapSelectionSheet, mapScreenFollowableIds, type MapSelectionState } from './MapSelectionSheet';
@@ -238,6 +238,7 @@ function CommunityMapView({
   reconnect,
   mapStretch = 1,
   stretchInset = DESKTOP_RAIL_WIDTH,
+  scaleSlot,
   showOpened = false,
   discover,
   expertStored,
@@ -278,6 +279,12 @@ function CommunityMapView({
   mapStretch?: number | 'auto';
   /** `auto` : ce que la carte ne couvre pas à gauche de l'écran (la barre latérale ; le panneau de `/discover`). */
   stretchInset?: number;
+  /**
+   * `/discover`, mobile (22/12) : où poser le sélecteur d'échelle — dans le bloc du bas de la page, au-dessus de
+   * « Calculer ma position → », dont la hauteur change avec la largeur de l'écran (le bouton et les liens passent à la
+   * ligne). `null` : pas encore là, rien. Absent : le sélecteur est dans la carte.
+   */
+  scaleSlot?: HTMLElement | null;
   /**
    * Mobile (17/11) : la communauté ou la sous-communauté de l'adresse a été choisie ailleurs (une
    * carte de la Recherche, `&from=search`) — la carte la montre à son échelle, comme sur desktop, au lieu
@@ -1096,8 +1103,11 @@ function CommunityMapView({
   // La fiche seule (le feed détaché, 09/11) cache le feed : rien d'allumé tant qu'on ne l'ouvre pas.
   const feedShown =
     isDesktop && onHome && !panelCollapsed && home.profile === null && !home.covered && (home.selection === null || home.feedOpen || home.listShown);
+  // `/discover`, desktop (22/12) : le feed des organisations du panneau, le même lien ; la page ne dit rien quand une
+  // fiche ou une carte de profil le couvre.
+  const publicFeedShown = isPublic && isDesktopScreen;
   const feedLink = useMemo<MapFeedLink | null>(() => {
-    if (!feedShown || !feedLinkFromPanel || feedLinkFromPanel.version !== versionId) return null;
+    if (!(feedShown || publicFeedShown) || !feedLinkFromPanel || feedLinkFromPanel.version !== versionId) return null;
     const toMap = (author: NonNullable<typeof feedLinkFromPanel.reading>) => ({
       key: author.key,
       label: author.label,
@@ -1110,7 +1120,7 @@ function CommunityMapView({
       reading: feedLinkFromPanel.reading ? toMap(feedLinkFromPanel.reading) : null,
       labels: feedLinkFromPanel.labels,
     };
-  }, [feedShown, feedLinkFromPanel, versionId, graphToMap]);
+  }, [feedShown, publicFeedShown, feedLinkFromPanel, versionId, graphToMap]);
 
   // Desktop (DK7) : ce que la Recherche du panneau allume — les balises des comptes trouvés, la ligne
   // survolée, les communautés trouvées ; la version de la carte seulement.
@@ -1177,8 +1187,9 @@ function CommunityMapView({
   const setFollowFeed = useCallback((next: boolean) => {
     rememberedFollowFeed = next;
     setFollowFeedState(next);
-    trackUmami(next ? 'home_feed_follow_on' : 'home_feed_follow_off');
-  }, []);
+    if (isPublic) trackUmami(next ? 'discover_feed_follow_on' : 'discover_feed_follow_off');
+    else trackUmami(next ? 'home_feed_follow_on' : 'home_feed_follow_off');
+  }, [isPublic]);
 
   const onAccountPress = useCallback(() => {
     if (!shownMark) return;
@@ -1495,6 +1506,26 @@ function CommunityMapView({
     following: account.sheets.followJob.starting,
   };
 
+  // Le sélecteur d'échelle : dans la carte ; sur `/discover` mobile (maquette 93:10083), dans le bloc du bas de la
+  // page, au-dessus de « Calculer ma position → » (`scaleSlot`).
+  const scaleSelector = (
+    <ActionDegreeSelector
+      value={scale}
+      onChange={onScale}
+      clusterSoon={!hasClusters}
+      namedOnDesktop
+      className={clsx(
+        'pointer-events-auto',
+        scaleSlot === undefined && [
+          'absolute right-3 z-10',
+          // Sous le panneau court : au bord droit de l'écran (20px − 456px de la colonne de la carte).
+          panelCompact ? MAP_SCALE_UNDER_PANEL : 'desktop:right-5',
+          selectionBar && !isDesktop ? 'bottom-20' : 'bottom-7 desktop:bottom-5',
+        ],
+      )}
+    />
+  );
+
   return (
     <div aria-busy={state.status === 'loading'} className="absolute inset-0">
       {communities && versionId !== null && !showList ? (
@@ -1514,6 +1545,7 @@ function CommunityMapView({
           meLabel={t('me')}
           // Le tutoriel (10/12) : le repère de l'astuce « Ce point, c'est vous », sur l'accueil seulement.
           meTip={onHome && !isPublic}
+          communityTip={isPublic}
           labelFor={labelFor}
           hueFor={hueFor}
           bubbleLabelFor={bubbleLabelFor}
@@ -1540,7 +1572,7 @@ function CommunityMapView({
           onAccountArrowPress={() => trackUmami('map_profile_arrow_click')}
           feedLink={feedLink}
           followFeed={followFeed}
-          onFeedArrowPress={() => trackUmami('map_author_arrow_click')}
+          onFeedArrowPress={() => trackUmami(isPublic ? 'discover_feed_author_arrow_click' : 'map_author_arrow_click')}
           search={search}
           onSearchMarkPress={onSearchMarkPress}
           onSearchArrowPress={() => trackUmami('search_map_arrow_click')}
@@ -1580,7 +1612,8 @@ function CommunityMapView({
           {/* Échelle Clusters (C5) : en haut à gauche, sur la ligne de la bascule carte / liste — la
               communauté du centre de l'écran (la pilule de la maquette 93:9902, 19/10). */}
           {level === 'cluster' ? (
-            <div className="pointer-events-none absolute top-[83px] left-6 z-10 flex flex-col items-start gap-2 desktop:top-12 desktop:left-5">
+            // `/discover` : sous la bascule « Carte / Feed », posée là par la page (22/12).
+            <div className={clsx('pointer-events-none absolute left-6 z-10 flex flex-col items-start gap-2 desktop:top-12 desktop:left-5', isPublic ? 'top-[146px]' : 'top-[83px]')}>
               {centreCommunity !== null && labelFor(centreCommunity) ? (
                 <CommunityPill hue={hueFor(centreCommunity)} name={labelFor(centreCommunity)} />
               ) : null}
@@ -1600,6 +1633,7 @@ function CommunityMapView({
           <div className={clsx('pointer-events-auto absolute left-3 z-10 flex flex-col items-start gap-4 desktop:left-4', selectionBar && !isDesktop ? 'bottom-20' : 'bottom-7 desktop:bottom-5')}>
             {/* Le badge de ma communauté (« ● Jeux », `Badge_Jeux` 93:9893) est retiré, mobile et desktop (13/11). */}
             {/* `/discover` : ni « @ », ni ⌖ (16/11 : retirés, pas grisés). */}
+            {publicFeedShown && feedLink ? <FeedFollowControl checked={followFeed} onCheckedChange={setFollowFeed} /> : null}
             {isPublic ? null : <MapOptions
               follow={feedShown ? { checked: followFeed, onCheckedChange: setFollowFeed } : undefined}
               lasso={level === 'network' && onHome}
@@ -1612,19 +1646,7 @@ function CommunityMapView({
             />}
           </div>
           {/* Desktop (DK6, 09/11) : les mêmes boutons, avec le nom de chaque échelle à côté. */}
-          <ActionDegreeSelector
-            value={scale}
-            onChange={onScale}
-            clusterSoon={!hasClusters}
-            namedOnDesktop
-            className={clsx(
-              'pointer-events-auto absolute right-3 z-10',
-              // Sous le panneau court : au bord droit de l'écran (20px − 456px de la colonne de la carte).
-              panelCompact ? MAP_SCALE_UNDER_PANEL : 'desktop:right-5',
-              // `/discover` (maquette 93:10083) : au-dessus de « Calculer ma position → », posé en bas par la page.
-              isPublic ? 'bottom-28 desktop:bottom-5' : selectionBar && !isDesktop ? 'bottom-20' : 'bottom-7 desktop:bottom-5',
-            )}
-          />
+          {scaleSlot === undefined ? scaleSelector : scaleSlot ? createPortal(scaleSelector, scaleSlot) : null}
           {/* DK5 (Relations, D8) : « Vos relations dans <nom> », dans la partie visible, près de la bulle. */}
           {relationsModal ? (
             <RelationsMapModal

@@ -74,12 +74,14 @@ export async function isHostedHandleServiceDown(handle: string): Promise<boolean
  *                                              du handle est en panne, voir isHostedHandleServiceDown)
  *   - le serveur d'autorisation nous refuse  → 503 ERR_BSKY_CLIENT_REJECTED (pas la faute de la personne)
  *   - tout le reste                          → 500 / 503
+ * `handle` null : départ sans pseudo, chez un serveur connu (`BLUESKY_LOGIN_SERVERS`) — s'il ne se
+ * laisse pas lire, c'est lui qui est en panne, il n'y a pas de pseudo à corriger.
  */
-export async function classifyBlueskyAuthorizeError(err: unknown, handle: string): Promise<ApiError> {
+export async function classifyBlueskyAuthorizeError(err: unknown, handle: string | null): Promise<ApiError> {
   if (isBlueskyUpstreamFailure(err)) return pdsUnreachable();
   if (err instanceof OAuthResolverError) {
     // Une réponse 404 d'un annuaire est une résolution qui a bien eu lieu : le handle n'existe pas.
-    if (await isHostedHandleServiceDown(handle)) return pdsUnreachable();
+    if (handle === null || (await isHostedHandleServiceDown(handle))) return pdsUnreachable();
     return new ApiError(404, 'ERR_BSKY_HANDLE_NOT_FOUND', 'Bluesky handle could not be resolved');
   }
   if (err instanceof OAuthResponseError) {

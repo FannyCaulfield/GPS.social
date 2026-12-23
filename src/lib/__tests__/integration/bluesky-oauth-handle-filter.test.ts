@@ -88,4 +88,34 @@ describe('GET /api/auth/bluesky/oauth — filtre de sécurité sur le handle', (
     expect(res.data.code).toBe('ERR_SRV_SECURITY_REJECTED')
     expect(mockAuthorize).not.toHaveBeenCalled()
   })
+
+  describe('départ sans pseudo (`server`)', () => {
+    it.each([
+      ['bluesky', 'https://bsky.social'],
+      ['eurosky', 'https://eurosky.social'],
+    ])('server=%s part chez %s', async (server, adresse) => {
+      const res = await appeler(new URLSearchParams({ server, state: 'etat' }).toString())
+      expect(res.status).toBe(307)
+      expect(mockAuthorize).toHaveBeenCalledWith(adresse, { state: 'etat', scope: BLUESKY_REQUESTED_SCOPE })
+    })
+
+    it.each([
+      ['une adresse', { server: 'https://evil.example' }],
+      ['un nom hors liste', { server: 'evil' }],
+      ['les deux à la fois', { server: 'bluesky', handle: 'alice.bsky.social' }],
+      ['ni l’un ni l’autre', {}],
+    ])('%s : refusé, rien n’est lancé', async (_cas, query) => {
+      const res = await appeler(new URLSearchParams(query as Record<string, string>).toString())
+      expect(res.status).toBe(400)
+      expect(mockAuthorize).not.toHaveBeenCalled()
+    })
+
+    it('le serveur ne se laisse pas lire : panne, pas « pseudo introuvable »', async () => {
+      const { OAuthResolverError } = await import('@atproto/oauth-client-node')
+      mockAuthorize.mockRejectedValue(new OAuthResolverError('Failed to resolve'))
+      const res = await appeler('server=bluesky')
+      expect(res.status).toBe(502)
+      expect(res.data.code).toBe('ERR_BSKY_PDS_UNREACHABLE')
+    })
+  })
 })

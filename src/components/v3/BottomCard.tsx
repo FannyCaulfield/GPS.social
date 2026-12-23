@@ -30,7 +30,10 @@ import { PrimaryButton } from './ui/PrimaryButton';
  *   dessinait un compte (avatar, « abonnés »), ce que le produit ne gère pas.
  * - LinkedIn n'a PAS de champ : la maquette demandait un e-mail, or l'OAuth se fait
  *   entièrement chez LinkedIn. La carte se réduit au bouton ; le parent ouvre le lien
- *   dans `onSubmit`.
+ *   dans `onSubmit`. Bluesky et Eurosky aussi, quand on part sans pseudo (23/12, version C de
+ *   « À voir avec David » 501:31) : sans `fieldLabel`, pas de champ.
+ * - Le champ des réseaux est blanc même vide, l'exemple en italique (23/12) : gris, avec un exemple
+ *   droit, il passait pour un champ déjà rempli.
  * - Eurosky suit la carte Bluesky avec son propre logo (la maquette réutilisait le
  *   papillon Bluesky). Pas de tuile dessinée : logo de l'écran network-select, réduit.
  * - `email` (Réglages › Newsletters, 22/09) : même carte pour l'email d'abonnement à une
@@ -61,8 +64,10 @@ type BottomCardBaseProps = {
   loading?: boolean;
   /** Texte lu pendant le chargement. À toujours fournir avec `loading`. */
   loadingLabel?: string;
-  /** Mention sous le bouton (« En continuant, vous acceptez… »). */
+  /** Mention sous le bouton (« Mastodon vous demandera votre accord… »). */
   legal?: ReactNode;
+  /** Sous la mention : le lien vers une autre façon de se connecter. */
+  footer?: ReactNode;
   /** Nom accessible de la flèche de retour. */
   backLabel: string;
   onBack: () => void;
@@ -76,6 +81,12 @@ type BottomCardFieldProps = {
   placeholder?: string;
   hint?: string;
   error?: string;
+  /** Ce que la saisie a permis de trouver, à la place de l'aide. */
+  success?: string;
+  /** Sous le champ : une action qui répond à l'erreur (« Se connecter avec Bluesky »). */
+  fieldAction?: ReactNode;
+  /** Donne le focus au champ à son arrivée : quand la personne vient de demander à écrire. */
+  autoFocus?: boolean;
   /** Présent → le champ devient un combobox. Filtrage et chargement sont faits par le parent. */
   suggestions?: BottomCardSuggestion[];
   /** En-tête et nom accessible de la liste (« 1 instance trouvée »). Requis avec `suggestions`. */
@@ -86,7 +97,12 @@ type BottomCardFieldProps = {
 
 export type BottomCardProps = BottomCardBaseProps &
   (
-    | { platform: 'linkedin'; /** Phrase d'explication à la place du champ (redirection vers LinkedIn). */ description?: ReactNode }
+    | {
+        platform: Exclude<BottomCardPlatform, 'email'>;
+        fieldLabel?: undefined;
+        /** Phrase d'explication à la place du champ (redirection vers LinkedIn). */
+        description?: ReactNode;
+      }
     | ({ platform: Exclude<BottomCardPlatform, 'linkedin'> } & BottomCardFieldProps)
   );
 
@@ -106,7 +122,8 @@ const PLATFORM_TILES = {
   email: { tint: 'bg-interactive/8', logo: null },
 } as const;
 
-function PlatformTile({ platform }: { platform: BottomCardPlatform }) {
+/** La tuile du réseau, en tête de sa carte (ici et dans ServerListCard). */
+export function PlatformTile({ platform }: { platform: BottomCardPlatform }) {
   const { tint, logo } = PLATFORM_TILES[platform];
   return (
     <div aria-hidden="true" className={clsx('flex size-12.5 shrink-0 items-center justify-center rounded-pill', tint)}>
@@ -140,6 +157,9 @@ function PlatformField({
   placeholder,
   hint,
   error,
+  success,
+  fieldAction,
+  autoFocus,
   suggestions,
   suggestionsLabel,
   onSuggestionSelect,
@@ -212,7 +232,7 @@ function PlatformField({
 
   return (
     // `relative` : repère de positionnement de la liste (et offsetParent de la mesure).
-    <div className="relative">
+    <div className="relative flex flex-col gap-3">
       <Field
         ref={inputRef}
         label={fieldLabel}
@@ -225,6 +245,10 @@ function PlatformField({
         placeholder={placeholder}
         hint={hint}
         error={error}
+        success={success}
+        // Focus demandé par le geste d'avant (un lien qui ouvre le champ), jamais à l'ouverture de la sheet.
+        autoFocus={autoFocus}
+        className={platform === 'email' ? undefined : 'placeholder:italic placeholder-shown:bg-surface-raised!'}
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
@@ -269,6 +293,8 @@ function PlatformField({
           </ul>
         </div>
       ) : null}
+
+      {fieldAction}
     </div>
   );
 }
@@ -285,6 +311,7 @@ export function BottomCard(props: BottomCardProps) {
     loading = false,
     loadingLabel,
     legal,
+    footer,
     backLabel,
     onBack,
     className,
@@ -302,7 +329,7 @@ export function BottomCard(props: BottomCardProps) {
         <h2 className="text-center font-body text-stat font-bold leading-flat text-strong">{title}</h2>
       </BottomCardHeader>
 
-      {props.platform === 'linkedin' ? (
+      {props.fieldLabel === undefined ? (
         props.description ? (
           <p className="text-center font-body text-field leading-copy text-default">{props.description}</p>
         ) : null
@@ -315,6 +342,9 @@ export function BottomCard(props: BottomCardProps) {
           placeholder={props.placeholder}
           hint={props.hint}
           error={props.error}
+          success={props.success}
+          fieldAction={props.fieldAction}
+          autoFocus={props.autoFocus}
           suggestions={props.suggestions}
           suggestionsLabel={props.suggestionsLabel}
           onSuggestionSelect={props.onSuggestionSelect}
@@ -326,7 +356,8 @@ export function BottomCard(props: BottomCardProps) {
           {submitLabel}
           <ArrowRight aria-hidden="true" focusable="false" className="size-5" />
         </PrimaryButton>
-        {legal ? <p className="text-center font-body text-caption leading-flat text-subtle">{legal}</p> : null}
+        {legal ? <p className="whitespace-pre-line text-balance text-center font-body text-caption leading-copy text-default">{legal}</p> : null}
+        {footer ? <div className="flex justify-center text-center">{footer}</div> : null}
       </div>
     </form>
   );

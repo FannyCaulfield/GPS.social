@@ -338,38 +338,57 @@
     "cards": {
       "submit": "Se connecter",
       "back": "Retour au choix du réseau",
+      "placeholder": "ex. : {example}",
+      "serverFound": "Votre serveur : {server}",
+      "switchNetwork": "Se connecter avec {network}",
       "mastodon": {
         "title": "Connexion à Mastodon",
-        "fieldLabel": "Adresse de votre instance",
-        "placeholder": "mastodon.social",
-        "hint": "Entrez l'adresse de votre serveur Mastodon. Vous serez redirigé vers votre instance pour vous authentifier."
+        "serversLabel": "Où est votre compte ?",
+        "otherServer": "Mon serveur n’est pas dans la liste",
+        "backToStart": "Revenir à la liste",
+        "fieldLabel": "Votre pseudo ou votre serveur",
+        "example": "@marie@mastodon.social",
+        "hint": "Votre serveur, c’est la fin de votre pseudo, après le dernier @.",
+        "notice": "Mastodon vous demandera votre accord.\nRien n’est publié sans vous."
       },
       "fediverse": {
         "title": "Connexion au Fediverse",
-        "fieldLabel": "Adresse de votre instance",
-        "placeholder": "instance.example.com",
-        "hint": "Entrez l'adresse de votre serveur ActivityPub (Pleroma, Misskey, Pixelfed, etc.). Vous serez redirigé pour vous authentifier."
+        "fieldLabel": "Votre pseudo ou votre serveur",
+        "example": "@marie@pixelfed.social",
+        "hint": "Pour Pixelfed, Misskey et les autres. Votre compte est sur Mastodon ? Revenez en arrière et choisissez Mastodon.",
+        "notice": "Votre serveur vous demandera votre accord.\nRien n’est publié sans vous."
       },
       "bluesky": {
         "title": "Connexion à Bluesky",
-        "fieldLabel": "Identifiant",
-        "placeholder": "votre-pseudo.bsky.social"
+        "direct": "Continuer sur Bluesky",
+        "directNotice": "Vous y écrirez votre pseudo ou votre email.\nRien n’est publié sans vous.",
+        "otherServer": "Mon compte est sur un autre serveur",
+        "backToStart": "Revenir",
+        "fieldLabel": "Votre pseudo Bluesky",
+        "example": "marie.exemple.fr",
+        "hint": "Votre pseudo entier, avec le point. Pas votre email.",
+        "notice": "Votre serveur vous demandera votre accord.\nRien n’est publié sans vous."
       },
       "eurosky": {
         "title": "Connexion à Eurosky",
-        "fieldLabel": "Identifiant",
-        "placeholder": "votre-pseudo.eurosky.social"
+        "direct": "Continuer sur Eurosky",
+        "directNotice": "Vous y écrirez votre pseudo ou votre email.\nRien n’est publié sans vous."
       },
       "loading": "Connexion en cours",
-      "suggestions": "{count, plural, =0 {Aucune instance trouvée} one {# instance trouvée} other {# instances trouvées}}"
+      "suggestions": "{count, plural, =0 {Aucun serveur trouvé} one {# serveur trouvé} other {# serveurs trouvés}}"
     },
     "errors": {
-      "instanceFormat": "Entrez seulement l'adresse de l'instance, par exemple mastodon.social.",
-      "instanceInvalid": "Cette instance n'existe pas ou n'est pas un serveur Mastodon.",
-      "instanceUnreachable": "Cette instance ne répond pas. Vérifiez l'adresse et réessayez.",
-      "instanceDown": "Cette instance ne répond pas pour le moment. Réessayez dans quelques instants.",
-      "handleInvalid": "Cet identifiant n'est pas valide.",
-      "handleIncomplete": "Entrez votre identifiant complet, par exemple pseudo.eurosky.social.",
+      "emptyInstance": "Écrivez d’abord votre pseudo ou votre serveur.",
+      "emptyHandle": "Écrivez d’abord votre pseudo.",
+      "instanceMissing": "Il manque votre serveur. Un pseudo complet ressemble à {example}.",
+      "instanceFormat": "Cette adresse n’est pas valide. Un pseudo complet ressemble à {example}.",
+      "instanceInvalid": "Ce serveur n’existe pas, ou ce n’est pas un serveur Mastodon.",
+      "instanceUnreachable": "Ce serveur ne répond pas. Vérifiez l’adresse et réessayez.",
+      "instanceDown": "Ce serveur ne répond pas pour le moment. Réessayez dans quelques instants.",
+      "blueskyAccount": "On dirait un compte {network}.",
+      "handleInvalid": "Ce pseudo n’est pas valide. Un pseudo complet ressemble à {example}.",
+      "handleNotBluesky": "Ce n’est pas un pseudo Bluesky. Il ne contient pas de @ au milieu, et ce n’est pas votre email.",
+      "handleIncomplete": "Écrivez votre pseudo complet, par exemple pseudo.eurosky.social.",
       "rateLimited": "Trop de tentatives. Réessayez dans quelques minutes.",
       "notWired": "La connexion à ce réseau n'est pas encore disponible.",
       "unknown": "Une erreur inattendue s'est produite. Réessayez."
@@ -881,6 +900,11 @@
       "intro": "Ce qui a changé sur GPS.social, version après version, depuis la 3.0. Le détail technique est sur <link>le dépôt GitLab</link>.",
       "version": "Version {version}",
       "versions": {
+        "v3_1_12": {
+          "connect": "Se connecter est plus simple : touchez votre serveur Mastodon dans une liste, ou continuez directement sur Bluesky ou Eurosky, sans rien taper. Un pseudo entier ou un lien de profil collé est aussi compris.",
+          "discoverFeed": "« Explorer incognito » : un feed avec les posts des organisations, à lire sans compte et à filtrer par plateforme (Bluesky ou Mastodon). Sur ordinateur, la carte suit votre lecture.",
+          "discoverTips": "« Explorer incognito » : trois astuces au premier passage pour découvrir la carte, le feed et votre position."
+        },
         "v3_1_11": {
           "platformFilter": "Filtrer par plateforme : dans le feed (Bluesky, Mastodon, YouTube) et dans Relations (X, Bluesky, Mastodon), un bouton « Plateformes » ne garde que celles que vous cochez, une ou plusieurs à la fois.",
           "organisationTag": "Le mot « Organisation » ne s’affiche plus à côté du nom d’une personne morale ; les badges Certifié et Vérifié restent.",
@@ -2291,7 +2315,7 @@
     "title": "La carte des communautés, sans compte",
     "stats": {
       "label": "La carte en chiffres",
-      "communities": "{count, plural, one {communauté active} other {communautés actives}}",
+      "communities": "{count, plural, one {communauté} other {communautés}}",
       "relations": "{count, plural, =0 {relation} one {relation} other {relations}}",
       "accounts": "{count, plural, one {compte} other {comptes}}",
       "hint": "tapez une communauté ou une organisation"
@@ -2318,7 +2342,6 @@
     },
     "panel": {
       "label": "Explorer incognito",
-      "intro": "La carte des communautés de GPS.social, ouverte à tous. Pour voir où vous êtes et retrouver vos relations sur Bluesky et Mastodon, calculez votre position.",
       "home": "GPS.social, accueil"
     },
     "profile": {
@@ -2328,6 +2351,25 @@
       "teaser": "Ses comptes, vos relations en commun et ses posts se découvrent avec un compte GPS.social.",
       "join": "Rejoindre pour découvrir",
       "openCommunity": "Ouvrir la fiche de {name}"
+    },
+    "feed": {
+      "switchLabel": "Afficher la carte ou le feed",
+      "showMap": "Carte",
+      "showFeed": "Feed",
+      "title": "Le feed des organisations",
+      "subtitle": "Les posts des organisations, sur Bluesky et Mastodon",
+      "loading": "Chargement des posts…",
+      "ready": "{count, plural, =0 {Aucun post} one {# post} other {# posts}}",
+      "emptyTitle": "Pas de post d’organisation en ce moment",
+      "emptyBody": "Revenez un peu plus tard, ou explorez la carte.",
+      "emptyFilteredTitle": "Pas de post récent d’organisation sur cette plateforme",
+      "showAll": "Voir tous les posts",
+      "filterIntro": "Montrer les posts de :",
+      "joinTitle": "Rejoignez GPS.social",
+      "joinBody": "Pour aimer, partager ou répondre, connectez votre compte Bluesky ou Mastodon. Vous verrez aussi votre place sur la carte.",
+      "endBody": "Vous avez vu les posts des organisations. Avec votre compte Bluesky ou Mastodon, vous verrez aussi ceux des membres, et votre place sur la carte.",
+      "joinCta": "Choisir mon réseau",
+      "joinClose": "Fermer"
     }
   },
   "accountTransfer": {
@@ -2437,6 +2479,7 @@
     "label": "Astuce",
     "done": "Compris",
     "next": "Suivant",
+    "exploreFirst": "Explorer d’abord",
     "skip": "Passer les astuces",
     "close": "Fermer l’astuce",
     "counter": "{index} / {total}",
@@ -2482,6 +2525,31 @@
       "search_field": {
         "title": "Une personne ou une communauté",
         "text": "Cherchez par son nom ou son pseudo. En dessous, sans rien taper : votre communauté et des personnes à découvrir."
+      },
+      "discover_map": {
+        "title": "Qui suit qui, sur une carte",
+        "text": "Chaque couleur est une communauté. Touchez-en une pour l’ouvrir.",
+        "textDesktop": "Chaque couleur est une communauté. Cliquez sur l’une d’elles pour l’ouvrir.",
+        "accountIntro": "Avec un compte, vous pouvez :",
+        "account1": "trouver votre communauté",
+        "account2": "lire les feeds des autres",
+        "account3": "suivre leurs comptes influents"
+      },
+      "discover_feed": {
+        "title": "Le feed des organisations",
+        "text": "Les posts des médias, des laboratoires et des associations.",
+        "accountIntro": "Avec un compte, vous lisez aussi :",
+        "account1": "le feed global et celui de chaque communauté",
+        "account2": "votre feed, avec vos abonnements",
+        "account3": "les réseaux ouverts réunis, quel que soit le vôtre"
+      },
+      "discover_join": {
+        "title": "Et vous, où êtes-vous ?",
+        "text": "Reliez Bluesky ou Mastodon pour voir votre place.",
+        "accountIntro": "Avec un compte, vous pouvez aussi :",
+        "account1": "retrouver vos contacts de X et d’ailleurs",
+        "account2": "vous faire retrouver et élargir votre audience",
+        "account3": "passer à des réseaux ouverts"
       }
     }
   },

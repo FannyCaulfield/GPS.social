@@ -381,15 +381,19 @@ html:has(.v3-app-shell) body {
  * (`--color-reading-ring`, `--color-reading-glow`) : en dark, le rose à 80 % de l'esquisse ne se
  * voyait pas sur le verre foncé (06/11).
  */
+/* `/discover` (22/12) : le même halo dans le feed des organisations. */
+[data-discover-feed] [data-index] > article,
 [data-v3-panel] [data-index] > article {
   transition: box-shadow 200ms ease;
 }
+[data-discover-feed] [data-map-reading] > article,
 [data-v3-panel] [data-map-reading] > article {
   box-shadow:
     0 0 0 2px var(--color-reading-ring),
     0 0 16px var(--color-reading-glow);
 }
 @media (prefers-reduced-motion: reduce) {
+  [data-discover-feed] [data-index] > article,
   [data-v3-panel] [data-index] > article {
     transition: none;
   }

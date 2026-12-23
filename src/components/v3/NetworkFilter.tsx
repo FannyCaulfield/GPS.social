@@ -28,10 +28,13 @@ export type FilterNetwork = 'twitter' | 'bluesky' | 'mastodon' | 'youtube';
 export function NetworkFilterButton({
   selection,
   onOpen,
+  tooltipSide = 'left',
   className,
 }: {
   selection: NetworkSelection<FilterNetwork>;
   onOpen: () => void;
+  /** Le bord du rond où la bulle s'aligne : `right` quand il est au bout d'une ligne (`/discover`). */
+  tooltipSide?: 'left' | 'right';
   className?: string;
 }) {
   const t = useTranslations('v3NetworkFilter');
@@ -57,7 +60,10 @@ export function NetworkFilterButton({
       </button>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-full left-0 z-30 mt-1.5 hidden w-max opacity-0 transition-opacity duration-150 group-has-[[data-network-filter-button]:hover]/networks:opacity-100 group-has-[[data-network-filter-button]:focus-visible]/networks:opacity-100 motion-reduce:transition-none desktop:block"
+        className={clsx(
+          'pointer-events-none absolute top-full z-30 mt-1.5 hidden w-max opacity-0 transition-opacity duration-150 group-has-[[data-network-filter-button]:hover]/networks:opacity-100 group-has-[[data-network-filter-button]:focus-visible]/networks:opacity-100 motion-reduce:transition-none desktop:block',
+          tooltipSide === 'right' ? 'right-0' : 'left-0',
+        )}
       >
         <SubTooltip content={{ title: t('title'), lines: [on ? t('tooltipOn', { networks: names }) : t('tooltip')] }} />
       </span>

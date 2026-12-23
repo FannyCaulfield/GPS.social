@@ -17,6 +17,10 @@ export type RelationsFilterNetwork = (typeof RELATIONS_FILTER_NETWORKS)[number]
 /** « À suivre » : on ne suit que sur Bluesky et Mastodon (jamais sur X). */
 export const TO_FOLLOW_FILTER_NETWORKS = ['bluesky', 'mastodon'] as const
 
+/** `/discover`, le feed des organisations (Fanny, 22/12) : il n'a pas de vidéo. */
+export const DISCOVER_FILTER_NETWORKS = ['bluesky', 'mastodon'] as const
+export type DiscoverFilterNetwork = (typeof DISCOVER_FILTER_NETWORKS)[number]
+
 /** Une sélection : null = toutes. */
 export type NetworkSelection<N extends string> = readonly N[] | null
 

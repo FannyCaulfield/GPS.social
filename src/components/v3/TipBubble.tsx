@@ -9,6 +9,7 @@ import { useDesktopLayout } from '@/hooks/useIsDesktop';
 import { usePathname, useRouter } from '@/i18n/navigation';
 import {
   pendingTips,
+  TIP_ACCOUNT_KEYS,
   readTipsState,
   TIP_LIST_VIEW_EVENT,
   TIPS_CHANGE_EVENT,
@@ -21,6 +22,7 @@ import {
   tipHandoff,
   tipVariantOf,
   TIP_VARIANT_ATTRIBUTE,
+  withDiscoverTipsSeen,
   withTipSeen,
   withTipsOff,
   writeTipsState,
@@ -45,7 +47,8 @@ import { trackUmami } from '@/lib/v3/umami';
  *   (`--color-tip`, `--color-tip-border`). Apparition en fondu, coupée par `prefers-reduced-motion`.
  */
 
-type Pointer = { side: 'top' | 'bottom'; x: number };
+/** Le pointeur : en haut ou en bas de la bulle (à `x` px de son bord gauche), ou à droite (à `y` px de son haut). */
+type Pointer = { side: 'top' | 'bottom'; x: number } | { side: 'right'; y: number };
 
 export type TipBubbleCardProps = {
   title: string;
@@ -57,7 +60,15 @@ export type TipBubbleCardProps = {
   onDone: () => void;
   onNext?: () => void;
   onSkip: () => void;
-  /** Le pointeur vers l'élément (au-dessus ou au-dessous de la bulle, à `x` px de son bord gauche). */
+  /** ✕, s'il ne fait pas comme « Compris » (`/discover` : il ferme toute la suite). */
+  onClose?: () => void;
+  /** Le mot du bouton à la place de « Compris ». */
+  doneLabel?: string;
+  /** `/discover` : sous un filet, ce qu'un compte permet à cet endroit. */
+  account?: { intro: string; lines: readonly string[] } | null;
+  /** Sans « Passer les astuces » (la dernière de `/discover`). */
+  noSkip?: boolean;
+  /** Le pointeur vers l'élément (au-dessus ou au-dessous de la bulle, à `x` px de son bord gauche ; à sa droite). */
   pointer?: Pointer | null;
   titleId?: string;
   className?: string;
@@ -68,7 +79,7 @@ const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 
 /** La bulle elle-même, sans placement : la vitrine la montre telle quelle. */
 export const TipBubbleCard = forwardRef<HTMLDivElement, TipBubbleCardProps>(function TipBubbleCard(
-  { title, text, counter, hasNext = false, onDone, onNext, onSkip, pointer, titleId, className, style },
+  { title, text, counter, hasNext = false, onDone, onNext, onSkip, onClose, doneLabel, account, noSkip = false, pointer, titleId, className, style },
   ref,
 ) {
   const t = useTranslations('v3Tips');
@@ -86,10 +97,12 @@ export const TipBubbleCard = forwardRef<HTMLDivElement, TipBubbleCardProps>(func
       {pointer ? (
         <span
           aria-hidden="true"
-          style={{ left: pointer.x }}
+          style={pointer.side === 'right' ? { top: pointer.y } : { left: pointer.x }}
           className={clsx(
-            'absolute size-3 -translate-x-1/2 rotate-45 border-(--color-tip-border) bg-(--color-tip)',
-            pointer.side === 'top' ? '-top-[7px] border-t border-l' : '-bottom-[7px] border-r border-b',
+            'absolute size-3 rotate-45 border-(--color-tip-border) bg-(--color-tip)',
+            pointer.side === 'right'
+              ? '-right-[7px] -translate-y-1/2 border-t border-r'
+              : clsx('-translate-x-1/2', pointer.side === 'top' ? '-top-[7px] border-t border-l' : '-bottom-[7px] border-r border-b'),
           )}
         />
       ) : null}
@@ -104,7 +117,7 @@ export const TipBubbleCard = forwardRef<HTMLDivElement, TipBubbleCardProps>(func
         ) : null}
         <button
           type="button"
-          onClick={onDone}
+          onClick={onClose ?? onDone}
           aria-label={t('close')}
           className={clsx('-my-2 -mr-2 inline-flex size-9 shrink-0 items-center justify-center rounded-pill text-on-inverse-subtle hover:text-on-inverse', FOCUS)}
         >
@@ -115,16 +128,31 @@ export const TipBubbleCard = forwardRef<HTMLDivElement, TipBubbleCardProps>(func
         {title}
       </h2>
       <p className="font-body text-caption leading-copy text-on-inverse-subtle">{text}</p>
-      <div className="mt-1 flex items-center justify-between gap-3">
+      {account ? (
+        <div className="mt-1 flex flex-col gap-1.5 border-t border-current/20 pt-3 font-body text-caption leading-copy text-on-inverse">
+          <p className="font-medium">{account.intro}</p>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {account.lines.map((line) => (
+              <li key={line} className="flex gap-2">
+                <span aria-hidden="true">–</span>
+                <span className="min-w-0">{line}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <div className={clsx('mt-1 flex items-center gap-3', noSkip ? 'justify-end' : 'justify-between')}>
+        {noSkip ? null : (
         <button type="button" onClick={onSkip} className={clsx('rounded-tile font-display text-micro leading-flat text-on-inverse-subtle underline underline-offset-2 hover:text-on-inverse', FOCUS)}>
           {t('skip')}
         </button>
+        )}
         <button
           type="button"
           onClick={hasNext && onNext ? onNext : onDone}
           className={clsx('min-h-9 shrink-0 rounded-pill bg-brand px-4 py-1.5 font-display text-label leading-flat text-on-brand hover:opacity-90', FOCUS)}
         >
-          {hasNext ? t('next') : t('done')}
+          {hasNext ? t('next') : (doneLabel ?? t('done'))}
         </button>
       </div>
     </section>
@@ -189,13 +217,23 @@ type Placement = {
 
 /**
  * La bulle sous l'élément si elle y tient, sinon au-dessus ; centrée sur lui, gardée dans la fenêtre ; sur
- * desktop, jamais sous le panneau quand l'élément est hors de lui (la carte) : elle reste de son côté.
+ * desktop, jamais sous le panneau quand l'élément est hors de lui (la carte) : elle reste de son côté. `beside`
+ * (`/discover`, 22/12) : l'élément est dans le panneau, la bulle à sa gauche, sur la carte, sans couvrir le feed. `keepClear` (`/discover`, mobile) : le haut
+ * de « Calculer ma position → » ; la bulle remonte pour ne pas le couvrir, tant qu'elle laisse voir l'élément.
  */
-function placeBubble(anchor: DOMRect, radius: number, bubbleHeight: number, panel: DOMRect | null, topLimit = 0): Placement {
+function placeBubble(anchor: DOMRect, radius: number, bubbleHeight: number, panel: DOMRect | null, topLimit = 0, beside = false, keepClear: number | null = null): Placement {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const minTop = Math.max(MARGIN, topLimit + GAP);
   const ring = { left: anchor.left - RING_PAD, top: anchor.top - RING_PAD, width: anchor.width + RING_PAD * 2, height: anchor.height + RING_PAD * 2, radius: radius + RING_PAD };
+  if (beside && panel) {
+    const right = panel.left - GAP;
+    const width = Math.max(Math.min(MAX_WIDTH, right - MARGIN), 200);
+    const centerY = anchor.top + anchor.height / 2;
+    const top = Math.min(Math.max(centerY - 28, minTop), Math.max(vh - MARGIN - bubbleHeight, minTop));
+    const pointerY = Math.min(Math.max(centerY - top, POINTER_INSET), Math.max(bubbleHeight - POINTER_INSET, POINTER_INSET));
+    return { ring, bubble: { left: right - width, top, width }, pointer: { side: 'right', y: pointerY } };
+  }
   let minLeft = MARGIN;
   let maxRight = vw - MARGIN;
   const centerX = anchor.left + anchor.width / 2;
@@ -209,7 +247,9 @@ function placeBubble(anchor: DOMRect, radius: number, bubbleHeight: number, pane
   const fitsBelow = below + bubbleHeight <= vh - MARGIN;
   const side: 'top' | 'bottom' = fitsBelow || (above < minTop && vh - below >= ring.top - minTop) ? 'top' : 'bottom';
   const rawTop = side === 'top' ? below : above;
-  const top = Math.min(Math.max(rawTop, minTop), Math.max(vh - MARGIN - bubbleHeight, minTop));
+  const kept = Math.min(Math.max(rawTop, minTop), Math.max(vh - MARGIN - bubbleHeight, minTop));
+  const lifted = keepClear === null ? kept : Math.min(kept, keepClear - GAP - bubbleHeight);
+  const top = side === 'top' && lifted >= anchor.top + anchor.height / 2 ? lifted : kept;
   const left = Math.min(Math.max(centerX - width / 2, minLeft), Math.max(maxRight - width, minLeft));
   const pointerX = Math.min(Math.max(centerX - left, POINTER_INSET), width - POINTER_INSET);
   return { ring, bubble: { left, top, width }, pointer: { side, x: pointerX } };
@@ -228,6 +268,8 @@ function anchorRadius(element: HTMLElement, rect: DOMRect): number {
  */
 const SETTLE_MS = 400;
 const CHECK_MS = 800;
+/** `/discover` : la carte se charge après la page ; sa bulle d'abord, les autres sans elle passé ce délai (carte en panne, vue Liste). */
+const DISCOVER_MAP_WAIT_MS = 8000;
 
 type Current = { id: TipId; series: TipId[] };
 
@@ -238,7 +280,10 @@ type Current = { id: TipId; series: TipId[] };
  * redimensionnement) ; l'élément sorti de l'écran, elle se cache et l'attend. Umami : `tip_<id>_shown`
  * (une fois par visite), `tip_<id>_done`, `tip_<id>_skip`.
  *
- * `screen` : l'écran imposé, pour une page d'essai hors de l'app (`/dev/…`) ; dans l'app, jamais.
+ * `/discover` (22/12) monte la sienne : trois bulles, avec ce qu'un compte permet ; « Passer les astuces » et ✕ n'y
+ * ferment que celles-là (`withDiscoverTipsSeen`).
+ *
+ * `screen` : l'écran imposé, pour une page d'essai hors de l'app (`/dev/…`) et pour `/discover` ; dans l'app, jamais.
  */
 export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {}) {
   const t = useTranslations('v3Tips');
@@ -271,10 +316,14 @@ export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {})
 
   // Un autre écran : la bulle part, l'écran a le temps de se poser.
   const [settled, setSettled] = useState(false);
+  const settledAtRef = useRef(0);
   useEffect(() => {
     setCurrent(null);
     setSettled(false);
-    const timer = window.setTimeout(() => setSettled(true), SETTLE_MS);
+    const timer = window.setTimeout(() => {
+      settledAtRef.current = performance.now();
+      setSettled(true);
+    }, SETTLE_MS);
     return () => window.clearTimeout(timer);
   }, [pathname, screen]);
 
@@ -293,6 +342,7 @@ export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {})
       if (document.hidden || document.querySelector(TIP_BUSY_SELECTOR)) return false;
       const tip = pendingTips(state, screen, desktop === true).find((candidate) => visibleAnchor(candidate.id));
       if (!tip) return false;
+      if (screen === 'discover' && !pendingKey.startsWith(tip.id) && performance.now() - settledAtRef.current < DISCOVER_MAP_WAIT_MS) return false;
       // La suite (« 1 / 2 », « Suivant ») : les astuces de l'écran dont l'élément est déjà là ; une autre
       // (le « @ » avant le zoom) viendra seule quand son élément paraîtra.
       setCurrent({ id: tip.id, series: tipSeries(state, tip, desktop === true).filter((id) => id === tip.id || visibleAnchor(id) !== null) });
@@ -329,7 +379,7 @@ export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {})
       // La variante du texte posée par l'écran sur l'élément (17/12) ; React ignore une valeur inchangée.
       setVariant(tipVariantOf(anchor.getAttribute(TIP_VARIANT_ATTRIBUTE)));
       const rect = anchor.getBoundingClientRect();
-      const panelElement = document.querySelector('[data-v3-panel]');
+      const panelElement = document.querySelector(screen === 'discover' ? '[data-v3-tip-panel]' : '[data-v3-panel]');
       const panel = panelElement && desktop ? panelElement.getBoundingClientRect() : null;
       const height = bubbleRef.current?.getBoundingClientRect().height ?? 180;
       // Sous les bandeaux du haut qui sont au-dessus de l'élément (la bulle ne les couvre jamais).
@@ -337,7 +387,8 @@ export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {})
       const topLimit = bannerRects()
         .filter((banner) => banner.left < centerX + MAX_WIDTH / 2 && banner.right > centerX - MAX_WIDTH / 2)
         .reduce((bottom, banner) => Math.max(bottom, banner.bottom), 0);
-      const next = placeBubble(rect, anchorRadius(anchor, rect), height, panel && panel.width > 0 ? panel : null, topLimit);
+      const join = screen === 'discover' && !desktop && current.id !== 'discover_join' ? visibleAnchor('discover_join') : null;
+      const next = placeBubble(rect, anchorRadius(anchor, rect), height, panel && panel.width > 0 ? panel : null, topLimit, screen === 'discover' && panelElement?.contains(anchor), join?.getBoundingClientRect().top ?? null);
       const key = [next.ring.left, next.ring.top, next.ring.width, next.ring.height, next.bubble.left, next.bubble.top, next.bubble.width, height].map(Math.round).join('|');
       if (key === last) return;
       last = key;
@@ -345,7 +396,7 @@ export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {})
     };
     tick();
     return () => window.cancelAnimationFrame(frame);
-  }, [current, desktop]);
+  }, [current, desktop, screen]);
 
   // « La carte ou la liste » (11/12) : la carte passe en vue Liste pour que la bulle la montre.
   const currentId = current?.id ?? null;
@@ -408,9 +459,10 @@ export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {})
   const skip = useCallback(() => {
     if (!current) return;
     trackUmami(tipEvent(current.id, 'skip'));
-    setState(writeTipsState(withTipsOff(readTipsState())));
+    const stored = readTipsState();
+    setState(writeTipsState(screen === 'discover' ? withDiscoverTipsSeen(stored) : withTipsOff(stored)));
     setCurrent(null);
-  }, [current]);
+  }, [current, screen]);
 
   const tip = current ? tipById(current.id) : null;
   const title = tip ? t(`tips.${tip.id}.title`) : '';
@@ -423,6 +475,10 @@ export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {})
   const handsOff =
     current !== null && state !== null && index === current.series.length - 1 && tipHandoff(withTipSeen(state, current.id), current.id, desktop !== false) !== null;
   const hasNext = current !== null && (index < current.series.length - 1 || handsOff);
+  const account = tip?.account ? { intro: t(`tips.${tip.id}.accountIntro`), lines: TIP_ACCOUNT_KEYS.map((key) => t(`tips.${tip.id}.${key}`)) } : null;
+  const onDiscover = tip?.group === 'discover';
+  const last = tip?.id === 'discover_join';
+  const spoken = account ? `${text} ${account.intro} ${account.lines.join(', ')}.` : text;
   const titleId = 'v3-tip-title';
 
   return (
@@ -430,7 +486,7 @@ export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {})
       <span ref={probeRef} hidden />
       {/* Le texte de l'astuce, annoncé au lecteur d'écran quand la bulle paraît (le focus ne bouge pas). */}
       <div role="status" className="sr-only">
-        {shown ? `${t('label')} : ${title}. ${text}` : ''}
+        {shown ? `${t('label')} : ${title}. ${spoken}` : ''}
       </div>
       {current && typeof document !== 'undefined'
         ? createPortal(
@@ -451,6 +507,10 @@ export function TipBubble({ screen: forcedScreen }: { screen?: TipScreen } = {})
                 onDone={done}
                 onNext={next}
                 onSkip={skip}
+                onClose={onDiscover && !last ? skip : undefined}
+                doneLabel={last ? t('exploreFirst') : undefined}
+                account={account}
+                noSkip={last}
                 pointer={placement?.pointer ?? null}
                 titleId={titleId}
                 style={placement ? { left: placement.bubble.left, top: placement.bubble.top, width: placement.bubble.width } : { left: 0, top: 0, width: MAX_WIDTH }}

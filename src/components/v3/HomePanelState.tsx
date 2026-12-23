@@ -498,7 +498,8 @@ export function HomePanelProvider({
 const HomeFeedLinkContext = createContext<FeedMapLink | null>(null);
 const HomeFeedLinkSetterContext = createContext<(link: FeedMapLink | null) => void>(() => undefined);
 
-function HomeFeedLinkProvider({ children }: { children: ReactNode }) {
+/** Aussi posé par `/discover` (22/12), qui n'a pas de `HomePanelProvider`. */
+export function HomeFeedLinkProvider({ children }: { children: ReactNode }) {
   const [link, setLink] = useState<FeedMapLink | null>(null);
   const publish = useCallback((next: FeedMapLink | null) => {
     setLink((previous) => (sameFeedMapLink(previous, next) ? previous : next));

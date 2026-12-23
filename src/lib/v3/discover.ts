@@ -20,6 +20,7 @@ export const DISCOVER_API = {
   cards: '/api/discover/cards',
   search: (query: string) => `/api/discover/search?q=${encodeURIComponent(query)}`,
   account: (version: number, key: string) => `/api/discover/account?v=${version}&key=${encodeURIComponent(key)}`,
+  feed: (networks: string | null = null) => `/api/discover/feed${networks ? `?networks=${networks}` : ''}`,
   profile: (key: string) => `/api/discover/profile?key=${encodeURIComponent(key)}`,
 } as const;
 
