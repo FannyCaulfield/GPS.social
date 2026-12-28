@@ -110,8 +110,9 @@ elle, ils échouent.
 
 ### Contribuer
 
-Les issues et les merge requests sont les bienvenues sur ce dépôt GitLab. L'ancien dépôt GitHub
-(`ISCPIF/OpenPortability`) est archivé.
+Les issues et les pull requests sont les bienvenues sur le miroir GitHub,
+[`FannyCaulfield/GPS.social`](https://github.com/FannyCaulfield/GPS.social), vers la branche `main` :
+voir [`CONTRIBUTING.md`](CONTRIBUTING.md). L'ancien dépôt GitHub (`ISCPIF/OpenPortability`) est archivé.
 
 ### Licence
 
@@ -202,8 +203,9 @@ it, they fail.
 
 ### Contributing
 
-Issues and merge requests are welcome on this GitLab repository. The former GitHub repository
-(`ISCPIF/OpenPortability`) is archived.
+Issues and pull requests are welcome on the GitHub mirror,
+[`FannyCaulfield/GPS.social`](https://github.com/FannyCaulfield/GPS.social), against the `main` branch:
+see [`CONTRIBUTING.md`](CONTRIBUTING.md). The former GitHub repository (`ISCPIF/OpenPortability`) is archived.
 
 ### License
 
