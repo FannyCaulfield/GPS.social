@@ -20,6 +20,11 @@ export type ChangelogEntry = {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  {
+    version: '3.1.13',
+    date: '2026-12-28',
+    items: ['followOrganisations', 'organisationPosts', 'followAtOnce', 'newPosts', 'networkRefresh', 'findMe'],
+  },
   { version: '3.1.12', date: '2026-12-23', items: ['connect', 'discoverFeed', 'discoverTips'] },
   { version: '3.1.11', date: '2026-12-21', items: ['platformFilter', 'organisationTag', 'botWelcome'] },
   { version: '3.1.10', date: '2026-12-18', items: ['autoFollow', 'followPace', 'unlink', 'searchWords', 'localTime'] },

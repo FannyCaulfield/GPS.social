@@ -58,7 +58,8 @@ export type SearchAccount = {
   id: string
   /**
    * La clé de POST /api/follow-jobs (`searchAccount`). null : personne morale sans identité
-   * (ligne de `consent.public_accounts`, `id` = `x:<id X>`) — jamais suivable.
+   * (ligne de `consent.public_accounts`, `id` = `x:<id X>`) — elle ne se suit que depuis sa carte, par
+   * `SearchProfile.follow.identityId` (sa clé de suivi, 209), jamais depuis une ligne ni en groupe.
    */
   identityId: string | null
   /**
@@ -98,7 +99,8 @@ export type SearchAccount = {
  * communauté : la forme d'une ligne de GET /api/my_network (`relation` peut être null), que la
  * carte de profil sait afficher.
  * - `accounts` : ses comptes ; `follow` : les cibles Bluesky / Mastodon et leur statut pour moi
- *   (null pour une personne sans identité) ; `becameFollowableAt` toujours null.
+ *   (null : rien à suivre). Personne morale sans identité : `identityId` null et `follow.identityId` = sa clé
+ *   de suivi (209), si elle a un Bluesky ou un Mastodon ; `becameFollowableAt` toujours null.
  * - `commonRelations` : null = inconnu (case « Communs » masquée).
  */
 export type SearchProfile = ProfileItem & {

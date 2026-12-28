@@ -12,6 +12,7 @@ import { ProgressBar } from '@/components/v3/ui/ProgressBar';
 import { SecondaryButton } from '@/components/v3/ui/SecondaryButton';
 import { TextLink } from '@/components/v3/ui/TextLink';
 import { Spinner } from '@/components/v3/ui/Spinner';
+import { useJobSheetAtLaunch } from '@/hooks/useJobSheetAtLaunch';
 import { errorMessagesNamespace, getErrorRecovery, type ErrorCode } from '@/lib/client-errors';
 import type { FollowJobView, FollowNetwork } from '@/lib/types/followJob';
 import {
@@ -27,6 +28,7 @@ import {
   followJobSummary,
   MASTODON_DAILY_FOLLOW_LIMIT,
 } from '@/lib/v3/followJobSheet';
+import { isFollowJobActive } from '@/lib/v3/relations';
 import { offersSupport } from '@/lib/v3/supportMessage';
 import { trackUmami } from '@/lib/v3/umami';
 
@@ -43,6 +45,9 @@ import { trackUmami } from '@/lib/v3/umami';
  *   (ERR_AUTH_REAUTH_REQUIRED, action principale « Reconnecter Bluesky ») et l'échec au
  *   lancement (503 file fermée, 429, réseau…) : texte du code, « Réessayer » si famille `retry`.
  * Textes d'après les esquisses 141:2 (cas 4). `counts` compte des follows : « abonnements ».
+ *
+ * Dès le clic (28/12) : `retrying` (la demande est partie, pas encore de réponse, 1 à 2 s) ouvre la
+ * sheet d'elle-même sur l'état « en cours », barre sans valeur ; l'écran n'a rien à ouvrir. Voir FollowJobSheet.
  */
 export type FollowJobSheetContentProps = {
   /** Le job suivi ; null avec `launchError` = le POST a échoué. */
@@ -54,6 +59,7 @@ export type FollowJobSheetContentProps = {
   /** Rejoue la même demande (partial, failed, échec au lancement). */
   onRetry: () => void;
   onReconnect: (network: FollowNetwork) => void;
+  /** La demande est partie, sans réponse encore (premier envoi ou « Réessayer ») : `useFollowJob().starting`. */
   retrying?: boolean;
   /** Instance Mastodon de la personne : « N comptes sont injoignables depuis … » (partial). */
   mastodonInstance?: string | null;
@@ -104,6 +110,28 @@ export function FollowJobSheetContent({
   const format = useFormatter();
   const errorTexts = { codeLabel: tError('codeLabel'), copyLabel: tError('copy'), copiedLabel: tError('copied'), backLabel: tJob('close') };
 
+  // La demande part : la même forme que « en cours », le compte vient avec la réponse.
+  if (retrying) {
+    return (
+      <Panel
+        badge={
+          <Badge tone="soft">
+            <Spinner />
+          </Badge>
+        }
+        title={tJob('running.title')}
+        actions={
+          <SecondaryButton fullWidth onClick={onClose}>
+            {tJob('close')}
+          </SecondaryButton>
+        }
+      >
+        <p>{tJob('running.launching')}</p>
+        <ProgressBar label={tJob('running.progress')} />
+      </Panel>
+    );
+  }
+
   if (!job) {
     if (!launchError) return null;
     const messages = errorMessagesNamespace(launchError) === 'clientErrors' ? tClient : tApi;
@@ -115,7 +143,6 @@ export function FollowJobSheetContent({
         actionLabel={retry ? tJob('retry') : tJob('back')}
         onRetry={onRetry}
         onBack={onClose}
-        loading={retrying}
         actions={offersSupport(launchError) ? <SupportAction context={{ code: launchError }} /> : undefined}
         {...errorTexts}
       >
@@ -236,7 +263,7 @@ export function FollowJobSheetContent({
           actions={
             summary.failedRetry > 0 ? (
               <>
-                <PrimaryButton fullWidth loading={retrying} onClick={onRetry}>
+                <PrimaryButton fullWidth onClick={onRetry}>
                   {tJob('partial.retry')}
                 </PrimaryButton>
                 {continueButton(false)}
@@ -307,7 +334,6 @@ export function FollowJobSheetContent({
           actionLabel={tJob('retry')}
           onRetry={onRetry}
           onBack={onClose}
-          loading={retrying}
           actions={<SupportAction context={{ code: 'ERR_JOB_FAILED' }} />}
           {...errorTexts}
         >
@@ -388,19 +414,30 @@ function PauseWhy() {
   );
 }
 
-/** La sheet elle-même : fermable à tout moment (le job continue sans elle). */
+/**
+ * La sheet elle-même : fermable à tout moment (le job continue sans elle).
+ * Elle s'ouvre dès que la demande part (`retrying`) : `useJobSheetAtLaunch`.
+ */
 export function FollowJobSheet({ open, onOpenChange, ...content }: FollowJobSheetContentProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useTranslations('v3Relations.job');
   // Accent de l'« Error modal » de la maquette (51:12838 / 51:9901 : bordure --color-error, 4px à
   // gauche), repris sur la sheet pour les états d'erreur (01/10) : échec au lancement, échec du
   // job avec un code, reconnexion requise. Pas pour « ce n'est pas une erreur de GPS.social ».
-  const { job, launchError } = content;
-  const isError = job
+  const { job, launchError, retrying: launching = false } = content;
+  const active = job !== null && isFollowJobActive(job.state);
+  const sheet = useJobSheetAtLaunch({ open, onOpenChange, launching, active });
+  const jobError = job
     ? job.state === 'needs_reauth' || (job.state === 'failed' && !failedOutsideOnly(followJobSummary(job)))
     : Boolean(launchError);
+  const isError = jobError && !launching;
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} label={t('sheetLabel')} className={isError ? 'border-t border-l-4 border-error' : undefined}>
-      <FollowJobSheetContent {...content} />
+    <BottomSheet
+      open={sheet.open}
+      onOpenChange={sheet.onOpenChange}
+      label={t('sheetLabel')}
+      className={isError ? 'border-t border-l-4 border-error' : undefined}
+    >
+      <FollowJobSheetContent {...content} onClose={sheet.onClose(content.onClose)} />
     </BottomSheet>
   );
 }

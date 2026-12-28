@@ -15,11 +15,15 @@ import type { ReactNode } from 'react';
  * - `overlay` : ce qui flotte par-dessus la liste, juste sous l'en-tête (bandeau « N nouveaux
  *   posts », capsule de temps) ; il suit l'en-tête, donc se retrouve en haut de l'écran quand
  *   l'en-tête est rentré. Il ne déplace rien ; seuls ses boutons prennent le toucher.
+ * - `underAppHeader` : collé sous le bandeau du haut (`AppHeader`, 55px) qui part et revient avec lui
+ *   (Feeds sur mobile, 28/12) ; rentré, il monte d'autant pour quitter l'écran. Desktop : sans effet, le
+ *   bandeau y est caché.
  * - `z-20` : au-dessus des lignes (anneaux d'avatar, textes sr-only en absolu), sous la NavTab
  *   (`z-30`) et les sheets (`z-50`, en portail).
  */
 export function StickyScreenHeader({
   retracted = false,
+  underAppHeader = false,
   onFocus,
   overlay,
   padding = 'pt-4 pb-3',
@@ -27,6 +31,7 @@ export function StickyScreenHeader({
   className,
 }: {
   retracted?: boolean;
+  underAppHeader?: boolean;
   onFocus?: () => void;
   overlay?: ReactNode;
   /** L'espacement de Feeds et Relations par défaut ; la recherche garde le sien (`pt-3 pb-3`). */
@@ -39,9 +44,10 @@ export function StickyScreenHeader({
       data-sticky-header
       onFocus={onFocus}
       className={clsx(
-        'sticky top-0 z-20 flex flex-col bg-page transition-transform duration-200 ease-out motion-reduce:transition-none',
+        'sticky z-20 flex flex-col bg-page transition-transform duration-200 ease-out motion-reduce:transition-none',
+        underAppHeader ? 'top-[55px] desktop:top-0' : 'top-0',
         padding,
-        retracted && '-translate-y-full',
+        retracted && (underAppHeader ? '-translate-y-[calc(100%+55px)] desktop:-translate-y-full' : '-translate-y-full'),
         className,
       )}
     >

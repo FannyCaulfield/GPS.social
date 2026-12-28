@@ -277,17 +277,26 @@ export function searchProfilePlaceholder(account: SearchAccount): ProfileItem {
 }
 
 /**
- * La carte de cette ligne peut-elle avoir un bouton ? Non pour une personne morale sans identité,
- * une relation non montrable, ni pour moi (145) : pendant la lecture du profil, on ne réserve pas
- * la place d'un bouton qui ne viendra pas.
+ * Ce que le suivi et le retrait reçoivent pour cette carte : l'identité de la personne, ou la clé de suivi d'une
+ * personne morale qui n'est pas membre (209). null : rien à suivre.
  */
-export function searchProfileMayFollow(account: Pick<SearchAccount, 'identityId' | 'level' | 'self'>): boolean {
-  return account.identityId !== null && account.level !== null && !account.self
+export function searchProfileFollowId(profile: Pick<SearchProfile, 'identityId' | 'follow'>): string | null {
+  return profile.identityId ?? profile.follow?.identityId ?? null
+}
+
+/**
+ * La carte de cette ligne peut-elle avoir un bouton ? Non pour une personne morale sans identité qui n'a ni
+ * Bluesky ni Mastodon, une relation non montrable, ni pour moi (145) : pendant la lecture du profil, on ne
+ * réserve pas la place d'un bouton qui ne viendra pas.
+ */
+export function searchProfileMayFollow(account: Pick<SearchAccount, 'identityId' | 'level' | 'self' | 'networks'>): boolean {
+  if (account.level === null || account.self) return false
+  return account.identityId !== null || (account.level === 'legal' && account.networks.some((network) => network !== 'twitter'))
 }
 
 /**
  * Le bouton de la carte ouverte depuis la recherche : les règles de la carte du feed (F8), sauf
- * - une personne morale sans identité (`identityId` null) : rien à suivre ;
+ * - une personne morale sans identité ni clé de suivi (209 : ni Bluesky ni Mastodon) : rien à suivre ;
  * - une relation de « Lié » non montrable (`level` null) : `searchAccount` la refuserait (garde
  *   de 064) — pas de bouton (13/10) ;
  * - moi (`self`, 145) : pas de bouton.
@@ -297,7 +306,7 @@ export function searchProfileAction(
   linked: Record<FeedPlatform, boolean>,
   options: { needsReauth?: readonly FeedPlatform[]; pending?: boolean } = {},
 ): ProfileAction {
-  if (!account.identityId || account.level === null) return { kind: 'none' }
+  if (!searchProfileFollowId(account) || account.level === null) return { kind: 'none' }
   return feedProfileAction({ self: account.self === true, relation: account.relation, follow: account.follow }, linked, {
     ...options,
     preferred: account.handleNetwork === 'twitter' ? undefined : account.handleNetwork,

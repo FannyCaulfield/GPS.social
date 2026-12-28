@@ -9,11 +9,12 @@ import { SupportAction } from '@/components/v3/SupportAction';
 import { PrimaryButton } from '@/components/v3/ui/PrimaryButton';
 import { SecondaryButton } from '@/components/v3/ui/SecondaryButton';
 import { Spinner } from '@/components/v3/ui/Spinner';
+import { useJobSheetAtLaunch } from '@/hooks/useJobSheetAtLaunch';
 import { useUnfollowJob } from '@/hooks/useUnfollowJob';
 import { errorMessagesNamespace, getErrorRecovery, type ErrorCode } from '@/lib/client-errors';
 import type { ProfileItem } from '@/lib/types/feedAuthor';
 import type { FollowNetwork } from '@/lib/types/followJob';
-import type { UnfollowJobView } from '@/lib/types/unfollowJob';
+import { isUnfollowJobActive, type UnfollowJobView } from '@/lib/types/unfollowJob';
 import { profileUnfollowTarget, unfollowJobSummary, unfollowNetworksKey, type UnfollowTarget } from '@/lib/v3/unfollow';
 import { offersSupport } from '@/lib/v3/supportMessage';
 import { trackUmami, type UnfollowSource } from '@/lib/v3/umami';
@@ -32,7 +33,8 @@ import type { ProfileSheetAction } from './ProfileSheet';
  *   un (la personne peut être suivie sur un réseau et suivable sur l'autre) ;
  * - la confirmation : le modèle des sheets de confirmation des Réglages (déliaison, reconnexion
  *   automatique) — titre, corps, action principale « Ne plus suivre », « Annuler » ;
- * - la sheet du retrait : dérivée de FollowJobSheet (mêmes pastilles, même modèle d'erreur).
+ * - la sheet du retrait : dérivée de FollowJobSheet (mêmes pastilles, même modèle d'erreur), ouverte dès la
+ *   confirmation, sans attendre la réponse du serveur (28/12).
  */
 
 type Confirm = UnfollowTarget & { name: string };
@@ -77,6 +79,7 @@ export type UnfollowJobSheetContentProps = {
   /** Refait la demande (partial, failed, échec au lancement). */
   onRetry: () => void;
   onReconnect: (network: FollowNetwork) => void;
+  /** La demande est partie, sans réponse encore (premier envoi ou « Réessayer ») : `useUnfollowJob().starting`. */
   retrying?: boolean;
 };
 
@@ -89,6 +92,26 @@ export function UnfollowJobSheetContent({ job, launchError = null, name, onClose
   const format = useFormatter();
   const errorTexts = { codeLabel: tError('codeLabel'), copyLabel: tError('copy'), copiedLabel: tError('copied'), backLabel: tJob('close') };
 
+  // La demande part (`retrying`) : déjà « en cours ».
+  const running = (
+    <Panel
+      badge={
+        <Badge tone="soft">
+          <Spinner />
+        </Badge>
+      }
+      title={tJob('running.title')}
+      actions={
+        <SecondaryButton fullWidth onClick={onClose}>
+          {tJob('close')}
+        </SecondaryButton>
+      }
+    >
+      <p>{tJob('running.body')}</p>
+    </Panel>
+  );
+  if (retrying) return running;
+
   if (!job) {
     if (!launchError) return null;
     const messages = errorMessagesNamespace(launchError) === 'clientErrors' ? tClient : tApi;
@@ -100,7 +123,6 @@ export function UnfollowJobSheetContent({ job, launchError = null, name, onClose
         actionLabel={retry ? tJob('retry') : tJob('back')}
         onRetry={onRetry}
         onBack={onClose}
-        loading={retrying}
         actions={offersSupport(launchError) ? <SupportAction context={{ code: launchError }} /> : undefined}
         {...errorTexts}
       >
@@ -123,19 +145,7 @@ export function UnfollowJobSheetContent({ job, launchError = null, name, onClose
 
   switch (job.state) {
     case 'running':
-      return (
-        <Panel
-          badge={
-            <Badge tone="soft">
-              <Spinner />
-            </Badge>
-          }
-          title={tJob('running.title')}
-          actions={closeButton(false)}
-        >
-          <p>{tJob('running.body')}</p>
-        </Panel>
-      );
+      return running;
 
     case 'done': {
       const key = unfollowNetworksKey(summary.removed);
@@ -167,7 +177,7 @@ export function UnfollowJobSheetContent({ job, launchError = null, name, onClose
           title={tJob('partial.title')}
           actions={
             <>
-              <PrimaryButton fullWidth loading={retrying} loadingLabel={tJob('partial.retry')} onClick={onRetry}>
+              <PrimaryButton fullWidth onClick={onRetry}>
                 {tJob('partial.retry')}
               </PrimaryButton>
               {closeButton(false)}
@@ -212,7 +222,6 @@ export function UnfollowJobSheetContent({ job, launchError = null, name, onClose
           actionLabel={tJob('retry')}
           onRetry={onRetry}
           onBack={onClose}
-          loading={retrying}
           actions={<SupportAction context={{ code: 'ERR_JOB_FAILED' }} />}
           {...errorTexts}
         >
@@ -240,14 +249,15 @@ export function UnfollowJobSheetContent({ job, launchError = null, name, onClose
   }
 }
 
-/** La sheet du retrait : fermable à tout moment (le job continue sans elle). Accent d'erreur comme FollowJobSheet. */
+/** La sheet du retrait : fermable à tout moment (le job continue sans elle), ouverte dès l'envoi. Accent d'erreur comme FollowJobSheet. */
 export function UnfollowJobSheet({ open, onOpenChange, ...content }: UnfollowJobSheetContentProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useTranslations('v3Relations.unfollow.job');
-  const { job, launchError } = content;
-  const isError = job ? job.state === 'needs_reauth' || job.state === 'failed' : Boolean(launchError);
+  const { job, launchError, retrying: launching = false } = content;
+  const sheet = useJobSheetAtLaunch({ open, onOpenChange, launching, active: job !== null && isUnfollowJobActive(job.state) });
+  const isError = !launching && (job ? job.state === 'needs_reauth' || job.state === 'failed' : Boolean(launchError));
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} label={t('sheetLabel')} className={isError ? 'border-t border-l-4 border-error' : undefined}>
-      <UnfollowJobSheetContent {...content} />
+    <BottomSheet open={sheet.open} onOpenChange={sheet.onOpenChange} label={t('sheetLabel')} className={isError ? 'border-t border-l-4 border-error' : undefined}>
+      <UnfollowJobSheetContent {...content} onClose={sheet.onClose(content.onClose)} />
     </BottomSheet>
   );
 }

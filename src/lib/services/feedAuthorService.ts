@@ -30,6 +30,19 @@ async function commonRelationsWith(userId: string, identityId: string): Promise<
   }
 }
 
+/**
+ * Le dernier post d'une personne morale qui n'est pas inscrite (28/12) : la fiche derrière la carte,
+ * seulement s'il n'y a ni membre, ni compte lié, ni compte modéré (un « non » reste un « non ») → ses posts
+ * au service. Ses vidéos YouTube n'y sont pas : le service les range ailleurs.
+ */
+async function lastPublicAccountPost(key: string): Promise<FeedPost | null> {
+  const publicAccountId = await pgFeedAuthorRepository.getUnregisteredPublicAccount(key)
+  if (!publicAccountId) return null
+  const [raw] = await feedApiRepository.fetchPublicAccountPosts(publicAccountId, 1)
+  const post = raw === undefined ? null : toFeedPost(raw)
+  return post && isNetworkPost(post) ? post : null
+}
+
 export const feedAuthorService = {
   /**
    * La carte de profil d'un auteur du feed, dans la forme d'une ligne de Relations ; son LinkedIn
@@ -61,31 +74,32 @@ export const feedAuthorService = {
   },
 
   /**
-   * Le dernier post d'une personne (carte de profil ouverte depuis Relations) : son identité →
-   * la personne, si elle partage ses posts → `GET /feed/author` du service. null à chaque étape
+   * Le dernier post d'une personne, pour sa carte de profil. `key` : la clé de la carte (`i:<identité>`
+   * ou `x:<id X>`). Un membre : son identité → la personne, si elle partage ses posts → `GET /feed/author`
+   * du service. Sinon, une personne morale non inscrite (`lastPublicAccountPost`). null à chaque étape
    * qui ne donne rien. Ce peut être une vidéo YouTube du membre, quand c'est son contenu le plus
    * récent, montrée par sa capture (service 022, 28/10) ; une vidéo sans compte auteur
    * (celle d'une personne morale, que le service ne sert pas ici) reste écartée. Lève
    * `FeedApiError` : c'est la route qui la traduit.
    */
-  async getLastPost(identityId: string): Promise<FeedPost | null> {
-    const owner = await pgFeedAuthorRepository.getConsentingOwner(identityId)
-    if (!owner) return null
+  async getLastPost(key: string): Promise<FeedPost | null> {
+    const owner = key.startsWith('i:') ? await pgFeedAuthorRepository.getConsentingOwner(key.slice(2)) : null
+    if (!owner) return lastPublicAccountPost(key)
     const post = toFeedPost(await feedApiRepository.fetchAuthorPost(owner))
     if (!post || !(isNetworkPost(post) || post.author)) return null
     // Sous l'identité de la personne (102) : la personne est connue, c'est `owner`.
-    const key = postAuthorKey(post)
+    const accountKey = postAuthorKey(post)
     const identity = (await memberIdentitiesOf(owner, [owner], 'feedAuthorService.getLastPost')).get(owner)
-    return key && identity ? withPostIdentities([post], new Map([[key, identity]]))[0] : post
+    return accountKey && identity ? withPostIdentities([post], new Map([[accountKey, identity]]))[0] : post
   },
 
   /**
    * Le même, pour une lecture dont il n'est qu'un complément (la carte de la recherche) : jamais
    * bloquant, null si le service feed ne répond pas ou si la lecture échoue.
    */
-  async getLastPostOrNull(userId: string, identityId: string): Promise<FeedPost | null> {
+  async getLastPostOrNull(userId: string, key: string): Promise<FeedPost | null> {
     try {
-      return await this.getLastPost(identityId)
+      return await this.getLastPost(key)
     } catch (error) {
       logger.logWarning('Service', 'feedAuthorService.getLastPostOrNull',
         'Last post unavailable, profile served without it', userId,

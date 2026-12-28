@@ -17,8 +17,9 @@ import { MAP_SCREEN_MAX } from '@/lib/types/graphMap'
  *         `follow.identityId` de POST /api/contents/author. La base n'accepte qu'un auteur dont
  *         les posts sont partagés ; toute autre identité → { job: null }.
  *      ou { searchAccount: uuid, networks?: […] } — suivre un résultat de la recherche (064) :
- *         `identityId` de GET /api/search. La base n'accepte qu'une personne montrable à un
- *         inconnu ; toute autre identité → { job: null }. Le job porte `triggered_by = search`.
+ *         `identityId` de GET /api/search, ou `follow.identityId` de GET /api/search/profile (la clé de
+ *         suivi d'une personne morale non membre, 209). La base n'accepte qu'une personne montrable à
+ *         un inconnu ou une clé de suivi ; toute autre identité → { job: null }. Le job porte `triggered_by = search`.
  *      ou { automatic: 'onboarding' | 'sync_done' | 'catchup' } — « tout suivre » relancé sans clic pour
  *         un membre en reconnexion automatique (17/12) : fin de l'onboarding, fin d'une récupération,
  *         rattrapage à l'ouverture de Relations. Réglage à false, file fermée, ou rattrapage pas dû (un

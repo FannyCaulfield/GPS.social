@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { automaticJobToStop, exceedsBlueskyDailyLimit, exceedsMastodonDailyLimit, failedOutsideOnly, followJobPercent, followJobRemainingMinutes, followJobSummary, remainingHours, resumesToday } from '@/lib/v3/followJobSheet'
+import { automaticJobToStop, exceedsBlueskyDailyLimit, exceedsMastodonDailyLimit, failedOutsideOnly, followJobPercent, followJobRemainingMinutes, followJobSheetShown, followJobSummary, remainingHours, resumesToday } from '@/lib/v3/followJobSheet'
+
+describe('la sheet dès le clic (28/12)', () => {
+  const base = { open: false, launching: false, closedAtLaunch: false, active: false }
+
+  it('montrée dès que la demande part, avant que l’écran l’ouvre ; rien à suivre : elle se ferme', () => {
+    expect(followJobSheetShown({ ...base, launching: true })).toBe(true)
+    expect(followJobSheetShown({ ...base, open: true, active: true })).toBe(true)
+    expect(followJobSheetShown(base)).toBe(false)
+  })
+
+  it('fermée pendant l’envoi : elle ne revient pas sur le job en cours, mais une erreur la rouvre', () => {
+    expect(followJobSheetShown({ ...base, launching: true, closedAtLaunch: true })).toBe(false)
+    expect(followJobSheetShown({ ...base, open: true, closedAtLaunch: true, active: true })).toBe(false)
+    expect(followJobSheetShown({ ...base, open: true, closedAtLaunch: true, active: false })).toBe(true)
+  })
+})
 
 describe('sheet du job de follow', () => {
   it('résumé : follows par réseau (Bluesky puis Mastodon, réseaux à 0 omis), échecs passagers, définitifs et injoignables (050), attente', () => {

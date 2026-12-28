@@ -7,13 +7,16 @@ import { FeedApiError } from '@/lib/repositories/content/feed-api-repository'
 import { feedAuthorService } from '@/lib/services/feedAuthorService'
 import { searchService } from '@/lib/services/searchService'
 import type { FeedAuthorPostResponse } from '@/lib/types/feedAuthor'
+import { SEARCH_PERSON_KEY_PATTERN } from '@/lib/types/search'
 import { withViewerStates } from '@/lib/services/feedService'
 
 /**
- * GET /api/contents/author-post?identity=<uuid> — le dernier post d'un contact, pour la carte de
- * profil ouverte depuis Relations (F8, décidé le 07/10/2026).
+ * GET /api/contents/author-post?id=<i:identité | x:id X> — le dernier post d'un contact, pour la carte
+ * de profil ouverte depuis Relations (F8, décidé le 07/10/2026).
  *
- * `identity` : l'identité du contact (`i:<uuid>` de GET /api/my_network, sans le préfixe). La
+ * `id` : la clé du contact dans GET /api/my_network. `identity=<uuid>` (sans le préfixe) reste acceptée à
+ * sa place, pour une page chargée avant le 28/12 ; l'une ou l'autre, jamais les deux. Une clé `x:`, ou une
+ * identité sans membre : les posts d'une personne morale non inscrite (28/12), sinon rien. Pour une identité, la
  * route retrouve la personne derrière cette identité — seulement si elle partage ses posts
  * et qu'aucun de ses comptes n'est modéré (network.last_post_owner, 070) — et demande au service feed son post le plus récent
  * (`GET /feed/author`, F8-b), sans limite d'âge. La personne n'est jamais rendue.
@@ -32,7 +35,10 @@ import { withViewerStates } from '@/lib/services/feedService'
  */
 const ROUTE = 'GET /api/contents/author-post'
 
-const QuerySchema = z.object({ identity: z.string().uuid() }).strict()
+const QuerySchema = z
+  .object({ identity: z.string().uuid().optional(), id: z.string().regex(SEARCH_PERSON_KEY_PATTERN).optional() })
+  .strict()
+  .refine((query) => (query.identity === undefined) !== (query.id === undefined))
 
 async function handler(request: NextRequest, _data: {}, session: any) {
   try {
@@ -46,12 +52,13 @@ async function handler(request: NextRequest, _data: {}, session: any) {
       return apiError(400, 'ERR_SRV_VALIDATION', 'URL parameters validation failed')
     }
 
-    const card = await searchService.profile(session.user.id, `i:${query.data.identity}`)
+    const key = query.data.id ?? `i:${query.data.identity}`
+    const card = await searchService.profile(session.user.id, key)
     if (!card?.relation) {
       return NextResponse.json({ post: null } satisfies FeedAuthorPostResponse)
     }
 
-    const found = await feedAuthorService.getLastPost(query.data.identity)
+    const found = await feedAuthorService.getLastPost(key)
     // Ses boutons sont ceux du feed (27/11) : l'état ♡ ↻ et signet de la personne.
     const post = found ? ((await withViewerStates(session.user.id, [found]))[0] ?? found) : null
     return NextResponse.json({ post } satisfies FeedAuthorPostResponse)

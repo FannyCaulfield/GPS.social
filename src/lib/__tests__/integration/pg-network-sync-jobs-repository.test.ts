@@ -19,13 +19,14 @@ async function insertJob(
   provider: 'bluesky' | 'mastodon',
   status: string,
   createdAt: string,
-  payload: Record<string, unknown> | null = null
+  payload: Record<string, unknown> | null = null,
+  triggeredBy = 'integration_test'
 ): Promise<string> {
   const res = await queryJobs<{ id: string }>(
     `INSERT INTO jobs.network_sync_jobs (user_id, provider, scope, dedupe_key, status, triggered_by, payload, created_at)
-     VALUES ($1::uuid, $2, 'full_sync', $3, $4, 'integration_test', $5::jsonb, $6::timestamptz)
+     VALUES ($1::uuid, $2, 'full_sync', $3, $4, $7, $5::jsonb, $6::timestamptz)
      RETURNING id`,
-    [userId, provider, `it:${userId}:${provider}:${randomUUID()}`, status, payload ? JSON.stringify(payload) : null, createdAt]
+    [userId, provider, `it:${userId}:${provider}:${randomUUID()}`, status, payload ? JSON.stringify(payload) : null, createdAt, triggeredBy]
   )
   return String(res.rows[0].id)
 }
@@ -74,5 +75,82 @@ describe('pgNetworkSyncJobsRepository.getLatestJobsForUser', () => {
   it('personne sans job, ou provider sans job : liste vide', async () => {
     expect(await pgNetworkSyncJobsRepository.getLatestJobsForUser(randomUUID())).toEqual([])
     expect(await pgNetworkSyncJobsRepository.getLatestJobsForUser(bob, 'mastodon')).toEqual([])
+  })
+})
+
+/** Synchro d'activité (28/12) : ce que la base décide. Tout part de jobs réels et d'un compte relié. */
+describe('synchro d’activité', () => {
+  const users: string[] = []
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString()
+
+  async function member(linked: ('bluesky' | 'mastodon')[] = ['bluesky']): Promise<string> {
+    const id = randomUUID()
+    users.push(id)
+    await queryJobs(`INSERT INTO "next-auth".users (id, name) VALUES ($1::uuid, 'activité')`, [id])
+    for (const provider of linked) {
+      await queryJobs(
+        `INSERT INTO "next-auth".accounts (user_id, type, provider, provider_account_id) VALUES ($1::uuid, 'oauth', $2, $3)`,
+        [id, provider, `it:${id}`]
+      )
+    }
+    return id
+  }
+  const due = (id: string, hours = 6) => pgNetworkSyncJobsRepository.enqueueDueActivitySyncs(id, hours)
+
+  afterAll(async () => {
+    await queryJobs(`DELETE FROM jobs.network_sync_jobs WHERE user_id = ANY($1::uuid[])`, [users])
+    await queryJobs(`DELETE FROM "next-auth".accounts WHERE user_id = ANY($1::uuid[])`, [users])
+    await queryJobs(`DELETE FROM "next-auth".users WHERE id = ANY($1::uuid[])`, [users])
+  })
+
+  it('dernière synchro vieille de plus de 6 h : un job par réseau relié, un seul essai, jamais deux fois', async () => {
+    const id = await member(['bluesky', 'mastodon'])
+    await insertJob(id, 'bluesky', 'success', hoursAgo(7))
+    await insertJob(id, 'mastodon', 'partial', hoursAgo(7))
+    expect((await due(id)).sort()).toEqual(['bluesky', 'mastodon'])
+    expect(await due(id)).toEqual([])
+    const { rows } = await queryJobs(
+      `SELECT max_attempts, status FROM jobs.network_sync_jobs WHERE user_id = $1::uuid AND triggered_by = 'user_activity'`, [id])
+    expect(rows).toHaveLength(2)
+    expect(rows.every((row) => Number(row.max_attempts) === 1 && row.status === 'pending')).toBe(true)
+  })
+
+  it.each([
+    ['moins de 6 h', [['success', 5]]],
+    ['jamais importé', []],
+    ['premier import raté', [['failed', 30]]],
+    ['une synchro attend', [['success', 30], ['pending', 8]]],
+    ['une synchro tourne', [['success', 30], ['running', 8]]],
+    ['une synchro va être réessayée', [['success', 30], ['retrying', 8]]],
+    ['la dernière, ratée, a moins de 6 h', [['success', 30], ['failed', 2]]],
+    ['la dernière demande une reconnexion', [['success', 30], ['needs_reauth', 20]]],
+  ] as [string, [string, number][]][])('%s : rien', async (_label, jobs) => {
+    const id = await member()
+    for (const [status, age] of jobs) await insertJob(id, 'bluesky', status, hoursAgo(age))
+    expect(await due(id)).toEqual([])
+  })
+
+  it('compte délié : rien ; dernière ratée il y a plus de 6 h : retentée', async () => {
+    const unlinked = await member([])
+    await insertJob(unlinked, 'bluesky', 'success', hoursAgo(30))
+    expect(await due(unlinked)).toEqual([])
+    const failed = await member()
+    await insertJob(failed, 'bluesky', 'success', hoursAgo(30))
+    await insertJob(failed, 'bluesky', 'failed', hoursAgo(7), null, 'user_activity')
+    expect(await due(failed)).toEqual(['bluesky'])
+  })
+
+  it.each(['pending', 'running', 'failed'])('silencieuse : une synchro d’activité %s laisse voir la précédente', async (status) => {
+    const id = await member()
+    const before = await insertJob(id, 'bluesky', 'success', hoursAgo(7))
+    await insertJob(id, 'bluesky', status, hoursAgo(1), null, 'user_activity')
+    expect((await pgNetworkSyncJobsRepository.getLatestJobsForUser(id)).map((job) => job.id)).toEqual([before])
+  })
+
+  it('un needs_reauth d’activité se voit (bandeau de reconnexion de Relations)', async () => {
+    const id = await member()
+    await insertJob(id, 'bluesky', 'success', hoursAgo(7))
+    const reauth = await insertJob(id, 'bluesky', 'needs_reauth', hoursAgo(1), null, 'user_activity')
+    expect((await pgNetworkSyncJobsRepository.getLatestJobsForUser(id)).map((job) => job.id)).toEqual([reauth])
   })
 })

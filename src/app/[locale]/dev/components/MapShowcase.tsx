@@ -603,7 +603,7 @@ export function MapParts() {
 
       <Demo
         label="Le « @ » — des organisations dans la liste (181, 08/12) : trois personnes et deux organisations ; puis des organisations seules"
-        note="Non dessiné (proposition de la session, 08/12). Une personne morale sans identité : pas de case (l’étiquette « Organisation » retirée le 17/12) (elle ne se suit pas depuis l’app), jamais dans « Tout sélectionner » ni « Suivre (n) » ; l’en-tête « 5 comptes, dont 2 organisations ». Organisations seules : ni « Tout sélectionner » ni barre « Suivre ». Un tap ouvre sa carte de profil (map_lasso_organisation_open)."
+        note="Non dessiné (proposition de la session, 08/12). Une personne morale sans identité : pas de case (l’étiquette « Organisation » retirée le 17/12) (elle ne se suit que depuis sa carte de profil), jamais dans « Tout sélectionner » ni « Suivre (n) » ; l’en-tête « 5 comptes, dont 2 organisations ». Organisations seules : ni « Tout sélectionner » ni barre « Suivre ». Un tap ouvre sa carte de profil (map_lasso_organisation_open)."
       >
         <SelectionPanel state={{ status: 'ready', accounts: MIXED_SCREEN_ACCOUNTS, total: MIXED_SCREEN_ACCOUNTS.length }} />
         <SelectionPanel state={{ status: 'ready', accounts: ORGANISATION_SCREEN_ACCOUNTS, total: ORGANISATION_SCREEN_ACCOUNTS.length }} />

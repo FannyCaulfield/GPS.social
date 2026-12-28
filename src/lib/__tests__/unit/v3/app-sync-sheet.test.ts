@@ -86,6 +86,22 @@ describe('jobs suivis et état de la sheet', () => {
   })
 })
 
+describe('synchro d’activité (28/12) : silencieuse', () => {
+  // La route cache celle qui tourne ou échoue ; ce qu'elle laisse voir est toujours fini.
+  it('finie ou à reconnecter à l’arrivée : aucun bandeau', () => {
+    expect(read([job('a1', 'bluesky', 'success')], []).state.kind).toBe('none')
+    expect(read([job('a1', 'mastodon', 'needs_reauth')], []).state.kind).toBe('none')
+  })
+
+  it('finie pendant qu’une connexion à un autre réseau est suivie : seul ce réseau est dans le bandeau', () => {
+    const step = read([job('b1', 'bluesky', 'success'), job('m1', 'mastodon', 'running')], [])
+    expect(step.tracked).toEqual(['m1'])
+    const end = read([job('a2', 'bluesky', 'success'), job('m1', 'mastodon', 'success')], step.tracked)
+    expect(end.tracked).toEqual(['m1'])
+    expect(end.state).toMatchObject({ kind: 'finished', succeeded: [{ id: 'm1' }], failed: [] })
+  })
+})
+
 describe('rechargement', () => {
   let session: Map<string, string>
   let local: Map<string, string>

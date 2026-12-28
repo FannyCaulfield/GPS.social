@@ -20,7 +20,8 @@ import { withViewerStates } from '@/lib/services/feedService'
  * 200 { profile: SearchProfile | null, lastPost } — profile null : la personne n'a pas (ou plus)
  *     de carte (plus montrable et pas une de mes relations, sans compte Bluesky ni Mastodon, clé
  *     inconnue). La même réponse dans tous ces cas. `lastPost` : son dernier post si elle partage
- *     ses posts et qu'aucun de ses comptes n'est modéré (network.last_post_owner), null sinon —
+ *     ses posts et qu'aucun de ses comptes n'est modéré (network.last_post_owner), ou celui d'une
+ *     personne morale non inscrite (28/12, feedAuthorService.getLastPost) ; null sinon —
  *     jamais bloquant. Un post désigne un compte : pour une personne trouvée par la recherche, il
  *     n'est rendu que par cette route (GET /api/contents/author-post ne répond que pour mes
  *     relations).
@@ -57,9 +58,7 @@ async function profile(request: NextRequest, _data: {}, session: any) {
     }
 
     const found = await searchService.profile(session.user.id, params.data.id)
-    const authorPost = found?.identityId
-      ? await feedAuthorService.getLastPostOrNull(session.user.id, found.identityId)
-      : null
+    const authorPost = found ? await feedAuthorService.getLastPostOrNull(session.user.id, params.data.id) : null
     // Ses boutons sont ceux du feed (27/11) : l'état ♡ ↻ et signet de la personne.
     const lastPost = authorPost ? ((await withViewerStates(session.user.id, [authorPost]))[0] ?? authorPost) : null
     return NextResponse.json({ profile: found, lastPost } satisfies SearchProfileResponse)

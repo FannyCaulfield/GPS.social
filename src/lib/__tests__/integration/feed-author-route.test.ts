@@ -13,6 +13,8 @@ import { feedAuthorLookup } from '@/lib/v3/feedAuthor'
 const mockGetProfile = vi.fn()
 const mockGetOwner = vi.fn()
 const mockFetchAuthorPost = vi.fn()
+const mockPublicAccount = vi.fn()
+const mockFetchPublicPosts = vi.fn()
 const mockGetCommonRelations = vi.fn()
 const mockCard = vi.fn()
 const mockLinkedin = vi.fn()
@@ -33,7 +35,7 @@ vi.mock('@/lib/validation/middleware', () => ({
   },
 }))
 vi.mock('@/lib/repositories/network/pg-feed-author-repository', () => ({
-  pgFeedAuthorRepository: { getProfile: mockGetProfile, getConsentingOwner: mockGetOwner },
+  pgFeedAuthorRepository: { getProfile: mockGetProfile, getConsentingOwner: mockGetOwner, getUnregisteredPublicAccount: mockPublicAccount },
 }))
 vi.mock('@/lib/repositories/network/pg-my-network-repository', () => ({
   pgMyNetworkRepository: { getCommonRelations: mockGetCommonRelations },
@@ -49,7 +51,7 @@ vi.mock('@/lib/repositories/network/pg-search-repository', () => ({
 }))
 vi.mock('@/lib/redis', () => ({ redis: { get: vi.fn(), set: vi.fn(), incr: vi.fn(), expire: vi.fn() } }))
 vi.mock('@/lib/repositories/content/feed-api-repository', () => ({
-  feedApiRepository: { fetchAuthorPost: mockFetchAuthorPost },
+  feedApiRepository: { fetchAuthorPost: mockFetchAuthorPost, fetchPublicAccountPosts: mockFetchPublicPosts },
   FeedApiError,
 }))
 vi.mock('@/lib/services/feedService', () => ({
@@ -104,6 +106,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockGetProfile.mockResolvedValue(row())
   mockGetOwner.mockResolvedValue(OWNER)
+  mockPublicAccount.mockResolvedValue(null)
   mockGetCommonRelations.mockResolvedValue(new Map())
   mockCard.mockResolvedValue(card())
   mockLinkedin.mockResolvedValue([])
@@ -263,7 +266,7 @@ describe('POST /api/contents/author', () => {
 describe('GET /api/contents/author-post', () => {
   it('401 sans session ; 400 sans identité, identité mal formée, paramètre en trop', async () => {
     expect((await lastPost({ identity: IDENTITY }, { user: null })).status).toBe(401)
-    for (const params of [{}, { identity: 'abc' }, { identity: IDENTITY, owner: OWNER }] as Record<string, string>[]) {
+    for (const params of [{}, { identity: 'abc' }, { identity: IDENTITY, owner: OWNER }, { id: 'x:abc' }, { id: IDENTITY }, { id: `i:${IDENTITY}`, identity: IDENTITY }] as Record<string, string>[]) {
       const res = await lastPost(params)
       expect(res.status).toBe(400)
       expect(res.data.code).toBe('ERR_SRV_VALIDATION')
@@ -297,6 +300,33 @@ describe('GET /api/contents/author-post', () => {
     }
     expect(mockGetOwner).not.toHaveBeenCalled()
     expect(mockFetchAuthorPost).not.toHaveBeenCalled()
+  })
+
+  it('la clé de la ligne (`id`) : une identité, comme `identity`', async () => {
+    const res = await lastPost({ id: `i:${IDENTITY}` })
+    expect(mockCard).toHaveBeenCalledWith('user-1', `i:${IDENTITY}`)
+    expect(mockGetOwner).toHaveBeenCalledWith(IDENTITY)
+    expect(res.data.post).toMatchObject({ uri: MASTO_URI })
+  })
+
+  it('une personne morale non inscrite (clé x:) que je suis : le post de sa fiche ; sans relation : rien n’est cherché', async () => {
+    const org = 'cbeb1aef-8b0a-4866-95d6-e0724f52675c'
+    const orgCard = (relation: string | null) => card({ person_key: 'x:492648852', identity_id: null, level: 'legal', relation, follow: { identityId: null, nodeId: '492648852', targets: [] } })
+    mockPublicAccount.mockResolvedValue(org)
+    mockFetchPublicPosts.mockResolvedValue([{ platform: 'bluesky', uri: BSKY_URI, handle: 'legorafi.bsky.social', text: 'Un titre', created_at: '2026-12-28T09:00:00+00:00', likes: 1, reposts: 0, replies: 0, score: 1, public_account_id: org }])
+    mockCard.mockResolvedValueOnce(orgCard('following'))
+    const res = await lastPost({ id: 'x:492648852' })
+    expect(mockCard).toHaveBeenCalledWith('user-1', 'x:492648852')
+    expect(mockFetchPublicPosts).toHaveBeenCalledWith(org, 1)
+    expect(res.data.post).toMatchObject({ platform: 'bluesky', uri: BSKY_URI })
+    expect(JSON.stringify(res.data)).not.toContain(org)
+
+    mockFetchPublicPosts.mockClear()
+    mockPublicAccount.mockClear()
+    mockCard.mockResolvedValueOnce(orgCard(null))
+    expect((await lastPost({ id: 'x:492648852' })).data).toEqual({ post: null })
+    expect(mockPublicAccount).not.toHaveBeenCalled()
+    expect(mockFetchPublicPosts).not.toHaveBeenCalled()
   })
 
   it('pas un membre qui partage ses posts : { post: null } sans appeler le service', async () => {

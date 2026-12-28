@@ -1,6 +1,7 @@
 import { queryNextAuth } from '@/lib/database'
 import logger from '@/lib/log_utils'
 import { redis } from '@/lib/redis'
+import { queueActivitySyncs } from '@/lib/services/networkSyncActivityService'
 
 export type ProviderAccountSyncProvider = 'bluesky'
 
@@ -170,6 +171,9 @@ export async function touchUserPresence(
   provider?: ProviderAccountSyncProvider
 ): Promise<{ touched: boolean; queuedJobs: ProviderAccountSyncJobRow[] }> {
   const { pgUserRepository } = await import('@/lib/repositories/auth/pg-user-repository')
+
+  // Relire son réseau Bluesky et Mastodon s'il est dû : son propre verrou, jamais attendu, ne lève jamais.
+  void queueActivitySyncs(userId)
 
   // Un seul appel par fenêtre fait le travail ; les appels parallèles d'un même écran s'arrêtent
   // ici. Redis injoignable (null) : on passe, la base garde ses propres conditions.

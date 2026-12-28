@@ -146,13 +146,13 @@ async function keysFor(userId: string, list: SearchList): Promise<string[] | nul
  * Sans les comptes d'une communauté masquée (159 ; Fanny, 05/12) que la personne ne suit pas : la
  * recherche ne les fait plus découvrir ; un de ses abonnements (suivi ou lien mutuel) reste. Un compte
  * qui la suit sans qu'elle le suive (`follows_you`) ne sort pas (Fanny, 05/12). Retirés après la base : une page peut être plus courte, le curseur ne bouge
- * pas (il vient de la dernière ligne lue). `community` n'est connue qu'aux niveaux `graph` et `legal`.
+ * pas (il vient de la dernière ligne lue). Moi (`self`, 145) non plus : si je me cherche, je me trouve (28/12). `community` n'est connue qu'aux niveaux `graph` et `legal`.
  * Catalogue illisible : rien n'est retiré.
  */
 async function withoutHiddenStrangers(accounts: SearchAccount[]): Promise<SearchAccount[]> {
   const hidden = await communityCatalogService.hidden().catch(() => new Set<number>())
   if (hidden.size === 0) return accounts
-  return accounts.filter((a) => a.community === null || !hidden.has(a.community) || a.relation === 'following' || a.relation === 'mutual')
+  return accounts.filter((a) => a.self === true || a.community === null || !hidden.has(a.community) || a.relation === 'following' || a.relation === 'mutual')
 }
 
 /**

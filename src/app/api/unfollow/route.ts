@@ -11,7 +11,8 @@ import { unfollowJobService } from '@/lib/services/unfollowJobService'
  * (21/10) : le corps ne porte que l'identité, aucun réseau, aucun handle.
  *
  * Corps : { identityId: uuid } — l'identité de la carte (`i:<uuid>` d'une ligne de Relations,
- * `follow.identityId` d'un auteur du feed, `identityId` d'un résultat de la recherche).
+ * `follow.identityId` d'un auteur du feed, `identityId` d'un résultat de la recherche, ou la clé de suivi
+ * d'une personne morale non membre, 209 : `follow.identityId` de sa carte).
  * La base (jobs.enqueue_unfollow) refuse soi-même et une personne que je ne suis pas d'après mes
  * données ; elle pose aussitôt la marque network.identity_unfollows (À suivre, Suivi au titre de
  * X, reconnexion automatique), et le worker retire le suivi sur chaque réseau.

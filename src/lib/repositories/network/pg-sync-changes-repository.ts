@@ -15,7 +15,8 @@ export const pgSyncChangesRepository = {
   /**
    * Une ligne par réseau (Bluesky, Mastodon) des jobs reçus, s'ils sont à la personne (ni annulés
    * ni en échec ; en cours : seul `firstImport` est juste).
-   * Tout le calcul est dans network.get_sync_changes (120, SECURITY DEFINER).
+   * Tout le calcul est dans network.get_sync_changes (120, puis 211 : depuis la connexion d'avant, synchros
+   * d'activité comprises ; SECURITY DEFINER).
    */
   async getChanges(userId: string, jobIds: readonly string[]): Promise<SyncChanges[]> {
     try {

@@ -63,6 +63,14 @@ type SearchMemory = {
 
 let memory: SearchMemory | null = null;
 
+/**
+ * Oublie la recherche gardée. Appelée quand « Visibilité sur le graphe » change (28/12) : une réponse d'avant
+ * redirait « aucun résultat » à qui vient de se rendre visible et cherche de nouveau son nom.
+ */
+export function forgetSearch(): void {
+  memory = null;
+}
+
 function recall(): SearchMemory | null {
   if (memory && !isSearchMemoryFresh(memory.savedAt, Date.now())) memory = null;
   return memory;

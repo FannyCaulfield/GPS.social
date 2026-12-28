@@ -22,7 +22,7 @@ import { HISTORY_CONSENT_TYPES } from '../../v3/history'
  *   rédaction, un lien par réseau) ;
  * - accounts : network.member_history (comptes liés / déliés, Mon nom et ma photo, connexions — 139,
  *   gardées un an), jobs.import_jobs, jobs.network_sync_jobs (la récupération d'un réseau, par
- *   réseau et par jour de Paris) ;
+ *   réseau et par jour de Paris ; sans les synchros d'activité : la personne n'a rien fait) ;
  * - reports : network.feed_reports (`reporter_user_id`), « reçu » ou « traité », jamais la décision.
  *
  * Chaque branche filtre sur la personne (paramètre $1) et sur la catégorie demandée ($6) ; le tri
@@ -167,7 +167,7 @@ entries AS (
              WHEN bool_or(s.status = 'needs_reauth') THEN 'reauth'
              ELSE 'failed' END)
   FROM jobs.network_sync_jobs s
-  WHERE 'accounts' = ANY($5::text[]) AND s.user_id = $1::uuid
+  WHERE 'accounts' = ANY($5::text[]) AND s.user_id = $1::uuid AND s.triggered_by <> 'user_activity'
   GROUP BY s.provider, ${PARIS_DAY('s.created_at')}
   UNION ALL
   -- Signalements : reçu ou traité, jamais la décision

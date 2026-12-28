@@ -94,7 +94,8 @@ function job(overrides: Partial<FollowJobView>): FollowJobView {
   };
 }
 
-const JOBS: { label: string; props: Pick<FollowJobSheetContentProps, 'job' | 'launchError'> }[] = [
+const JOBS: { label: string; props: Pick<FollowJobSheetContentProps, 'job' | 'launchError' | 'retrying'> }[] = [
+  { label: 'la demande part — dès le clic sur « Suivre », avant la réponse (28/12)', props: { job: null, retrying: true } },
   { label: 'running — 12 / 40', props: { job: job({ state: 'running' }) } },
   { label: 'running — gros job Mastodon : temps restant et limite de 400 / jour (30/09)', props: { job: job({ state: 'running', total: 426, done: 150, counts: { mastodon: { followed: 140, pending: 279 }, bluesky: { followed: 7 } } }) } },
   { label: 'running — gros job Bluesky : temps restant en heures et plafond de 400 / jour (18/12)', props: { job: job({ state: 'running', total: 650, done: 50, counts: { bluesky: { followed: 50, pending: 600 } } }) } },
@@ -154,7 +155,7 @@ function unfollowJob(overrides: Partial<UnfollowJobView>): UnfollowJobView {
 
 /** « Ne plus suivre » (U3) : les états de la sheet du retrait. Non dessinés, dérivés de FollowJobSheet. */
 const UNFOLLOW_JOBS: { label: string; props: Pick<UnfollowJobSheetContentProps, 'job' | 'launchError'> }[] = [
-  { label: 'running — Bluesky et Mastodon', props: { job: unfollowJob({}) } },
+  { label: 'running — Bluesky et Mastodon ; la même dès la confirmation, avant la réponse (28/12)', props: { job: unfollowJob({}) } },
   { label: 'done — retiré sur Bluesky et Mastodon (« déjà plus suivi » compte comme retiré)', props: { job: unfollowJob({ state: 'done', done: 2, counts: { bluesky: { unfollowed: 1 }, mastodon: { not_following: 1 } } }) } },
   { label: 'done — un seul réseau', props: { job: unfollowJob({ state: 'done', total: 1, done: 1, counts: { bluesky: { unfollowed: 1 } } }) } },
   { label: 'done — suivie par l’archive X seule (aucun réseau visé, la marque suffit)', props: { job: unfollowJob({ state: 'done', total: 0, done: 0, counts: {} }) } },
@@ -268,6 +269,16 @@ function LiveSelection() {
 function LiveSheets() {
   const [profile, setProfile] = useState<MyNetworkItem | null>(null);
   const [jobOpen, setJobOpen] = useState(false);
+  // Le clic sur « Suivre », avec la réponse du serveur 1,5 s plus tard : la sheet est là dès le clic (28/12).
+  const [launching, setLaunching] = useState(false);
+  const launch = () => {
+    setProfile(null);
+    setLaunching(true);
+    window.setTimeout(() => {
+      setLaunching(false);
+      setJobOpen(true);
+    }, 1500);
+  };
   return (
     <div className="flex flex-wrap gap-4">
       <SecondaryButton backdrop="page" onClick={() => setProfile(item({ id: 'live', relation: 'mutual' }))}>
@@ -276,9 +287,10 @@ function LiveSheets() {
       <SecondaryButton backdrop="page" onClick={() => setJobOpen(true)}>
         Ouvrir la sheet du job (en cours)
       </SecondaryButton>
-      <ProfileSheet item={profile} onOpenChange={(open) => !open && setProfile(null)} />
+      <ProfileSheet item={profile} onOpenChange={(open) => !open && setProfile(null)} action={{ label: 'Suivre', onClick: launch }} />
       <FollowJobSheet
         open={jobOpen}
+        retrying={launching}
         onOpenChange={setJobOpen}
         job={job({ state: 'running' })}
         onContinue={() => setJobOpen(false)}

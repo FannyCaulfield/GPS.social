@@ -19,6 +19,9 @@ import { pgMyNetworkRepository } from '@/lib/repositories/network/pg-my-network-
  *   Xavier  X + Bluesky, partage ses posts, dans l'archive X d'Alice (ligne de job AVEC id X) ;
  *   Flora   Bluesky, partage ses posts, suit Alice d'après le sync d'Alice (« Suivre en retour »).
  *
+ * Fiches de personnes morales (28/12) : Omar (a refusé) et Xavier (compte modéré le temps d'un test) ont
+ * une fiche à leur X ; une troisième, `org`, n'est à personne.
+ *
  * Deux rôles, comme pg-follow-jobs-repository.test.ts : les appels passent par les repositories
  * (rôle de l'application) ; le jeu de données et la lecture des tables par TEST_DB_FIXTURE_USER.
  * ⚠️ Les lignes de consentement `feed` déclenchent le pg_notify de 057 : si une app écoute cette
@@ -48,6 +51,10 @@ const tag = randomUUID().slice(0, 8)
 const did = (name: string) => `did:plc:it-${tag}-${name}`
 const X_ID = String(-(BigInt(randomInt(1, 1_000_000_000)) * BigInt(1000)) - BigInt(8))
 const HOST = `fedi-${tag}.example`
+// Fiches de personnes morales (consent.public_accounts) : id X, puis id.
+const OMAR_X = String(BigInt(X_ID) - BigInt(1))
+const ORG_X = String(BigInt(X_ID) - BigInt(2))
+const [omarSheet, xavierSheet, orgSheet] = Array.from({ length: 3 }, () => randomUUID())
 
 const identityOf = async (userId: string) =>
   (await fx<{ id: string }>(`SELECT id FROM identity.identities WHERE app_user_id = $1::uuid`, [userId])).rows[0]?.id as string
@@ -114,6 +121,13 @@ describe.skipIf(!canRun)('auteur du feed : profil, suivi, Suivi (059)', () => {
     await fx(`INSERT INTO network.bluesky_unique_nodes (did, handle) VALUES ($1, 'flora.bsky.social')`, [did('flora')])
     await fx(`INSERT INTO network.bluesky_followers_edges (user_id, follower_did) VALUES ($1::uuid, $2)`, [alice, did('flora')])
 
+    await fx(
+      `INSERT INTO consent.public_accounts (id, twitter_id, twitter_username, name, bluesky_id) VALUES
+         ($1::uuid, $4::bigint, 'it_omar', 'Omar', $7), ($2::uuid, $5::bigint, 'it_xavier', 'Xavier', $8),
+         ($3::uuid, $6::bigint, 'it_org', 'Organisation de test', $9)`,
+      [omarSheet, xavierSheet, orgSheet, OMAR_X, X_ID, ORG_X, did('omar'), did('xavier'), did('org')]
+    )
+
     paulIdentity = await identityOf(paul)
     ninaIdentity = await identityOf(nina)
     omarIdentity = await identityOf(omar)
@@ -123,6 +137,7 @@ describe.skipIf(!canRun)('auteur du feed : profil, suivi, Suivi (059)', () => {
 
   afterAll(async () => {
     const cleanup: Array<[string, unknown[]]> = [
+      [`DELETE FROM consent.public_accounts WHERE id = ANY($1::uuid[])`, [[omarSheet, xavierSheet, orgSheet]]],
       [`DELETE FROM consent.newsletter_consents WHERE user_id = ANY($1::uuid[])`, [people]],
       [`DELETE FROM network.identity_follows WHERE user_id = ANY($1::uuid[])`, [people]],
       [`DELETE FROM identity.identities WHERE app_user_id = ANY($1::uuid[])`, [people]],
@@ -198,6 +213,28 @@ describe.skipIf(!canRun)('auteur du feed : profil, suivi, Suivi (059)', () => {
     expect(await pgFeedAuthorRepository.getConsentingOwner(ninaIdentity)).toBeNull()
     expect(await pgFeedAuthorRepository.getConsentingOwner(omarIdentity)).toBeNull()
     expect(await pgFeedAuthorRepository.getConsentingOwner(randomUUID())).toBeNull()
+  })
+
+  it('fiche de personne morale (28/12) : rendue pour qui n’est pas inscrit, jamais pour un membre qui a refusé', async () => {
+    expect(await pgFeedAuthorRepository.getUnregisteredPublicAccount(`x:${ORG_X}`)).toBe(orgSheet)
+    // Omar a refusé le partage. Son X n'est pas lié : la fiche le retrouve par son Bluesky.
+    expect(await pgFeedAuthorRepository.getUnregisteredPublicAccount(`x:${OMAR_X}`)).toBeNull()
+    expect(await pgFeedAuthorRepository.getUnregisteredPublicAccount(`i:${omarIdentity}`)).toBeNull()
+    // Retirée du feed (141).
+    await fx(`UPDATE consent.public_accounts SET feed_optout_at = now() WHERE id = $1::uuid`, [orgSheet])
+    expect(await pgFeedAuthorRepository.getUnregisteredPublicAccount(`x:${ORG_X}`)).toBeNull()
+    await fx(`UPDATE consent.public_accounts SET feed_optout_at = NULL WHERE id = $1::uuid`, [orgSheet])
+  })
+
+  it('fiche de personne morale (28/12) : jamais pour une personne dont un compte est modéré', async () => {
+    await fx(`UPDATE identity.platform_accounts SET moderation_blocked_at = now() WHERE identity_id = $1::uuid AND platform = 'bluesky'`, [xavierIdentity])
+    try {
+      expect(await pgFeedAuthorRepository.getConsentingOwner(xavierIdentity)).toBeNull()
+      expect(await pgFeedAuthorRepository.getUnregisteredPublicAccount(`i:${xavierIdentity}`)).toBeNull()
+      expect(await pgFeedAuthorRepository.getUnregisteredPublicAccount(`x:${X_ID}`)).toBeNull()
+    } finally {
+      await fx(`UPDATE identity.platform_accounts SET moderation_blocked_at = NULL WHERE identity_id = $1::uuid`, [xavierIdentity])
+    }
   })
 
   it('suivre : rien pour un non-consentant, soi-même, une identité inconnue, ou sans réseau lié', async () => {

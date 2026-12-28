@@ -339,4 +339,69 @@ export const feedApiRepository = {
     }
     return (body as { post?: unknown }).post ?? null
   },
+
+  /**
+   * Les derniers posts d'une personne morale non inscrite (28/12) :
+   * `GET /feed/author/posts?public_account=<consent.public_accounts.id>&limit=<n>` → `{ posts }`, les
+   * plus récents d'abord. `publicAccountId` vient de la base (`getUnregisteredPublicAccount`), jamais du
+   * navigateur. Un service pas encore à jour refuse le paramètre (422) ou n'a pas la route (404) : ce
+   * n'est pas une panne, la carte part sans posts.
+   */
+  async fetchPublicAccountPosts(publicAccountId: string, limit: number): Promise<unknown[]> {
+    const { baseUrl, secret } = readConfig()
+
+    const url = new URL(`${baseUrl}/feed/author/posts`)
+    url.searchParams.set('public_account', publicAccountId)
+    url.searchParams.set('limit', String(limit))
+
+    let response: Response
+    try {
+      response = await fetch(url.toString(), {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json' },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(FEED_API_TIMEOUT_MS),
+      })
+    } catch (error) {
+      const name = error instanceof Error ? error.name : 'unknown'
+      recordFeedCall('author', outcomeOfError(error))
+      logger.logWarning('FeedApi', 'fetchPublicAccountPosts', `Feed service unreachable (${name})`, 'system')
+      throw new FeedApiError('unavailable', `Feed service unreachable (${name})`)
+    }
+    const notReady = response.status === 404 || response.status === 422
+    recordFeedCall('author', response.ok || notReady ? 'ok' : 'http_error')
+
+    if (notReady) {
+      logger.logWarning('FeedApi', 'fetchPublicAccountPosts', `Feed service does not serve public_account yet (${response.status})`, 'system')
+      return []
+    }
+    if (!response.ok) {
+      const kind = kindOfStatus(response.status)
+      const message = `Feed service responded with status ${response.status}`
+      if (kind === 'unavailable') {
+        logger.logWarning('FeedApi', 'fetchPublicAccountPosts', message, 'system')
+      } else {
+        logger.logError(
+          'FeedApi',
+          'fetchPublicAccountPosts',
+          kind === 'unauthorized' ? `${message}: FEED_READ_SECRET refused by the service` : message,
+          'system',
+        )
+      }
+      throw new FeedApiError(kind, message, response.status)
+    }
+
+    let body: unknown
+    try {
+      body = await response.json()
+    } catch {
+      body = null
+    }
+    const posts = body && typeof body === 'object' ? (body as { posts?: unknown }).posts : null
+    if (!Array.isArray(posts)) {
+      logger.logWarning('FeedApi', 'fetchPublicAccountPosts', 'Feed service body has no posts array', 'system')
+      throw new FeedApiError('unavailable', 'Feed service body has no posts array', response.status)
+    }
+    return posts
+  },
 }

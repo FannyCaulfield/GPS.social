@@ -16,6 +16,17 @@ export function versionedCacheControl(requested: string | null, servedVersionId:
 }
 
 /**
+ * Les disques de `map/clusters` manquent-ils tous (085 pas appliquée) ? Alors seulement la réponse est
+ * provisoire et ne se garde que quelques minutes. Quelques disques estimés sont un état durable : une
+ * sous-communauté sans nom n'a pas de ligne dans `graph.sub_communities`, donc pas de disque (4.18 et 4.20
+ * en prod : la réponse, gardée 5 min, se recalculait en 1,6 s à presque chaque lecture, 25/12).
+ * `>=` : `estimated` compte aussi les communautés masquées, retirées de `clusters`.
+ */
+export function clusterDiscsMissing(response: { clusters: readonly unknown[]; estimated: number }): boolean {
+  return response.estimated > 0 && response.estimated >= response.clusters.length
+}
+
+/**
  * Le degré des nœuds (`&deg=bm`, 199) : une réponse au degré Twitter faute de 199 ne se garde pas sous
  * l'URL du degré Bluesky + Mastodon — sinon nginx la servirait 7 jours après l'application de 199.
  */

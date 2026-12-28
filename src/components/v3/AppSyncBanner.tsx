@@ -73,8 +73,8 @@ import { trackUmami } from '@/lib/v3/umami';
  *   GPS.social », « Voir les personnes à suivre → » (tout le bandeau mène à Relations ; sans
  *   personne à suivre, il ne mène nulle part). **Part tout seul au bout de 10 s** (04/11),
  *   ou au tap, ou par la croix. Un réseau Bluesky ou Mastodon DÉJÀ importé (05/11) : pas de
- *   total, la différence avec la synchro précédente, abonnements et abonnés à part — « Du nouveau
- *   sur Bluesky depuis votre dernière visite », « Bluesky : 2 abonnements et 1 abonné en plus,
+ *   total, la différence avec la connexion d'avant (28/12), abonnements et abonnés à part — « Du nouveau
+ *   sur Bluesky depuis votre dernière connexion », « Bluesky : 2 abonnements et 1 abonné en plus,
  *   1 abonné en moins », « Voir qui vous suit → » ou « Voir qui vous suivez → » : Relations sur
  *   l'onglet de ce qui a changé, « Vous suit » si les deux (05/11) ; rien de changé : pas de
  *   bandeau de fin (celui « en cours » part) ;

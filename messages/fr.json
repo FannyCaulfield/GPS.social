@@ -610,8 +610,8 @@
         "close": "Fermer"
       },
       "changes": {
-        "title": "Du nouveau sur {network} depuis votre dernière visite",
-        "titleMany": "Du nouveau depuis votre dernière visite",
+        "title": "Du nouveau sur {network} depuis votre dernière connexion",
+        "titleMany": "Du nouveau depuis votre dernière connexion",
         "line": "{network} : {changes}",
         "followingsAdded": "{count, plural, one {# abonnement} other {# abonnements}}",
         "followersAdded": "{count, plural, one {# abonné} other {# abonnés}}",
@@ -761,7 +761,7 @@
       "support": "Accompagnement personnalisé",
       "identityLink": "Changer mon nom et ma photo",
       "graphVisibility": "Visibilité sur le graphe",
-      "graphVisibilityDescription": "Votre nom est affiché sur le graphe pour les autres comptes",
+      "graphVisibilityDescription": "Votre nom est affiché sur le graphe pour les autres comptes. Après activation, il peut falloir jusqu’à 2 minutes pour que les autres vous trouvent dans la recherche.",
       "tutorial": "Tutoriel d’utilisation",
       "tutorialDescription": "Montrer une astuce la première fois que vous ouvrez un écran. Rallumé : toutes les astuces reviennent.",
       "mapExpert": "Carte en mode expert",
@@ -900,6 +900,14 @@
       "intro": "Ce qui a changé sur GPS.social, version après version, depuis la 3.0. Le détail technique est sur <link>le dépôt GitLab</link>.",
       "version": "Version {version}",
       "versions": {
+        "v3_1_13": {
+          "followOrganisations": "Suivre une organisation depuis sa carte de profil, même si elle n’est pas inscrite sur GPS.social : un bouton « Suivre » dès qu’elle est sur Bluesky ou Mastodon.",
+          "organisationPosts": "La carte de profil d’une organisation montre aussi son dernier post, dans la recherche, sur la carte et dans Relations.",
+          "followAtOnce": "Suivre et ne plus suivre répondent dès le clic : l’avancement s’affiche tout de suite.",
+          "newPosts": "Dans le feed, l’annonce des nouveaux posts s’efface au bout de quelques secondes. Sur mobile, le bandeau du haut revient dès que vous remontez.",
+          "networkRefresh": "Vos abonnés et abonnements Bluesky et Mastodon se mettent à jour quand vous utilisez GPS.social, sans avoir à vous reconnecter. Une personne que vous avez arrêté de suivre là-bas n’est plus resuivie automatiquement.",
+          "findMe": "« Visibilité sur le graphe » : une fois activée, vous vous trouvez tout de suite dans la recherche ; les autres, en 2 minutes au plus."
+        },
         "v3_1_12": {
           "connect": "Se connecter est plus simple : touchez votre serveur Mastodon dans une liste, ou continuez directement sur Bluesky ou Eurosky, sans rien taper. Un pseudo entier ou un lien de profil collé est aussi compris.",
           "discoverFeed": "« Explorer incognito » : un feed avec les posts des organisations, à lire sans compte et à filtrer par plateforme (Bluesky ou Mastodon). Sur ordinateur, la carte suit votre lecture.",
@@ -1603,6 +1611,7 @@
       "running": {
         "title": "Suivi en cours…",
         "body": "{done} / {total} abonnements. Vous pouvez fermer : le suivi continue.",
+        "launching": "Votre demande part. Vous pouvez fermer : le suivi continue.",
         "resolving": "Préparation de la liste. Vous pouvez fermer : le suivi continue.",
         "progress": "Avancement du suivi",
         "eta": "Encore environ {minutes, plural, one {# minute} other {# minutes}} : le rythme des abonnements est limité pour protéger votre compte.",
@@ -2279,7 +2288,7 @@
       "title": "{count, plural, one {# compte à suivre} other {# comptes à suivre}}",
       "titleWithOrganisations": "{count, plural, one {# compte} other {# comptes}}, dont {organisations, plural, one {# organisation} other {# organisations}}",
       "subtitle": "Des personnes visibles sur la carte, ici, que vous pouvez suivre sur Bluesky ou Mastodon.",
-      "subtitleWithOrganisations": "Des personnes et des organisations visibles sur la carte, ici. Les organisations ne se suivent pas depuis GPS.social : touchez une ligne pour voir son profil.",
+      "subtitleWithOrganisations": "Des personnes et des organisations visibles sur la carte, ici. Une organisation présente sur Bluesky ou Mastodon se suit depuis son profil : touchez sa ligne.",
       "sample": "Les plus suivis de l’écran et une part au hasard, sur {total, number} comptes ici. Zoomez pour affiner, ou touchez de nouveau @ pour en voir d’autres.",
       "selectAll": "Tout sélectionner",
       "selectNone": "Tout désélectionner",

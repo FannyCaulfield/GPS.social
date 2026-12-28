@@ -12,7 +12,8 @@ import type { FeedFallbackNotice } from '@/lib/v3/feedScreen';
  * - `NewPosts` (75:7432, liseré --color-brand) : « 12 nouveaux posts — Actualisez pour les
  *   afficher. » Tout le bandeau est le bouton ; la liste ne bouge pas tant qu'on ne le touche pas.
  *   Il flotte par-dessus la liste, centré sous les pastilles, à la largeur de son texte comme sur
- *   la maquette (FeedScreen, 08/10) : il ne pousse plus rien en apparaissant. Apparition en
+ *   la maquette (FeedScreen, 08/10) : il ne pousse plus rien en apparaissant. Il part après 5 s
+ *   (28/12, `useNewPostsToast`). Apparition en
  *   fondu, coupée par `prefers-reduced-motion`.
  * - `NoNewPost` (75:7434, liseré --color-interactive) : « Mes abonnements » vide, le Global est
  *   servi à la place. La maquette n'écrit qu'un texte (`no_posts`) : les deux autres raisons en

@@ -85,8 +85,8 @@ export type GraphMapClustersResponse = {
   clusters: GraphMapCluster[]
   /**
    * Sous-communautés dont le disque est estimé depuis les comptes (pas de disque en base, 085) :
-   * la réponse n'est alors gardée que quelques minutes (elle se corrige seule quand les disques
-   * arrivent).
+   * si tous le sont, la réponse n'est gardée que quelques minutes (elle se corrige seule quand les
+   * disques arrivent) ; quelques-uns, des sous-communautés sans nom : gardée comme les autres.
    */
   estimated: number
 }

@@ -32,6 +32,7 @@ import { redis } from '@/lib/redis'
 import { readShared, SharedCacheBusyError, type SharedCacheOptions } from '@/lib/sharedCache'
 import { pgGraphMapRepository } from '@/lib/repositories/graph/pg-graph-map-repository'
 import { pgViewerCommunityRepository } from '@/lib/repositories/graph/pg-viewer-community-repository'
+import { clusterDiscsMissing } from '@/lib/services/graphVersionCache'
 import { mapMeKey, memberJobsFingerprint } from '@/lib/services/memberPlaceCache'
 import { memberIdentitiesByIdentityOf } from '@/lib/services/memberIdentityService'
 import { shownIdentity } from '@/lib/v3/memberIdentity'
@@ -312,7 +313,7 @@ export const graphMapService = {
   /** Toutes les sous-communautés de la version en cours, masquées comprises (Redis, 24 h). */
   async allClusters(): Promise<GraphMapClustersResponse | null> {
     const version = await this.currentVersion()
-    const ttl = (response: GraphMapClustersResponse) => (response.estimated > 0 ? CLUSTERS_ESTIMATED_TTL_SECONDS : CLUSTERS_TTL_SECONDS)
+    const ttl = (response: GraphMapClustersResponse) => (clusterDiscsMissing(response) ? CLUSTERS_ESTIMATED_TTL_SECONDS : CLUSTERS_TTL_SECONDS)
     const compute = () => capped('Graph map clusters', () => pgGraphMapRepository.clusters())
     if (!version) {
       const response = await compute()

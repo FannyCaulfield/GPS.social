@@ -109,6 +109,8 @@ describe('GET /api/users/history', () => {
     expect(sql).toContain('lf.user_id = $1::uuid')
     expect(sql).not.toMatch(/sources_targets|sources_followers/)
     expect(sql).toContain('s.user_id = $1::uuid')
+    // Une synchro d'activité n'est pas un geste de la personne.
+    expect(sql).toContain("s.triggered_by <> 'user_activity'")
   })
 
   it('les lignes deviennent des entrées : navigateur et appareil, jamais le user agent ni une IP', async () => {

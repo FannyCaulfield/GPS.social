@@ -16,7 +16,7 @@ import { markAppReturn, type AppReturnTarget } from '@/lib/v3/appReturn';
 import { followNetworksLabel } from '@/lib/v3/feedAuthor';
 import { feedErrorCanRetry } from '@/lib/v3/feedScreen';
 import { V3_NETWORK_PATH } from '@/lib/v3/routes';
-import { searchProfileAction, searchProfileMayFollow, searchProfilePlaceholder, searchProfileUrl } from '@/lib/v3/searchScreen';
+import { searchProfileAction, searchProfileFollowId, searchProfileMayFollow, searchProfilePlaceholder, searchProfileUrl } from '@/lib/v3/searchScreen';
 import { trackUmami, type ProfileSource } from '@/lib/v3/umami';
 import { useProfileReturn } from '@/hooks/useProfileReturn';
 import { rememberProfileOpen } from '@/lib/v3/ficheBack';
@@ -41,7 +41,8 @@ import { UnfollowSheets, useProfileUnfollow } from './UnfollowSheets';
  * - Bouton selon `searchProfileAction` (les règles de la carte du feed, F8) : « Suivre » /
  *   « Suivre en retour » → le job de follow de Relations, entrée `searchAccount`, et sa sheet
  *   (FollowJobSheet) ; « Connecter … pour suivre » et la reconnexion → le détour par
- *   l'onboarding, retour sur `returnTo`. Pas de bouton : personne morale sans identité, relation
+ *   l'onboarding, retour sur `returnTo`. Pas de bouton : personne morale non membre sans
+ *   Bluesky ni Mastodon (avec : suivie par sa clé, 209), relation
  *   non montrable, compte déjà suivi.
  * - `followMany(identityIds)` : suivre une liste d'un coup (la sélection du « @ » de la carte, C3),
  *   même job et même sheet ; « Réessayer » rejoue la même liste.
@@ -197,13 +198,14 @@ export function useAccountCard({
   // Le dernier post vient avec le profil (un post désigne un compte : sous le quota des cartes).
   const lastPost = profile ? (loaded?.lastPost ?? null) : null;
   const jobReauth = followJob.job?.state === 'needs_reauth' && followJob.job.reauthProvider ? [followJob.job.reauthProvider] : [];
+  // Une personne morale qui n'est pas membre se suit par sa clé de suivi (209).
+  const followId = profile ? searchProfileFollowId(profile) : null;
   const action = profile
     ? searchProfileAction(profile, linked, {
         needsReauth: jobReauth,
-        pending: profile.identityId !== null && followJob.pendingIdentityIds.has(profile.identityId),
+        pending: followId !== null && followJob.pendingIdentityIds.has(followId),
       })
     : null;
-  const identityId = profile?.identityId ?? null;
   const button: ProfileSheetAction | null =
     account && !loaded
       ? searchProfileMayFollow(account)
@@ -216,12 +218,12 @@ export function useAccountCard({
         : !action || action.kind === 'none'
       ? null
       : action.kind === 'follow'
-        ? identityId
+        ? followId
           ? {
               label: tFeed(action.back ? 'author.followBack' : 'author.follow'),
               onClick: () => {
                 onFollowClick?.(followNetworksLabel(action.networks), action.back);
-                void followAccount(identityId);
+                void followAccount(followId);
               },
             }
           : null
@@ -254,7 +256,7 @@ export function useAccountCard({
       close,
       button,
       // Seulement sur le profil lu : la ligne seule ne dit pas si je suis la personne.
-      unfollowButton: profile ? unfollow.action(profile, profile.identityId, close, action?.kind === 'follow' || action?.kind === 'pending' || action?.kind === 'reconnect') : null,
+      unfollowButton: profile ? unfollow.action(profile, followId, close, action?.kind === 'follow' || action?.kind === 'pending' || action?.kind === 'reconnect') : null,
       unfollow: unfollow.sheets,
       showRelation: action?.kind !== 'follow' || action.back,
       lastPost,

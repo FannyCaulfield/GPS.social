@@ -25,7 +25,10 @@ export type SearchAccountRow = {
   community: number | null
   relation: MyNetworkRelation | null
   accounts: MyNetworkAccount[]
-  /** `identityId` null pour une personne morale sans identité. */
+  /**
+   * `identityId` d'une personne morale sans identité : sa clé de suivi (209, la carte seulement), null si
+   * elle n'a ni Bluesky ni Mastodon ; `identity_id` reste null.
+   */
   follow: (Omit<MyNetworkFollow, 'identityId'> & { identityId: string | null }) | null
   handle: string | null
   handle_network: SearchHandleNetwork
@@ -226,6 +229,8 @@ export function withRowNetworks(account: SearchAccount, networks: readonly MyNet
 /** La carte d'une personne (GET /api/search/profile) : la ligne complète. */
 export function toSearchProfile(row: SearchAccountRow): SearchProfile {
   const identityId = row.identity_id
+  // Une personne morale sans identité se suit par sa clé de suivi (209).
+  const followId = identityId ?? row.follow?.identityId ?? null
   return {
     id: row.person_key,
     identityId,
@@ -234,8 +239,8 @@ export function toSearchProfile(row: SearchAccountRow): SearchProfile {
     community: row.community,
     relation: row.relation,
     accounts: row.accounts,
-    // Sans identité, ou moi (145) : rien à suivre, la carte n'a pas de bouton.
-    follow: identityId && row.follow && !row.self ? { ...row.follow, identityId } : null,
+    // Ni identité ni clé de suivi, ou moi (145) : rien à suivre, la carte n'a pas de bouton.
+    follow: followId && row.follow && !row.self ? { ...row.follow, identityId: followId } : null,
     becameFollowableAt: null,
     commonRelations: identityId && !row.self ? row.common_relations : null,
     handle: cleanHandle(row.handle),

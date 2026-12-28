@@ -655,6 +655,25 @@ describe.skipIf(!canRun)('recherche : qui est montrable, Tous, Lié, 059 aligné
     expect((await search(alice, 'all', tag)).some(r => r.identity_id === aliceId)).toBe(false)
   })
 
+  it('213 — moi, pas encore dans la copie de 194 : je me trouve tout de suite, les autres au passage suivant du job', async (ctx) => {
+    const has213 = (await fx<{ ok: boolean }>(
+      `SELECT strpos(pg_get_functiondef('network.search_accounts_page(uuid, text, text, integer, text[], text)'::regprocedure), '213 :') > 0 AS ok`
+    )).rows[0]?.ok === true
+    if (!has194 || !has213) ctx.skip()
+    try {
+      // Gina vient de se rendre visible : la copie ne la connaît pas encore.
+      await fx(`DELETE FROM network.search_showable_cache WHERE identity_id = $1::uuid`, [id.gina])
+      expect((await search(gina, 'all', tag))[0]).toMatchObject({ identity_id: id.gina, level: 'graph' })
+      expect((await search(alice, 'all', tag)).some(r => r.identity_id === id.gina)).toBe(false)
+      // Alice n'est pas montrable : être ajoutée aux candidats ne lui donne aucun droit.
+      const aliceId = await identityOf(alice)
+      expect((await search(alice, 'all', tag)).some(r => r.identity_id === aliceId)).toBe(false)
+    } finally {
+      await fx(`SELECT network.refresh_search_showable_cache()`)
+    }
+    expect((await search(alice, 'all', tag)).some(r => r.identity_id === id.gina)).toBe(true)
+  })
+
   it('entrées refusées par la base (22023) ; le rôle de l’app n’a que search_accounts', async () => {
     await expect(search(alice, 'everyone', null)).rejects.toMatchObject({ code: '22023' })
     // 066 : par la signature de 064, sans classement, « Populaire » et « Pertinent » sont vides.

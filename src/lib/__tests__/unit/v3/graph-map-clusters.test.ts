@@ -151,7 +151,16 @@ describe('GET /api/graph/v3/map/clusters', () => {
     expect(mockClientQuery).not.toHaveBeenCalled()
   })
 
-  it('un disque estimé : cache de 5 minutes seulement (la réponse se corrige seule après 085)', async () => {
+  it('quelques disques estimés (des sous-communautés sans nom) : gardée comme les autres, Redis 24 h', async () => {
+    const { redis } = await import('@/lib/redis')
+    clusterRows = [CLUSTER_ROWS[0], ...CLUSTER_ROWS.slice(1).map((row, i) => ({ ...row, disc_cx: 0.1 * (i + 1), disc_cy: 0.2, disc_r: 0.01 }))]
+    const res = await call(Q)
+    expect(res.data.estimated).toBe(1)
+    expect(res.headers?.['Cache-Control']).toBe('public, max-age=3600, s-maxage=604800')
+    expect(redis.set).toHaveBeenLastCalledWith(`graph:map:clusters:4:r${MAP_CLUSTERS_REVISION}`, expect.any(String), 24 * 3600)
+  })
+
+  it('tous les disques estimés : cache de 5 minutes seulement (la réponse se corrige seule après 085)', async () => {
     const res = await call(Q)
     expect(res.data.estimated).toBe(3)
     expect(res.headers?.['Cache-Control']).toBe('public, max-age=300, s-maxage=300')

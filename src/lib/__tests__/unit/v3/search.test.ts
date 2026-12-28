@@ -265,6 +265,20 @@ describe('recherche v3 : la carte d’une personne (S8)', () => {
     })
   })
 
+  it('209 : une personne morale qui n’est pas membre se suit par sa clé, sans devenir une identité', () => {
+    const KEY = '00000000-0000-4000-8000-0000000000bb'
+    const targets = [{ network: 'mastodon' as const, accountId: null, handle: 'lemedia', instance: 'piaille.fr', status: 'available' as const }]
+    const legal = row({
+      person_key: 'x:123', identity_id: null, handle_network: 'mastodon', level: 'legal', common_relations: 9,
+      follow: { identityId: KEY, nodeId: '123', targets },
+    })
+    expect(toSearchProfile(legal)).toMatchObject({
+      id: 'x:123', identityId: null, commonRelations: null, follow: { identityId: KEY, targets },
+    })
+    // La ligne ne porte pas la clé : pas de case, pas de suivi en groupe.
+    expect(toSearchAccount(legal).identityId).toBeNull()
+  })
+
   it('145, moi : ma ligne le dit, ma carte n’a ni cible de suivi ni « Communs »', () => {
     const mine = row({ self: true, common_relations: 120, follow: { identityId: IDENTITY, nodeId: null, targets: [] } })
     expect(toSearchAccount(mine).self).toBe(true)

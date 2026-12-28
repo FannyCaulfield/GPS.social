@@ -25,6 +25,7 @@ import { SecondaryButton } from '@/components/v3/ui/SecondaryButton';
 import { useAppStatus } from '@/hooks/useAppStatus';
 import { useArchiveImportProgress } from '@/hooks/useArchiveImportProgress';
 import { useNewsletter } from '@/hooks/useNewsLetter';
+import { forgetSearch } from '@/hooks/useSearch';
 import { Link, locales, usePathname, useRouter } from '@/i18n/navigation';
 import type { ErrorCode } from '@/lib/client-errors';
 import {
@@ -278,7 +279,10 @@ export function SettingsScreen({
           void changeGraphVisible(next);
         },
       });
+      return;
     }
+    // Ce réglage décide si la recherche me trouve : la recherche gardée par le navigateur est périmée.
+    forgetSearch();
   }, []);
 
   /* ── Reconnexion automatique ─────────────────────────────────── */
@@ -580,6 +584,7 @@ export function SettingsScreen({
             kind="switch"
             label={t('data.graphVisibility')}
             description={t('data.graphVisibilityDescription')}
+            wrapDescription
             checked={graphVisible === true}
             disabled={graphVisible === null}
             onCheckedChange={(next) => void changeGraphVisible(next)}

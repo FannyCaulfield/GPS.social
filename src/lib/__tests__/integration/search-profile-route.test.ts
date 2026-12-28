@@ -10,6 +10,8 @@ import { RATE_LIMIT_CONFIGS } from '@/lib/validation/rate-limit'
 const mockCard = vi.fn()
 const mockGetOwner = vi.fn()
 const mockFetchAuthorPost = vi.fn()
+const mockPublicAccount = vi.fn()
+const mockFetchPublicPosts = vi.fn()
 const mockRedisIncr = vi.fn()
 const mockRedisExpire = vi.fn()
 const mockLogError = vi.fn()
@@ -29,7 +31,7 @@ vi.mock('@/lib/repositories/network/pg-search-repository', () => ({
   pgSearchRepository: { searchAccountCard: mockCard },
 }))
 vi.mock('@/lib/repositories/network/pg-feed-author-repository', () => ({
-  pgFeedAuthorRepository: { getConsentingOwner: mockGetOwner },
+  pgFeedAuthorRepository: { getConsentingOwner: mockGetOwner, getUnregisteredPublicAccount: mockPublicAccount },
 }))
 vi.mock('@/lib/repositories/network/pg-video-author-repository', () => ({
   pgVideoAuthorRepository: { findChannelsByTwitterIds: mockChannels },
@@ -42,7 +44,7 @@ vi.mock('@/lib/repositories/network/pg-member-linkedin-repository', () => ({
 }))
 vi.mock('@/lib/repositories/network/pg-my-network-repository', () => ({ pgMyNetworkRepository: {} }))
 vi.mock('@/lib/repositories/content/feed-api-repository', () => ({
-  feedApiRepository: { fetchAuthorPost: mockFetchAuthorPost },
+  feedApiRepository: { fetchAuthorPost: mockFetchAuthorPost, fetchPublicAccountPosts: mockFetchPublicPosts },
   FeedApiError: class FeedApiError extends Error {},
 }))
 vi.mock('@/lib/redis', () => ({ redis: { get: vi.fn(), set: vi.fn(), incr: mockRedisIncr, expire: mockRedisExpire } }))
@@ -80,6 +82,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockCard.mockResolvedValue(row())
   mockGetOwner.mockResolvedValue(null)
+  mockPublicAccount.mockResolvedValue(null)
   mockRedisIncr.mockResolvedValue(1)
   mockRedisExpire.mockResolvedValue(true)
   mockChannels.mockResolvedValue([])
@@ -173,12 +176,42 @@ describe('GET /api/search/profile', () => {
       expect(res.data.lastPost).toBeNull()
     })
 
-    it('pas de carte, ou personne morale sans identité : rien n’est cherché', async () => {
+    it('pas de carte : rien n’est cherché', async () => {
       mockCard.mockResolvedValueOnce(null)
       await profile({ id: KEY })
-      mockCard.mockResolvedValueOnce(row({ person_key: 'x:-123', identity_id: null, level: 'legal', follow: { identityId: null, nodeId: '-123', targets: [] } }))
-      await profile({ id: 'x:-123' })
       expect(mockGetOwner).not.toHaveBeenCalled()
+      expect(mockPublicAccount).not.toHaveBeenCalled()
+    })
+
+    describe('une personne morale non inscrite (28/12)', () => {
+      const ORG = 'cbeb1aef-8b0a-4866-95d6-e0724f52675c'
+      const orgRow = () => row({ person_key: 'x:-123', identity_id: null, level: 'legal', follow: { identityId: null, nodeId: '-123', targets: [] } })
+
+      it('le dernier post de sa fiche, sous le quota de la carte', async () => {
+        mockCard.mockResolvedValue(orgRow())
+        mockPublicAccount.mockResolvedValue(ORG)
+        mockFetchPublicPosts.mockResolvedValue([{ ...servicePost, public_account_id: ORG }])
+        const res = await profile({ id: 'x:-123' })
+        expect(mockRedisIncr).toHaveBeenCalledTimes(1)
+        expect(mockGetOwner).not.toHaveBeenCalled()
+        expect(mockPublicAccount).toHaveBeenCalledWith('x:-123')
+        expect(mockFetchPublicPosts).toHaveBeenCalledWith(ORG, 1)
+        expect(res.data.lastPost).toMatchObject({ uri: URI, text: 'Un & deux' })
+        expect(JSON.stringify(res.data)).not.toContain(ORG)
+      })
+
+      it('service injoignable, ou fiche illisible : la carte part sans post, pas une erreur', async () => {
+        mockCard.mockResolvedValue(orgRow())
+        mockPublicAccount.mockResolvedValueOnce(ORG)
+        mockFetchPublicPosts.mockRejectedValueOnce(new Error('down'))
+        mockPublicAccount.mockRejectedValueOnce(new Error('timeout'))
+        for (let i = 0; i < 2; i += 1) {
+          const res = await profile({ id: 'x:-123' })
+          expect(res.status).toBeUndefined()
+          expect(res.data.profile).not.toBeNull()
+          expect(res.data.lastPost).toBeNull()
+        }
+      })
     })
   })
 

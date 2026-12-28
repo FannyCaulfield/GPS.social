@@ -54,7 +54,7 @@ export interface FeedAuthorProfileResponse {
 }
 
 /**
- * GET /api/contents/author-post?identity=<uuid>. `post: null` : pas un membre qui partage ses
+ * GET /api/contents/author-post?id=<i:identité | x:id X>. `post: null` : pas un membre qui partage ses
  * posts, aucun post, ou service feed pas encore capable de répondre. `actions` toujours à faux
  * (le post de la carte n'a pas de boutons).
  */

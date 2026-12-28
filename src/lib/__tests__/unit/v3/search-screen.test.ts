@@ -14,6 +14,7 @@ import {
   searchEmptyKind,
   searchListFor,
   searchProfileAction,
+  searchProfileFollowId,
   searchProfileMayFollow,
   searchProfilePlaceholder,
   searchProfileUrl,
@@ -163,6 +164,15 @@ describe('écran de recherche : la mémoire de la visite', () => {
     expect(hook).toMatch(/useEffect\(\s*\(\) => \(\) => \{\s*memory = searchMemoryLeftAt\(memory, Date\.now\(\)\);\s*\},\s*\[\],?\s*\)/)
   })
 
+  it('changer « Visibilité sur le graphe » oublie la recherche gardée (28/12)', () => {
+    const hook = readFileSync(join(process.cwd(), 'src/hooks/useSearch.ts'), 'utf8')
+    expect(hook).toMatch(/export function forgetSearch\(\): void \{\s*memory = null;\s*\}/)
+    const settings = readFileSync(join(process.cwd(), 'src/app/[locale]/(app)/app/settings/SettingsScreen.tsx'), 'utf8')
+    const change = settings.slice(settings.indexOf('const changeGraphVisible ='), settings.indexOf('const [reconnect, setReconnect]'))
+    // Seulement une fois le réglage enregistré : un échec sort avant.
+    expect(change).toMatch(/if \(!result\.ok\) \{[\s\S]*return;\s*\}[\s\S]*forgetSearch\(\);/)
+  })
+
   it('une clé par chip et par saisie', () => {
     expect(searchCacheKey('all', 'martin')).not.toBe(searchCacheKey('linked', 'martin'))
     expect(searchCacheKey('all', '')).not.toBe(searchCacheKey('all', 'martin'))
@@ -252,6 +262,33 @@ describe('écran de recherche : le bouton de la carte', () => {
   it('déjà suivi : rien', () => {
     const followed = profile({ relation: 'following', follow: { identityId: IDENTITY, nodeId: null, targets: [{ network: 'bluesky', accountId: 'did:plc:a', handle: 'h', instance: null, status: 'followed' }] } })
     expect(searchProfileAction(followed, linked)).toEqual({ kind: 'none' })
+  })
+})
+
+describe('écran de recherche : suivre une personne morale qui n’est pas membre (209)', () => {
+  const KEY = '00000000-0000-4000-8000-0000000000bb'
+  const linked = { bluesky: true, mastodon: true }
+  const legal = (status: 'available' | 'followed', over: Partial<SearchProfile> = {}) =>
+    profile({
+      id: 'x:123', identityId: null, level: 'legal',
+      follow: { identityId: KEY, nodeId: '123', targets: [{ network: 'bluesky', accountId: 'did:plc:a', handle: 'a.fr', instance: null, status }] },
+      ...over,
+    })
+
+  it('sa clé de suivi donne « Suivre » ; suivie : plus de bouton', () => {
+    expect(searchProfileFollowId(legal('available'))).toBe(KEY)
+    expect(searchProfileAction(legal('available'), linked)).toEqual({ kind: 'follow', back: false, networks: ['bluesky'] })
+    expect(searchProfileAction(legal('followed', { relation: 'following' }), linked)).toEqual({ kind: 'none' })
+  })
+
+  it('une identité passe avant la clé ; ni l’une ni l’autre : rien', () => {
+    expect(searchProfileFollowId(profile())).toBe(IDENTITY)
+    expect(searchProfileFollowId(legal('available', { follow: null }))).toBeNull()
+  })
+
+  it('pendant la lecture, la place du bouton n’est gardée que si elle a un Bluesky ou un Mastodon', () => {
+    expect(searchProfileMayFollow(account({ id: 'x:1', identityId: null, level: 'legal', networks: ['twitter', 'mastodon'] }))).toBe(true)
+    expect(searchProfileMayFollow(account({ id: 'x:1', identityId: null, level: 'legal', networks: ['twitter'] }))).toBe(false)
   })
 })
 

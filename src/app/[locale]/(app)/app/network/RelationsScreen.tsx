@@ -524,8 +524,8 @@ export function RelationsScreen({
   const [profile, setProfile] = useState<MyNetworkItem | null>(null);
   // « Injoignable depuis … » expliqué (UnreachableSheet) ; null = fermée.
   const [unreachable, setUnreachable] = useState<Omit<UnreachableSheetContentProps, 'onClose'> | null>(null);
-  // Dernier post du contact ouvert (F8) : seulement s'il a une identité ; sans réponse, pas de bloc.
-  const profileLastPost = useAuthorLastPost(profile?.id.startsWith('i:') ? profile.id.slice(2) : null);
+  // Dernier post du contact ouvert (F8) : une identité, ou l'id X d'une personne morale ; sans réponse, pas de bloc.
+  const profileLastPost = useAuthorLastPost(profile?.id ?? null);
   const openProfile = (item: MyNetworkItem) => {
     trackUmami('relations_profile_open');
     rememberProfileOpen('relations', 'relations', item.id, item);

@@ -3,6 +3,7 @@
 import clsx from 'clsx';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppHeader } from '@/components/v3/AppHeader';
 import { EndFeedError, EndFeedNoNetworks, EndFeedNoPost, EndFeedNoVerified, EndFeedUpToDate } from '@/components/v3/feed/EndFeed';
 import { NetworkFilterSheet } from '@/components/v3/NetworkFilter';
 import { useNetworkSelection } from '@/hooks/useNetworkSelection';
@@ -41,6 +42,7 @@ import { useFeedAuthor } from '@/hooks/useFeedAuthor';
 import { useProfileReturn } from '@/hooks/useProfileReturn';
 import { rememberProfileOpen } from '@/lib/v3/ficheBack';
 import { useFollowJob } from '@/hooks/useFollowJob';
+import { useNewPostsToast } from '@/hooks/useNewPostsToast';
 import { useScrollChrome } from '@/hooks/useScrollChrome';
 import { useTimelineCapsule } from '@/hooks/useTimelineCapsule';
 import { useRouter } from '@/i18n/navigation';
@@ -83,10 +85,14 @@ import { scrollRootOf } from '@/lib/v3/scrollRoot';
  *   avec le logo au défilement (14/10 et 20/10).
  * - « Mes feeds » n'est plus affiché (16/10 : pour gagner de la hauteur) : un <h1> sr-only,
  *   où le focus revient après « Revenir en haut ».
+ * - Bandeau du haut (logo, loupe ; mobile) : collé au-dessus des pastilles, il part et revient AVEC elles
+ *   (28/12, remplace le 14/10 pour Feeds : il ne revenait que tout en haut, donc jamais au retour d'un
+ *   autre onglet, où l'écran s'ouvre au milieu de la liste).
  * - Pastilles des feeds : collées en haut (StickyScreenHeader) ; elles partent au défilement vers
  *   le bas avec la NavTab et reviennent vers le haut (20/10 ; useScrollChrome).
  * - Par-dessus la liste, sous les pastilles (et en haut de l'écran quand elles sont parties) : le
- *   bandeau « N nouveaux posts » (08/10 : il ne pousse plus la liste), ou, sans lui, la
+ *   bandeau « N nouveaux posts » (08/10 : il ne pousse plus la liste ; 28/12 : il part après 5 s et
+ *   revient en haut de la liste ou avec plus de posts, `useNewPostsToast`), ou, sans lui, la
  *   capsule de temps, dès que la liste défile et 3 s après (16/10 et 20/10). Le bandeau gagne :
  *   c'est une action, la capsule n'est qu'un repère.
  * - Fin de liste : « Revenir en haut » (16/10).
@@ -132,19 +138,21 @@ export type FeedReconnectTargets = Partial<Record<FeedPlatform, ReconnectTarget>
  * StickyScreenHeader et FeedTabs. Bloc rentré, la capsule couvre à peu près la même bande.
  */
 const STICKY_HEADER_PX = 72;
-const STICKY_HEADER_MARGIN = `-${STICKY_HEADER_PX}px 0px 0px 0px`;
+/** Le bandeau du haut (AppHeader, `h-[55px]`), collé au-dessus des pastilles sur mobile (28/12). */
+const APP_HEADER_PX = 55;
 /** Relectures de « Mes abonnements » après un suivi lancé d'ici : à 5 s, puis à 30 s si rien n'est venu. */
 const FOLLOW_REFRESH_FIRST_MS = 5_000;
 const FOLLOW_REFRESH_RETRY_MS = 25_000;
 
 /**
  * L'index du premier post visible sous l'en-tête (IntersectionObserver : de la lecture, pas de la
- * mise en page). Sans observateur : 0, la pastille reste sur l'âge du premier post.
+ * mise en page). Sans observateur : 0, la pastille reste sur l'âge du premier post. `headerPx` : ce qui
+ * est collé en haut en ce moment ; quand il change, le post lu reste celui d'avant jusqu'à la relecture.
  */
-function useTopVisibleIndex(listRef: React.RefObject<HTMLElement | null>, signature: string): number {
+function useTopVisibleIndex(listRef: React.RefObject<HTMLElement | null>, signature: string, headerPx: number): number {
   const [index, setIndex] = useState(0);
+  useEffect(() => setIndex(0), [signature]);
   useEffect(() => {
-    setIndex(0);
     const list = listRef.current;
     if (!list || typeof IntersectionObserver === 'undefined') return;
     const visible = new Set<number>();
@@ -158,11 +166,11 @@ function useTopVisibleIndex(listRef: React.RefObject<HTMLElement | null>, signat
         }
         if (visible.size > 0) setIndex(Math.min(...visible));
       },
-      { root: scrollRootOf(list), rootMargin: STICKY_HEADER_MARGIN },
+      { root: scrollRootOf(list), rootMargin: `-${headerPx}px 0px 0px 0px` },
     );
     list.querySelectorAll('[data-index]').forEach((node) => observer.observe(node));
     return () => observer.disconnect();
-  }, [listRef, signature]);
+  }, [listRef, signature, headerPx]);
   return index;
 }
 
@@ -422,7 +430,8 @@ export function FeedScreen({
 
   // La liste filtrée d'une pastille est une autre liste (Umami : son bout, sa profondeur).
   const listSignature = `${verified ? 'verified:' : ''}${networks ? `net=${networksParam(networks)}:` : ''}${body.kind}:${posts.length}:${posts[0]?.uri ?? ''}`;
-  const topIndex = useTopVisibleIndex(listRef, listSignature);
+  // Mobile : le bandeau du haut est collé avec les pastilles, et part avec elles (28/12).
+  const topIndex = useTopVisibleIndex(listRef, listSignature, inPanel || chrome.retracted ? STICKY_HEADER_PX : STICKY_HEADER_PX + APP_HEADER_PX);
   // Desktop (DK4) : l'auteur du post lu et ceux des autres posts à l'écran, allumés sur la carte.
   useFeedMapLink({ enabled: inPanel && body.kind === 'list', listRef, posts, positions: feed.response?.positions });
   // Desktop : le post lu en haut de Mes abonnements ou du Global, gardé tant qu'une communauté est
@@ -444,6 +453,7 @@ export function FeedScreen({
   });
   const marker = timelineMarker(body.kind === 'list' ? (posts[Math.min(topIndex, posts.length - 1)]?.createdAt ?? null) : null, now);
   const capsuleVisible = useTimelineCapsule(topRef, listSignature);
+  const newPostsToast = useNewPostsToast(feed.newCount, topRef);
   // Umami : le feed regardé, joint à tout événement émis sur l'écran (posts, cartes, sheets…).
   useEffect(() => {
     const data = viewingData(pill);
@@ -763,6 +773,19 @@ export function FeedScreen({
 
   return (
     <div className="flex flex-1 flex-col">
+      {/* Le bandeau du haut (mobile ; sur desktop, la barre latérale porte le logo et la recherche). Il monte de
+          sa hauteur et de celle des pastilles (55 + 72px) : du même pas qu'elles, comme un seul bloc. */}
+      {inPanel ? null : (
+        <div
+          onFocus={chrome.reveal}
+          className={clsx(
+            'sticky top-0 z-20 shrink-0 bg-page transition-transform duration-200 ease-out motion-reduce:transition-none desktop:hidden',
+            chrome.retracted && '-translate-y-[127px]',
+          )}
+        >
+          <AppHeader />
+        </div>
+      )}
       <Heading ref={topRef} tabIndex={-1} className="sr-only">
         {t('title')}
       </Heading>
@@ -782,6 +805,7 @@ export function FeedScreen({
         // Desktop, une communauté choisie : les pastilles restent collées sous la fiche réduite (D3 v2),
         // elles ne partent pas au défilement.
         retracted={tabsShown && chrome.retracted}
+        underAppHeader={!inPanel}
         // Sans pastilles, l'en-tête ne porte que la capsule et la pilule des nouveaux posts.
         padding={tabsShown ? undefined : 'pt-2 pb-0'}
         className={clsx(
@@ -793,9 +817,13 @@ export function FeedScreen({
         overlay={
           <>
             <div role="status" className="flex w-full justify-center">
-              {feed.newCount > 0 ? <NewPostsToast count={feed.newCount} onRefresh={showNewPosts} compact={inPanel} className="pointer-events-auto" /> : null}
+              {newPostsToast.shown ? (
+                <div {...newPostsToast.hold} className="pointer-events-auto flex max-w-full">
+                  <NewPostsToast count={feed.newCount} onRefresh={showNewPosts} compact={inPanel} />
+                </div>
+              ) : null}
             </div>
-            {feed.newCount > 0 ? null : <FeedTimeCapsule marker={marker} visible={capsuleVisible} />}
+            {newPostsToast.shown ? null : <FeedTimeCapsule marker={marker} visible={capsuleVisible} />}
           </>
         }
       >

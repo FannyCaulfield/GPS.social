@@ -203,8 +203,8 @@ export function syncUmamiNetworks(networks: readonly OnboardingNetworkId[]): App
 
 /**
  * Un réseau Bluesky ou Mastodon DÉJÀ importé n'a ni barre de progression ni total « 412 contacts
- * récupérés » : à la fin, ce qui a changé depuis la synchro précédente, abonnements et abonnés à
- * part (GET /api/network-sync/changes, migration 120) ; rien de changé → pas de bandeau. Un premier
+ * récupérés » : à la fin, ce qui a changé depuis la connexion d'avant (synchros d'activité, silencieuses,
+ * comprises : 28/12), abonnements et abonnés à part (GET /api/network-sync/changes, migrations 120 et 211) ; rien de changé → pas de bandeau. Un premier
  * import, YouTube et les archives gardent le bandeau d'avant. Route illisible : le bandeau d'avant.
  */
 export type SyncChangesProvider = SyncChanges['provider']

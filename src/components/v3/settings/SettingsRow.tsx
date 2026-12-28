@@ -30,6 +30,8 @@ type RowBase = {
   icon?: ReactNode;
   label: string;
   description?: string;
+  /** Le sous-texte passe à la ligne au lieu d'être coupé (une phrase à lire en entier, pas un pseudo). */
+  wrapDescription?: boolean;
   tone?: 'default' | 'account' | 'danger';
 };
 
@@ -55,7 +57,7 @@ const ACTION_BUTTON_CLASSES = clsx(
 );
 
 export function SettingsRow(props: SettingsRowProps) {
-  const { icon, label, description, tone = 'default' } = props;
+  const { icon, label, description, wrapDescription = false, tone = 'default' } = props;
   const labelId = useId();
 
   const text = (
@@ -72,7 +74,7 @@ export function SettingsRow(props: SettingsRowProps) {
         {label}
       </span>
       {description ? (
-        <span className="truncate font-body text-caption leading-[normal] font-medium text-on-bg-muted">{description}</span>
+        <span className={clsx('font-body text-caption leading-[normal] font-medium text-on-bg-muted', !wrapDescription && 'truncate')}>{description}</span>
       ) : null}
     </span>
   );

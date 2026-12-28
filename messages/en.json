@@ -610,8 +610,8 @@
         "close": "Close"
       },
       "changes": {
-        "title": "What’s new on {network} since your last visit",
-        "titleMany": "What’s new since your last visit",
+        "title": "What’s new on {network} since your last sign-in",
+        "titleMany": "What’s new since your last sign-in",
         "line": "{network}: {changes}",
         "followingsAdded": "{count, plural, one {# more account you follow} other {# more accounts you follow}}",
         "followersAdded": "{count, plural, one {# more follower} other {# more followers}}",
@@ -761,7 +761,7 @@
       "support": "Personalised support",
       "identityLink": "Change my name and photo",
       "graphVisibility": "Visibility on the graph",
-      "graphVisibilityDescription": "Your name is shown on the graph to other accounts",
+      "graphVisibilityDescription": "Your name is shown on the graph to other accounts. Once turned on, it can take up to 2 minutes before others can find you in search.",
       "tutorial": "Tutorial",
       "tutorialDescription": "Show a tip the first time you open a screen. Turned back on: all the tips come back.",
       "mapExpert": "Map in expert mode",
@@ -900,6 +900,14 @@
       "intro": "What changed on GPS.social, version by version, since 3.0. The technical details are in <link>the GitLab repository</link>.",
       "version": "Version {version}",
       "versions": {
+        "v3_1_13": {
+          "followOrganisations": "Follow an organisation from its profile card, even if it hasn’t joined GPS.social: a “Follow” button appears as soon as it is on Bluesky or Mastodon.",
+          "organisationPosts": "An organisation’s profile card also shows its latest post, in search, on the map and in Relations.",
+          "followAtOnce": "Following and unfollowing respond as soon as you click: progress shows right away.",
+          "newPosts": "In the feed, the new posts notice fades after a few seconds. On mobile, the top banner comes back as soon as you scroll up.",
+          "networkRefresh": "Your Bluesky and Mastodon followers and follows are updated while you use GPS.social, without having to sign in again. Someone you stopped following there is no longer followed again automatically.",
+          "findMe": "“Visibility on the graph”: once turned on, you can find yourself in search right away; others can within 2 minutes."
+        },
         "v3_1_12": {
           "connect": "Signing in is simpler: tap your Mastodon server in a list, or go straight to Bluesky or Eurosky, without typing anything. A full handle or a pasted profile link is understood too.",
           "discoverFeed": "“Explore incognito”: a feed of posts from organisations, readable without an account and filterable by platform (Bluesky or Mastodon). On desktop, the map follows your reading.",
@@ -1603,6 +1611,7 @@
       "running": {
         "title": "Following…",
         "body": "{done} / {total} follows. You can close this: it keeps going.",
+        "launching": "Sending your request. You can close this: it keeps going.",
         "resolving": "Preparing the list. You can close this: it keeps going.",
         "progress": "Following progress",
         "eta": "About {minutes, plural, one {# minute} other {# minutes}} left: following is paced to protect your account.",
@@ -2279,7 +2288,7 @@
       "title": "{count, plural, one {# account to follow} other {# accounts to follow}}",
       "titleWithOrganisations": "{count, plural, one {# account} other {# accounts}}, including {organisations, plural, one {# organisation} other {# organisations}}",
       "subtitle": "People shown on the map, right here, whom you can follow on Bluesky or Mastodon.",
-      "subtitleWithOrganisations": "People and organisations shown on the map, right here. Organisations can’t be followed from GPS.social: tap a row to see their profile.",
+      "subtitleWithOrganisations": "People and organisations shown on the map, right here. An organisation on Bluesky or Mastodon can be followed from its profile: tap its row.",
       "sample": "The most followed on screen and a random share, out of {total, number} accounts here. Zoom in to narrow it down, or tap @ again to see others.",
       "selectAll": "Select all",
       "selectNone": "Deselect all",

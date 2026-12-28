@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { AppHeader } from '@/components/v3/AppHeader';
 import { communityCatalogService } from '@/lib/services/communityCatalogService';
 import { V3_COMMUNITY_PARAM } from '@/lib/v3/routes';
 import { DesktopFeedRedirect } from './DesktopFeedRedirect';
@@ -42,7 +41,7 @@ export default async function AppFeedPage({
 
   return (
     <>
-      <AppHeader />
+      {/* Le bandeau du haut (logo, loupe) est posé par FeedScreen : il part et revient avec les pastilles. */}
       <FeedScreen
         linked={linked}
         reconnect={reconnect}

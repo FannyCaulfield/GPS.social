@@ -19,7 +19,7 @@ import { decodeSearchCursor, SEARCH_CURSOR_PATTERN } from '@/lib/v3/searchCursor
  *   `identityId`, `handle`, `handleNetwork`, `level`. Au plus 20 par réponse.
  *   `all` : les comptes montrables, dans un ordre aléatoire que LE SERVEUR fixe pour la personne
  *   et pour la journée (minuit UTC ; S6 — il n'y a plus de `seed`), complétés par les personnes
- *   morales sans identité (`identityId` null, rien à suivre). Avec une saisie, moi aussi si je suis
+ *   morales sans identité (`identityId` null : suivies depuis leur carte seulement, 209). Avec une saisie, moi aussi si je suis
  *   montrable (145) : en tête, `self: true`, ma carte sans bouton. À champ vide, la suite se lit avec
  *   `cursor` = le `nextCursor` reçu, jusqu'à 100 comptes par jour ; `nextCursor` null = pas de suite ;
  *   `linked` : mes relations, par relations en commun décroissant ;

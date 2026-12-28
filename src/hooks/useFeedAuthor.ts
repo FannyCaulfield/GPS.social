@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FeedNetworkPost, FeedPost } from '@/lib/types/feed';
 import type { FeedAuthorPostResponse, FeedAuthorProfile, FeedAuthorProfileResponse } from '@/lib/types/feedAuthor';
+import { SEARCH_PERSON_KEY_PATTERN } from '@/lib/types/search';
 import { startReadyTime } from '@/hooks/useReadyTime';
 import { apiRequest } from '@/lib/v3/apiRequest';
 
@@ -65,22 +66,24 @@ export function useFeedAuthor() {
 
 /**
  * Le dernier post d'un contact, pour la carte de profil ouverte depuis Relations :
- * GET /api/contents/author-post. `identityId` null (carte fermée, contact sans identité) : rien.
+ * GET /api/contents/author-post. `key` : la clé du contact (`i:<identité>`, ou `x:<id X>` : une personne
+ * morale non inscrite, 28/12) ; null (carte fermée) ou une autre clé (`b:`, `m:`) : rien.
  * En échec ou sans post : null, la carte s'affiche sans le bloc.
  */
-export function useAuthorLastPost(identityId: string | null): FeedPost | null {
-  const [found, setFound] = useState<{ identityId: string; post: FeedPost | null } | null>(null);
+export function useAuthorLastPost(key: string | null): FeedPost | null {
+  const id = key && SEARCH_PERSON_KEY_PATTERN.test(key) ? key : null;
+  const [found, setFound] = useState<{ id: string; post: FeedPost | null } | null>(null);
 
   useEffect(() => {
-    if (!identityId) return;
+    if (!id) return;
     let cancelled = false;
-    void apiRequest<FeedAuthorPostResponse>(`/api/contents/author-post?identity=${encodeURIComponent(identityId)}`, { cache: 'no-store' }).then((result) => {
-      if (!cancelled) setFound({ identityId, post: result.ok ? result.data.post : null });
+    void apiRequest<FeedAuthorPostResponse>(`/api/contents/author-post?id=${encodeURIComponent(id)}`, { cache: 'no-store' }).then((result) => {
+      if (!cancelled) setFound({ id, post: result.ok ? result.data.post : null });
     });
     return () => {
       cancelled = true;
     };
-  }, [identityId]);
+  }, [id]);
 
-  return identityId && found?.identityId === identityId ? found.post : null;
+  return id && found?.id === id ? found.post : null;
 }

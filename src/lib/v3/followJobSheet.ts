@@ -116,6 +116,16 @@ export function resumesToday(resumeAt: Date, now: Date = new Date()): boolean {
   return resumeAt.getFullYear() === now.getFullYear() && resumeAt.getMonth() === now.getMonth() && resumeAt.getDate() === now.getDate()
 }
 
+/**
+ * La sheet du job est-elle montrée ? Dès que la demande part (`launching`), puis tant que l'écran la garde
+ * ouverte. Fermée pendant l'envoi (`closedAtLaunch`) : elle ne revient pas sur un job qui tourne, seulement
+ * sur une erreur ou un job déjà fini.
+ */
+export function followJobSheetShown(state: { open: boolean; launching: boolean; closedAtLaunch: boolean; active: boolean }): boolean {
+  if (state.launching) return !state.closedAtLaunch
+  return state.open && !(state.closedAtLaunch && state.active)
+}
+
 /** Avancement 0..100 de la barre ; undefined (indéterminé) tant que le worker prépare « tout suivre » ou sans total. */
 export function followJobPercent(view: Pick<FollowJobView, 'done' | 'total' | 'resolving'>): number | undefined {
   if (view.resolving || view.total <= 0) return undefined
