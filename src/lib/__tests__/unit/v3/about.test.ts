@@ -6,7 +6,7 @@ import { PRIVACY_POLICY_PATH, PUBLIC_DONATE_PATH, PUBLIC_HOWTO_PATH, PUBLIC_LEGA
 import { isUmamiEventName } from '@/lib/v3/umami'
 import { SETTINGS_NAV_EVENTS, SETTINGS_SECTIONS, settingsPlace } from '@/lib/v3/settingsDesktop'
 
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
+const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n')
 const RAIL = 'src/components/v3/DesktopRail.tsx'
 const RAIL_ABOUT = 'src/components/v3/about/DesktopRailAbout.tsx'
 const CARD = 'src/components/v3/about/AboutRailCard.tsx'

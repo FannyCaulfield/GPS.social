@@ -22,7 +22,7 @@ import { appendSearchPage, searchRequestUrl } from '@/lib/v3/searchScreen'
  * esquisse D9 `146:9488` ; `docs/etat/ETAT_desktop.md`).
  */
 
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
+const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n')
 
 const IDENTITY_A = '00000000-0000-4000-8000-00000000000a'
 const IDENTITY_B = '00000000-0000-4000-8000-00000000000b'

@@ -13,7 +13,7 @@ import en from '../../../../../messages/en.json'
  */
 describe('dictionnaire par zone', () => {
   it('le fichier généré est à jour (`node src/i18n/clientNamespaces.mjs`)', () => {
-    expect(fs.readFileSync(GENERATED_FILE, 'utf8')).toBe(generatedContent())
+    expect(fs.readFileSync(GENERATED_FILE, 'utf8').replace(/\r\n/g, '\n')).toBe(generatedContent())
   })
 
   it('chaque zone a un layout qui pose <ZoneIntl zone="…">', () => {

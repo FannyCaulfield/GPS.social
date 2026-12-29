@@ -23,7 +23,7 @@ import { isUmamiEventName } from '@/lib/v3/umami'
  * la page, et ce qu'elle ne fait jamais sans session — appeler une route connectée, ouvrir une carte de
  * profil, chercher un membre par son nom. Les routes publiques elles-mêmes : `discover-routes.test.ts`.
  */
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
+const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n')
 
 const PAGE_FILES = [
   'src/app/[locale]/(discover)/discover/page.tsx',
@@ -193,7 +193,7 @@ describe('/discover : aucune route connectée sans session', () => {
     // La carte de profil de l'app (routes connectées) n'est jamais ouverte, ses jobs jamais lus.
     expect(map).toContain('enabled: !isPublic })')
     // La part de mes relations (map/relations) n'est lue que sur desktop : jamais en mode public.
-    expect(map).toContain('const wanted = onRelations || (isDesktop && level === \'cluster\');')
+    expect(map).toContain("const wanted = onRelations || (isDesktop && level === 'cluster') || meCardOpen;")
   })
 
   it('la recherche : le catalogue et la route publique seulement (personnes morales et membres visibles, 166), jamais la recherche des membres', () => {

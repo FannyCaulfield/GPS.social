@@ -28,7 +28,7 @@ import {
   settingsSectionHref,
 } from '@/lib/v3/settingsDesktop'
 
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
+const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n')
 const SCREEN = 'src/app/[locale]/(app)/app/settings/SettingsScreen.tsx'
 const FRAME = 'src/components/v3/settings/SettingsDesktopFrame.tsx'
 
