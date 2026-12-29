@@ -8,7 +8,7 @@ import { join } from 'node:path'
  * est l'arobase de « Mentionner »).
  */
 
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
+const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n')
 
 describe('carte de profil en sheet : la flèche ← qui la ferme', () => {
   const sheet = read('src/components/v3/relations/ProfileSheet.tsx')

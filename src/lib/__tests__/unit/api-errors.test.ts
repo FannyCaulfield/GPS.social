@@ -41,7 +41,7 @@ describe('api-errors', () => {
   describe('convention de nommage', () => {
     it('tous les codes sont en ERR_<DOMAINE>_<CAS>, majuscules', () => {
       for (const code of API_ERROR_CODES) {
-        expect(code).toMatch(/^ERR_(AUTH|BSKY|MASTO|FEDI|UPLOAD|JOB|USER|GRAPH|FEED|SEARCH|MAP|SRV)_[A-Z0-9_]+$/)
+        expect(code).toMatch(/^ERR_(AUTH|BSKY|MASTO|FEDI|UPLOAD|JOB|USER|GRAPH|FEED|SEARCH|MAP|PROFILE|SRV)_[A-Z0-9_]+$/)
       }
     })
 

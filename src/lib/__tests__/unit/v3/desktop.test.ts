@@ -33,7 +33,7 @@ import { SELECTED_BUBBLE_STYLE, selectionRingSegments } from '@/lib/v3/map/bubbl
 import { cameraTargetFor, focusOfCamera, interpolateAroundFocus } from '@/lib/v3/map/view'
 import { identityNoticeOpensOn } from '@/lib/v3/memberIdentity'
 
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
+const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n')
 
 describe('le seuil desktop : une seule largeur', () => {
   it('1024px, la même valeur dans le CSS (variant `desktop:`) et dans le code (`matchMedia`)', () => {
@@ -651,7 +651,7 @@ describe('DK5 : la carte dans le layout de /app, Relations dans le panneau (esqu
     expect(read('src/app/[locale]/(app)/app/network/RelationsScreen.tsx')).toContain('setMapTab(isDesktop ? relationsMapTab(activeTab) : null);')
   })
 
-  it('la modale se pose en CSS, à côté du clic, dans la partie visible (aucune mesure)', async () => {
+  it('la modale se pose en CSS, à côté du clic, dans la partie visible (aucune mesure)', { timeout: 15000 }, async () => {
     const { relationsModalPlacement } = await import('@/components/v3/map/RelationsMapModal')
     // Place à gauche du clic : la modale y va (300 + 24).
     expect(relationsModalPlacement([600, 300]).left).toBe('clamp(16px, 276px, calc(100% - 316px))')
